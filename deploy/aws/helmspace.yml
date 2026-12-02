@@ -1,0 +1,288 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Helmspace on AWS: one EC2 instance running the Helmspace container behind Caddy (HTTPS), SQLite on the instance with
+  continuous Litestream backups to S3, files in S3, email through SES. See deploy/aws/README.md.
+
+Parameters:
+  DomainName:
+    Type: String
+    Description: The address people open, e.g. helmspace.example.com. Point its DNS at the PublicIp output.
+    AllowedPattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
+  MailDomain:
+    Type: String
+    Description: >-
+      The domain email is sent from, set up in SES by this stack, e.g. notifications.example.com. Workspace email
+      comes from <slug>@ this domain; add the DKIM records from the outputs to its DNS.
+    AllowedPattern: '^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$'
+  MailFromName:
+    Type: String
+    Default: Helmspace
+    Description: The sender name shown on email.
+  ContainerImage:
+    Type: String
+    Default: ghcr.io/replymaven/helmspace:latest
+    Description: The Helmspace image to run (the published one, or your own in ECR).
+  InstanceType:
+    Type: String
+    Default: t4g.small
+    Description: Graviton (t4g, arm64) is cheapest. For an x86 type, also change LatestAmiId to the x86_64 parameter.
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+  VolumeSize:
+    Type: Number
+    Default: 20
+    MinValue: 10
+    Description: Disk size in GB, for the database and the container images. Files live in S3.
+
+Resources:
+  # Files, profile photos and the Litestream replica, each under its own prefix. Kept if the stack is deleted.
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: abort-incomplete-uploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 2
+
+  BucketTlsOnly:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt Bucket.Arn
+              - !Sub '${Bucket.Arn}/*'
+            Condition:
+              Bool:
+                aws:SecureTransport: 'false'
+
+  # The signing secret and the first-run setup code, generated here and read by the instance at boot.
+  # Kept if the stack is deleted, like the bucket: restoring the database needs the same secret, which also seals the
+  # webhook secrets and wake-up keys stored in it.
+  SigningSecret:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: Helmspace SIGNING_SECRET (sessions, file and upload links)
+      GenerateSecretString:
+        PasswordLength: 64
+        ExcludePunctuation: true
+  SetupCode:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: Helmspace SETUP_CODE (lets the first person create the workspace)
+      GenerateSecretString:
+        PasswordLength: 24
+        ExcludePunctuation: true
+
+  MailIdentity:
+    Type: AWS::SES::EmailIdentity
+    Properties:
+      EmailIdentity: !Ref MailDomain
+      DkimSigningAttributes:
+        NextSigningKeyLength: RSA_2048_BIT
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: ec2.amazonaws.com }
+            Action: sts:AssumeRole
+      # Shell access through Systems Manager Session Manager: no SSH port, no keys.
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: helmspace
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+                Resource: !Sub '${Bucket.Arn}/*'
+              - Effect: Allow
+                Action: [s3:ListBucket, s3:GetBucketLocation]
+                Resource: !GetAtt Bucket.Arn
+              # Any identity, because the SES sandbox also checks each recipient's; only ever from the mail domain.
+              - Effect: Allow
+                Action: [ses:SendEmail, ses:SendRawEmail]
+                Resource: '*'
+                Condition:
+                  StringLike:
+                    ses:FromAddress: !Sub '*@${MailDomain}'
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: [!Ref SigningSecret, !Ref SetupCode]
+  InstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref Role]
+
+  SecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Helmspace web traffic (HTTP for the certificate check and redirects, HTTPS)
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIpv6: '::/0' }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIpv6: '::/0' }
+        - { IpProtocol: udp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: udp, FromPort: 443, ToPort: 443, CidrIpv6: '::/0' }
+
+  Instance:
+    Type: AWS::EC2::Instance
+    # The stack completes only when the instance reports the app healthy, and fails if it never does.
+    CreationPolicy:
+      ResourceSignal:
+        Timeout: PT20M
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: !Ref InstanceType
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds: [!GetAtt SecurityGroup.GroupId]
+      MetadataOptions:
+        HttpTokens: required
+        HttpPutResponseHopLimit: 2
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: !Ref VolumeSize
+            VolumeType: gp3
+            Encrypted: true
+      Tags:
+        - { Key: Name, Value: helmspace }
+      UserData:
+        Fn::Base64: !Sub |
+          #!/bin/bash
+          set -euo pipefail
+          # Whatever happens below, CloudFormation hears about it: success only once the app answers.
+          dnf install -y docker aws-cfn-bootstrap
+          signal() { /opt/aws/bin/cfn-signal -e "$1" --stack ${AWS::StackName} --resource Instance --region ${AWS::Region} || true; }
+          trap 'signal 1' ERR
+
+          # Docker Compose, checked against its release checksum.
+          compose=v2.39.4
+          case "$(uname -m)" in aarch64) bin=docker-compose-linux-aarch64 ;; *) bin=docker-compose-linux-x86_64 ;; esac
+          mkdir -p /usr/local/lib/docker/cli-plugins && cd /tmp
+          curl -fsSLO "https://github.com/docker/compose/releases/download/$compose/$bin"
+          curl -fsSLO "https://github.com/docker/compose/releases/download/$compose/$bin.sha256"
+          sha256sum -c "$bin.sha256"
+          install -m 755 "$bin" /usr/local/lib/docker/cli-plugins/docker-compose
+          systemctl enable --now docker
+
+          # The secrets, retried while the instance role settles, and never written empty.
+          secret() {
+            local value=""
+            for _ in $(seq 1 30); do
+              value=$(aws secretsmanager get-secret-value --region ${AWS::Region} --secret-id "$1" --query SecretString --output text 2>/dev/null || true)
+              [ -n "$value" ] && break
+              sleep 5
+            done
+            [ -n "$value" ] || { echo "could not read secret $1" >&2; return 1; }
+            printf '%s' "$value"
+          }
+          signing_secret=$(secret ${SigningSecret})
+          setup_code=$(secret ${SetupCode})
+
+          mkdir -p /opt/helmspace && cd /opt/helmspace
+          umask 077
+          cat > .env <<EOF
+          PUBLIC_URL=https://${DomainName}
+          SIGNING_SECRET=$signing_secret
+          SETUP_CODE=$setup_code
+          EMAIL_DRIVER=ses
+          SES_REGION=${AWS::Region}
+          MAIL_FROM=${MailFromName} <helmspace@${MailDomain}>
+          STORAGE=s3
+          S3_BUCKET=${Bucket}
+          S3_REGION=${AWS::Region}
+          S3_PREFIX=helmspace
+          LITESTREAM_REPLICA_URL=s3://${Bucket}/helmspace/db
+          AWS_REGION=${AWS::Region}
+          TRUST_PROXY=x-forwarded-for
+          EOF
+          cat > compose.yml <<'EOF'
+          services:
+            helmspace:
+              image: ${ContainerImage}
+              restart: unless-stopped
+              env_file: .env
+              volumes: [helmspace-data:/data]
+            caddy:
+              image: caddy:2
+              restart: unless-stopped
+              command: caddy reverse-proxy --from ${DomainName} --to helmspace:8080
+              ports: ["80:80", "443:443", "443:443/udp"]
+              volumes: [caddy-data:/data, caddy-config:/config]
+              depends_on: [helmspace]
+          volumes:
+            helmspace-data:
+            caddy-data:
+            caddy-config:
+          EOF
+          docker compose up -d
+
+          # Healthy means the app answers inside its container (the certificate can come later, once DNS points here).
+          for _ in $(seq 1 60); do
+            if docker compose exec -T helmspace node -e "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"; then
+              signal 0
+              exit 0
+            fi
+            sleep 5
+          done
+          signal 1
+
+  Address:
+    Type: AWS::EC2::EIP
+    Properties:
+      InstanceId: !Ref Instance
+
+Outputs:
+  PublicIp:
+    Description: Point an A record for DomainName here. Caddy gets the HTTPS certificate once DNS resolves.
+    Value: !Ref Address
+  Url:
+    Value: !Sub 'https://${DomainName}'
+  SetupCodeCommand:
+    Description: Prints the setup code for creating the first workspace.
+    Value: !Sub 'aws secretsmanager get-secret-value --region ${AWS::Region} --secret-id ${SetupCode} --query SecretString --output text'
+  Bucket:
+    Description: Files (helmspace/files, helmspace/user-files) and database backups (helmspace/db).
+    Value: !Ref Bucket
+  Shell:
+    Description: A shell on the instance, through Session Manager.
+    Value: !Sub 'aws ssm start-session --region ${AWS::Region} --target ${Instance}'
+  DkimRecord1:
+    Description: Add as a CNAME in the MailDomain's DNS.
+    Value: !Sub '${MailIdentity.DkimDNSTokenName1} CNAME ${MailIdentity.DkimDNSTokenValue1}'
+  DkimRecord2:
+    Value: !Sub '${MailIdentity.DkimDNSTokenName2} CNAME ${MailIdentity.DkimDNSTokenValue2}'
+  DkimRecord3:
+    Value: !Sub '${MailIdentity.DkimDNSTokenName3} CNAME ${MailIdentity.DkimDNSTokenValue3}'

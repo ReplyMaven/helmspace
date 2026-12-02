@@ -1,0 +1,15 @@
+{
+  "name": "@helmspace/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@helmspace/api": "workspace:*",
+    "@helmspace/core": "workspace:*",
+    "@helmspace/mcp": "workspace:*",
+    "@modelcontextprotocol/server": "^2.4.0",
+    "hono": "^4.13.19"
+  }
+}

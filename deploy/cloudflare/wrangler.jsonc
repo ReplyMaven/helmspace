@@ -1,0 +1,43 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "helmspace",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // The web app (apps/web, built with `pnpm --filter @helmspace/web build`). Unknown paths fall back to index.html;
+  // API, OAuth, MCP and file routes always reach the Worker first.
+  "assets": {
+    "directory": "../../apps/web/dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/oauth/*", "/.well-known/*", "/mcp/*", "/files/*", "/uploads/*", "/avatars/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "helmspace",
+      // From `wrangler d1 create helmspace`.
+      "database_id": "<your-d1-database-id>",
+      // Local dev and `--local` commands key their data by this id, so local data does not depend on database_id.
+      "preview_database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../packages/db/migrations/sqlite"
+    }
+  ],
+  "r2_buckets": [
+    { "binding": "FILES", "bucket_name": "helmspace-files" },
+    // Profile photos, apart from task files.
+    { "binding": "USER_FILES", "bucket_name": "helmspace-user-files" }
+  ],
+  "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "WorkspaceRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WorkspaceRoom"] }],
+  "triggers": { "crons": ["* * * * *"] },
+  // Email Service: the MAIL_FROM domain must be onboarded (`wrangler email sending list`).
+  "send_email": [{ "name": "EMAIL" }],
+  // Local dev overrides these in .dev.vars (see .dev.vars.example).
+  "vars": {
+    "PUBLIC_URL": "https://helmspace.example.com",
+    "MAIL_FROM": "Helmspace <noreply@example.com>",
+    "EMAIL_DRIVER": "cloudflare"
+  }
+  // Secrets: SIGNING_SECRET (required), SETUP_CODE (first run), RESEND_API_KEY (if EMAIL_DRIVER=resend),
+  // AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY (if EMAIL_DRIVER=ses, with SES_REGION in vars).
+}

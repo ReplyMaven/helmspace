@@ -1,0 +1,238 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&display=swap');
+
+/*
+ * helmspace.sh: the product page and the sales page. The app's own dark tokens, Inter Tight for headings at a light
+ * weight, flat surfaces (hairline borders, no shadows, no glows). Color stays where it means what it means in the
+ * app: amber for a raised hand, green for done.
+ */
+.lp {
+  --lp-display: 'Inter Tight', Inter, system-ui, sans-serif;
+  --lp-wrap: 1120px;
+  --lp-gutter: 24px;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.lp code { font-family: var(--mono); font-size: 0.86em; color: var(--text-2); }
+.lp-wrap { width: 100%; max-width: calc(var(--lp-wrap) + 2 * var(--lp-gutter)); margin: 0 auto; padding: 0 var(--lp-gutter); }
+
+/* ---------------------------------------------------------------- Nav */
+.lp-nav {
+  position: sticky; top: 0; z-index: 10;
+  background: rgba(11, 12, 14, 0.8); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--line-soft);
+}
+.lp-nav-row { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 56px; }
+.lp-brand { display: inline-flex; align-items: center; gap: 9px; justify-self: start; color: var(--text); font-size: 14px; font-weight: 500; }
+.lp-brand:hover { color: var(--text); }
+.lp-links { display: flex; gap: 26px; font-size: 13.5px; }
+.lp-links a, .lp-signin { color: var(--text-3); }
+.lp-links a:hover, .lp-signin:hover { color: var(--text); }
+.lp-nav-actions { justify-self: end; display: flex; align-items: center; gap: 18px; font-size: 13.5px; }
+
+/* ---------------------------------------------------------------- Type */
+.lp-h1 {
+  margin: 0; max-width: 14em;
+  font-family: var(--lp-display); font-weight: 500; font-size: clamp(38px, 4.6vw, 60px); line-height: 1.05; letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.lp-h1-sm { font-size: clamp(34px, 3.6vw, 48px); }
+.lp-h2 {
+  margin: 0; max-width: 16em;
+  font-family: var(--lp-display); font-weight: 500; font-size: clamp(28px, 3vw, 42px); line-height: 1.08; letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.lp-lead { margin: 22px 0 0; max-width: 36em; color: var(--text-3); font-size: 18px; line-height: 1.62; text-wrap: pretty; }
+.lp-body { margin: 18px 0 0; max-width: 36em; color: var(--text-3); font-size: 16px; line-height: 1.65; text-wrap: pretty; }
+.lp-more { display: inline-block; margin-top: 32px; color: var(--text); font-size: 14px; font-weight: 500; border-bottom: 1px solid var(--line-focus); }
+.lp-more:hover { color: var(--text); border-color: var(--text-3); }
+
+/* ---------------------------------------------------------------- Hero */
+.lp-hero { padding-top: 112px; }
+.lp-ctas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 32px; }
+.lp-ctas .btn { gap: 8px; font-size: 14px; }
+
+/* The product, wider than the text above it, fading into the page. */
+.lp-stage { max-width: 1328px; margin: 64px auto 0; padding: 0 var(--lp-gutter); }
+.lp-stage .lp-shot { -webkit-mask-image: linear-gradient(#000 72%, transparent); mask-image: linear-gradient(#000 72%, transparent); }
+
+/* Linear's frame: a hairline of 8% white, 12px corners, no shadow. */
+.lp-shot { margin: 0; overflow: hidden; border-radius: 12px; background: var(--bg); border: 1px solid rgba(255, 255, 255, 0.08); }
+.lp-shot img { display: block; width: 100%; height: auto; }
+
+/* One entrance, on load. */
+@media (prefers-reduced-motion: no-preference) {
+  .lp-hero > *, .lp-stage { animation: lp-in 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+  .lp-lead { animation-delay: 50ms; }
+  .lp-ctas { animation-delay: 100ms; }
+  .lp-stage { animation-delay: 160ms; }
+}
+@keyframes lp-in { from { opacity: 0; transform: translateY(10px); } }
+
+/* ---------------------------------------------------------------- Sections */
+.lp-section { padding-top: 144px; scroll-margin-top: 56px; }
+
+/* The task page under its section's words, as wide as the text column. */
+.lp-shot-wide { margin-top: 56px; }
+
+.lp-points { list-style: none; margin: 40px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
+.lp-point { display: flex; gap: 14px; color: var(--text-3); font-size: 15px; line-height: 1.6; }
+.lp-point strong { color: var(--text); font-weight: 500; }
+.lp-point-icon { flex: none; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: var(--bg-chip); color: var(--text-2); }
+
+/* Features: two cards that show the product, then a hairline table. */
+.lp-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 48px; }
+.lp-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--line-card); border-radius: 12px; }
+.lp-card-media {
+  height: 300px; padding: 32px 32px 0; overflow: hidden; background: var(--bg-side); border-bottom: 1px solid var(--line);
+}
+.lp-card-media > * { -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.lp-card-media-center { display: flex; align-items: center; justify-content: center; padding: 0 32px; }
+.lp-card-media-center > * { -webkit-mask-image: none; mask-image: none; }
+
+/* A routine as a flow: dashed links between the app's own pieces, captions on the links. */
+.lp-flow { display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; font-size: 13px; }
+.lp-flow-node {
+  display: flex; align-items: center; gap: 10px; max-width: 100%; height: 44px; padding: 0 14px;
+  border: 1px solid var(--line-card); border-radius: 10px; background: var(--bg); white-space: nowrap;
+}
+.lp-flow-node .ref { color: var(--text-4); }
+.lp-flow-agent { padding-left: 11px; }
+.lp-flow-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+.lp-flow-note { color: var(--running-text); font-size: 12px; }
+/* The dashed line runs under the first icon of each node (14px in, 7px across). */
+.lp-flow-link {
+  display: flex; align-items: center; height: 36px; margin-left: 21px; padding-left: 18px;
+  border-left: 1px dashed var(--line-focus); color: var(--text-5); font-size: 12px;
+}
+.lp-card-body { padding: 24px 28px 28px; }
+.lp-card-body h3 { margin: 0; font-family: var(--lp-display); font-size: 21px; font-weight: 500; line-height: 1.25; letter-spacing: -0.015em; text-wrap: balance; }
+.lp-card-body p { margin: 10px 0 0; max-width: 34em; color: var(--text-4); font-size: 15px; line-height: 1.6; }
+
+/* A slice of the app, drawn with its own components. */
+.lp-vig { border: 1px solid var(--line-card); border-radius: 10px; background: var(--bg); font-size: 13px; line-height: 1.4; }
+.lp-vig-row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 8px 0 16px; border-top: 1px solid var(--line-row); }
+.lp-vig-row:first-child { border-top: 0; }
+.lp-vig-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.lp-vig-main span, .lp-vig-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-vig-main small, .lp-vig-meta { color: var(--text-4); font-size: 12px; }
+.lp-vig-meta { flex: none; padding-right: 12px; }
+.lp-vig-foot { padding: 14px 16px 16px; border-top: 1px solid var(--line-row); }
+.lp-vig-foot .btn { gap: 6px; pointer-events: none; }
+
+.lp-grid {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin-top: 16px;
+  background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+}
+.lp-feature { background: var(--bg); padding: 26px 24px 30px; color: var(--text-3); }
+.lp-feature h3 { margin: 18px 0 0; color: var(--text); font-size: 15px; font-weight: 500; }
+.lp-feature p { margin: 8px 0 0; color: var(--text-4); font-size: 14px; line-height: 1.6; }
+
+/* MCP: how each app connects, then the real tool names in mono. */
+.lp-connect {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin-top: 48px;
+  background: var(--line); border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+}
+.lp-connect-item { background: var(--bg); padding: 22px 24px 24px; }
+.lp-connect-item h3 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 15px; font-weight: 500; }
+.lp-connect-item p { margin: 12px 0 0; color: var(--text-4); font-size: 14px; line-height: 1.6; }
+.lp-connect-logo { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 6px; background: var(--bg-avatar); color: var(--text-3); }
+.lp-connect-logo img { width: 14px; height: 14px; }
+.lp-tools { display: grid; grid-template-columns: 1.4fr repeat(4, minmax(0, 1fr)); gap: 32px; margin-top: 48px; }
+.lp-tool-group h3 { margin: 0 0 14px; color: var(--text-4); font-size: 13px; font-weight: 500; }
+.lp-tool-group ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lp-tool-group:first-child ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; }
+.lp-tool-group code { font-size: 12.5px; }
+
+/* Pricing: two plans, the same shape. */
+.lp-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 48px; }
+.lp-plan { display: flex; flex-direction: column; padding: 24px; border: 1px solid var(--line-card); border-radius: 12px; }
+.lp-plan-label { margin: 0; color: var(--text-4); font-size: 14px; }
+.lp-plan-name { margin: 14px 0 0; font-family: var(--lp-display); font-size: 36px; font-weight: 500; line-height: 1.1; letter-spacing: -0.02em; }
+.lp-plan-desc { margin: 10px 0 0; color: var(--text-4); font-size: 14px; }
+.lp-plan ul, .lp-checklist { list-style: none; margin: 24px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; color: var(--text-2); font-size: 14px; }
+.lp-plan ul { flex: 1; margin-bottom: 28px; }
+.lp-plan li, .lp-checklist li { display: flex; align-items: flex-start; gap: 10px; }
+.lp-plan li svg, .lp-checklist li svg { flex: none; margin-top: 2px; color: var(--text-4); }
+.lp .btn.block { justify-content: center; }
+
+/* FAQ */
+.lp-faq-list { margin-top: 40px; max-width: 760px; border-top: 1px solid var(--line); }
+.lp-faq details { border-bottom: 1px solid var(--line); }
+.lp-faq summary {
+  display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 18px 0;
+  list-style: none; cursor: pointer; color: var(--text); font-size: 16px;
+}
+.lp-faq summary::-webkit-details-marker { display: none; }
+.lp-faq summary svg { flex: none; color: var(--text-4); transition: transform 160ms ease; }
+.lp-faq details[open] summary svg { transform: rotate(180deg); }
+.lp-faq details p { margin: 0; padding: 0 48px 22px 0; color: var(--text-3); font-size: 15px; line-height: 1.65; }
+@media (prefers-reduced-motion: reduce) { .lp-faq summary svg { transition: none; } }
+
+/* Closing call to action */
+.lp-closing { padding: 160px var(--lp-gutter) 168px; text-align: center; }
+.lp-closing .lp-h2 { margin: 0 auto; font-size: clamp(32px, 3.8vw, 52px); }
+.lp-closing .lp-ctas { justify-content: center; }
+
+/* ---------------------------------------------------------------- Sales page */
+/*
+ * The form lays its fields out in two columns from 768px wide. Its column is 720px, and the frame bleeds 40px past it
+ * on each side (its own padding), so the frame is 800px. Below 1200px the page stacks and the form takes the width.
+ */
+.lp-sales { display: grid; grid-template-columns: minmax(0, 1fr) 720px; gap: 48px; align-items: start; padding-top: 112px; padding-bottom: 144px; }
+.lp-sales .lp-checklist { margin-top: 36px; }
+/*
+ * The form's page is transparent with a light color scheme; a frame whose scheme differs from its page's (dark here)
+ * is painted opaque white. Giving the frame the form's scheme lets this page's dark show through.
+ */
+.lp-sales-form iframe { display: block; width: 100%; border: 0; background: transparent; color-scheme: light; }
+/* The form pads itself by 40px (24px on phones): pull it out by as much, so its fields line up with the text. */
+.lp-sales-form { position: relative; min-height: 560px; margin: -48px -40px 0; }
+@media (max-width: 1199px) {
+  .lp-sales { grid-template-columns: 1fr; gap: 40px; }
+  /* No wider than on desktop: a wider frame centers the form and it stops lining up with the text. */
+  .lp-sales-form { max-width: 800px; margin: 0 -40px; }
+}
+.lp-form-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; color: var(--text-4); font-size: 14px; pointer-events: none; }
+
+/* ---------------------------------------------------------------- Footer */
+.lp-foot { border-top: 1px solid var(--line); }
+.lp-foot-grid { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 40px; padding-top: 48px; padding-bottom: 64px; }
+.lp-foot-brand p { margin: 12px 0 0; max-width: 22em; color: var(--text-4); font-size: 13.5px; }
+.lp-foot-col { display: flex; flex-direction: column; gap: 10px; font-size: 13.5px; }
+.lp-foot-col h2 { margin: 0 0 4px; color: var(--text-5); font-size: 12.5px; font-weight: 400; }
+.lp-foot-col a { color: var(--text-3); }
+.lp-foot-col a:hover { color: var(--text); }
+
+/* ---------------------------------------------------------------- Smaller screens */
+@media (max-width: 1000px) {
+  .lp-nav-row { grid-template-columns: auto 1fr; }
+  .lp-links { display: none; }
+  .lp-cards { grid-template-columns: 1fr; }
+  .lp-grid, .lp-connect { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-card-media { height: 280px; padding: 24px 24px 0; }
+  .lp-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .lp-tool-group:first-child { grid-column: 1 / -1; }
+  .lp-tool-group:first-child ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 680px) {
+  .lp-hero { padding-top: 64px; }
+  .lp-lead { font-size: 17px; }
+  .lp-section { padding-top: 96px; }
+  .lp-closing { padding-top: 112px; padding-bottom: 112px; }
+  .lp-sales { padding-top: 64px; padding-bottom: 96px; }
+  .lp-sales-form { margin: 0 -24px; }
+  /* Screenshots keep a readable size and crop on the right. */
+  .lp-shot img { width: max(100%, 720px); max-width: none; }
+  .lp-grid, .lp-connect, .lp-plans, .lp-points { grid-template-columns: 1fr; }
+  .lp-points { gap: 20px; }
+  .lp-flow-task .ref, .lp-flow-task .pill, .lp-flow-note { display: none; }
+  .lp-card-media { height: 260px; padding: 20px 20px 0; }
+  .lp-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-tool-group:first-child ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-faq details p { padding-right: 0; }
+  .lp-foot-grid { grid-template-columns: 1fr 1fr; }
+  .lp-foot-brand { grid-column: 1 / -1; }
+}

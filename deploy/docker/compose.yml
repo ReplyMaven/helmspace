@@ -1,0 +1,37 @@
+# Helmspace on one machine, on your own domain with HTTPS. Caddy gets and renews the certificate.
+#   cp ../node/.env.example .env   # then fill it in, with PUBLIC_URL=https://$DOMAIN
+#   DOMAIN=helmspace.example.com docker compose up -d
+# Point the domain's DNS at this machine first, with ports 80 and 443 open.
+services:
+  helmspace:
+    build:
+      context: ../..
+    image: helmspace:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Caddy is the only way in, and it adds the visitor's address to X-Forwarded-For.
+      TRUST_PROXY: x-forwarded-for
+    volumes:
+      - helmspace-data:/data
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:?Set DOMAIN to your domain} --to helmspace:8080
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - helmspace
+
+volumes:
+  helmspace-data:
+  caddy-data:
+  caddy-config:
