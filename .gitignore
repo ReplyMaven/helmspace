@@ -1,0 +1,23 @@
+node_modules
+dist
+coverage/
+*.log
+*.tsbuildinfo
+.vite
+.wrangler
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.env*
+!.env.example
+*.cookies
+deploy/cloudflare/wrangler.production.jsonc
+.DS_Store
+.idea
+.vscode
+.claude/
+# The Node server's local data (database, files) during development.
+deploy/node/data/
+
+# Secrets for wrangler deploy --secrets-file (docs/configuration.md#rotating-the-signing-secret)
+deploy/cloudflare/secrets.json

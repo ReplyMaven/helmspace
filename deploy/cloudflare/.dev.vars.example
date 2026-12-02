@@ -1,0 +1,18 @@
+SIGNING_SECRET=dev-only-change-me-dev-only-change-me
+SETUP_CODE=dev-setup
+PUBLIC_URL=http://localhost:8787
+# console prints emails (sign-in codes) to the wrangler dev log; cloudflare or resend sends them.
+EMAIL_DRIVER=console
+
+# Optional
+# Only while replacing SIGNING_SECRET: the one it replaces (docs/configuration.md#rotating-the-signing-secret).
+# SIGNING_SECRET_PREVIOUS=
+# MAIL_FROM=Helmspace <noreply@example.com>
+# RESEND_API_KEY=re_...
+# Serve uploaded files from a separate origin. Defaults to PUBLIC_URL.
+# FILES_URL=http://127.0.0.1:8787
+# Lets attach-from-URL and event webhooks reach private and loopback addresses. Local testing only.
+# ALLOW_PRIVATE_FETCH=true
+
+# Shows signed-out visitors the Helmspace product page at /. Only helmspace.sh sets it.
+# LANDING_PAGE=true

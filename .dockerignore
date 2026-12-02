@@ -1,0 +1,17 @@
+# Only what the image builds from. Never local data, secrets or other builds.
+**/node_modules
+**/dist
+**/.wrangler
+**/.dev.vars
+**/.dev.vars.*
+**/.env
+**/.env.*
+!deploy/node/.env.example
+deploy/cloudflare/wrangler.production.jsonc
+.git
+.github
+.claude
+**/coverage
+**/*.log
+**/*.cookies
+**/.DS_Store

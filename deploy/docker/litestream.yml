@@ -1,0 +1,6 @@
+# Continuous backup of the SQLite database, on when LITESTREAM_REPLICA_URL is set (see deploy/node/.env.example).
+# Credentials come the usual AWS way: an instance profile or task role, or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
+dbs:
+  - path: ${DATABASE_PATH}
+    replica:
+      url: ${LITESTREAM_REPLICA_URL}

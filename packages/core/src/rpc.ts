@@ -1,0 +1,14 @@
+/**
+ * JSON-RPC error codes. HEADER_MISMATCH is the core protocol's (SEP-2243). NOT_FOUND, FORBIDDEN, RESOURCE_EXHAUSTED,
+ * UNSUPPORTED and CALLBACK_ERROR (CallbackEndpointError) are SEP-3415's, final since it was accepted.
+ */
+export const RPC = {
+  INVALID_PARAMS: -32602,
+  INTERNAL: -32603,
+  HEADER_MISMATCH: -32020,
+  NOT_FOUND: -32023,
+  FORBIDDEN: -32024,
+  RESOURCE_EXHAUSTED: -32025,
+  UNSUPPORTED: -32026,
+  CALLBACK_ERROR: -32027,
+} as const;

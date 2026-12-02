@@ -1,0 +1,26 @@
+{
+  "name": "@helmspace/cloudflare",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "pnpm --filter @helmspace/web build && wrangler deploy",
+    "test": "vitest run",
+    "migrate:local": "wrangler d1 migrations apply DB --local"
+  },
+  "dependencies": {
+    "@helmspace/adapters-cloudflare": "workspace:*",
+    "@helmspace/core": "workspace:*",
+    "@helmspace/mail": "workspace:*",
+    "@helmspace/server": "workspace:*",
+    "hono": "^4.13.19"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.8.3",
+    "@modelcontextprotocol/client": "^2.4.0",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.163.0"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "@helmspace/mail",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@helmspace/core": "workspace:*",
+    "aws4fetch": "^1.0.20"
+  }
+}

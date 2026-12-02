@@ -1,0 +1,37 @@
+{
+  "name": "helmspace",
+  "private": true,
+  "description": "A task list where AI agents are assignees, with an MCP server over OAuth 2.1.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ReplyMaven/helmspace"
+  },
+  "type": "module",
+  "packageManager": "pnpm@10.26.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "pnpm --filter @helmspace/cloudflare test && pnpm --filter @helmspace/node test && pnpm --filter @helmspace/web test",
+    "typecheck": "tsc -p tsconfig.json && tsc -p deploy/node/tsconfig.json && tsc -p apps/web/tsconfig.json",
+    "dev": "pnpm --filter @helmspace/cloudflare dev",
+    "dev:web": "pnpm --filter @helmspace/web dev",
+    "dev:tunnel": "bash scripts/dev-tunnel.sh",
+    "build": "pnpm --filter @helmspace/web build"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261116.1",
+    "typescript": "^5.9.3"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "sharp",
+      "workerd"
+    ],
+    "ignoredBuiltDependencies": [
+      "better-sqlite3"
+    ]
+  }
+}

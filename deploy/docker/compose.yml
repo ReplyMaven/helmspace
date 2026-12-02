@@ -1,0 +1,42 @@
+# Helmspace on one machine, on your own domain with HTTPS. Caddy gets and renews the certificate.
+#   cp ../node/.env.example .env   # fill it in, with PUBLIC_URL=https://your.domain, and add DOMAIN=your.domain
+#   docker compose up -d
+# Point the domain's DNS at this machine first, with ports 80 and 443 open.
+# Upgrade: docker compose pull && docker compose up -d
+services:
+  helmspace:
+    # The published release image. To run your own build instead, replace this line with `build: ../..` and start
+    # (and upgrade) with `docker compose up -d --build`.
+    image: ghcr.io/replymaven/helmspace:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Caddy is the only way in, and it adds the visitor's address to X-Forwarded-For.
+      TRUST_PROXY: x-forwarded-for
+      # Optional, recommended (SECURITY.md): serve uploaded files from a second domain, so an uploaded file can never
+      # run with the app's cookies. Point that domain at this machine too, and have Caddy answer for it as well (see
+      # docs/self-hosting-docker.md). Defaults to PUBLIC_URL.
+      # FILES_URL: https://files.helmspace.example.com
+    volumes:
+      - helmspace-data:/data
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN:?Set DOMAIN to your domain} --to helmspace:8080
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - helmspace
+
+volumes:
+  helmspace-data:
+  caddy-data:
+  caddy-config:

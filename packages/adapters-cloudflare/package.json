@@ -1,0 +1,15 @@
+{
+  "name": "@helmspace/adapters-cloudflare",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "dependencies": {
+    "@helmspace/core": "workspace:*",
+    "@helmspace/db": "workspace:*",
+    "kysely": "^0.29.9",
+    "@helmspace/mail": "workspace:*"
+  }
+}
