@@ -5,7 +5,7 @@
 #     -e SIGNING_SECRET=$(openssl rand -hex 32) -e SETUP_CODE=$(openssl rand -hex 8) helmspace
 # Every setting is in deploy/node/.env.example.
 
-FROM node:24-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 WORKDIR /src
 RUN corepack enable
 # Dependencies first, so editing source does not download them again.
@@ -18,7 +18,7 @@ RUN pnpm install --offline --frozen-lockfile --ignore-scripts --filter "@helmspa
  && pnpm --filter @helmspace/web build \
  && pnpm --filter @helmspace/node build
 
-FROM node:24-bookworm-slim
+FROM node:25-bookworm-slim
 ARG LITESTREAM_VERSION=0.5.18
 # The archives' hashes are pinned here, so a release swapped after the fact is refused, not trusted.
 ARG LITESTREAM_SHA256_AMD64=d3687b9fd0f2e9426bbd3da828429ff3f1dfc5c9b74d54fdf028e4ee510e7dea
