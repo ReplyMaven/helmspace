@@ -8,7 +8,7 @@ import { toast } from '../toast';
 import { AttachmentGroup, isImage, isPdf, type PageSelection } from './Attachments';
 import { ActorAvatar } from './Avatar';
 import { Composer, type ReplyTo } from './Composer';
-import { useConfirm } from './Confirm';
+import { useConfirm } from '../ui/Confirm';
 import { ErrorBoundary } from './ErrorBoundary';
 import { GithubIcon, HandIcon, I, Icon } from './icons';
 import { Markdown } from './Markdown';

@@ -5,7 +5,7 @@ import { keys, useAgents, useWs } from '../data';
 import { APP_NAMES, errorMessage, webUrl, when } from '../lib';
 import { CopyField } from './CopyField';
 import { I, Icon, RunningIcon } from './icons';
-import { Modal } from './Popover';
+import { Modal } from '../ui/Popover';
 
 /** Apps whose agents Helmspace can start with a wake-up link. ChatGPT subscribes over MCP Events instead. */
 export const WAKE_APPS = new Set(['claude', 'grokbot', 'other']);

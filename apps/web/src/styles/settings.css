@@ -1,0 +1,82 @@
+/* ---------------------------------------------------------------- Settings */
+.settings-main { flex: 1 1 auto; min-width: 0; overflow: auto; padding: 56px 48px 72px; }
+.settings-inner { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
+.s-section { display: flex; flex-direction: column; gap: 10px; }
+.s-head { display: flex; align-items: center; gap: 8px; }
+.s-head h2 { margin: 0; font-size: 13px; font-weight: 500; }
+.s-head .count { color: var(--text-4); }
+.s-note { margin: 0; color: var(--text-4); font-size: 12px; line-height: 1.55; }
+
+/* Cards: rows split by hairlines, the footer by a darker fill */
+.s-card { border-radius: var(--r-lg); background: var(--bg-raised); overflow: hidden; }
+.s-row { display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--line-row); }
+.s-row:last-child { border-bottom: 0; }
+.s-row:hover { background: var(--bg-hover-2); }
+.s-row-stack { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px 16px; }
+.s-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+/* Switches in columns (Email, Desktop), named once in a quiet row above them */
+.s-cols { flex: none; display: flex; }
+.s-cols > span { width: 72px; display: flex; justify-content: center; }
+.s-row-head { min-height: 0; padding-top: 12px; padding-bottom: 4px; border-bottom: 0; color: var(--text-4); font-size: 12px; }
+.s-row-head:hover { background: none; }
+.s-sub { color: var(--text-4); font-size: 12px; }
+.s-wake { display: flex; align-items: flex-start; gap: 5px; color: var(--text-4); font-size: 12px; line-height: 1.45; }
+.s-wake.warn { color: var(--attention-text); }
+.s-wake-hand { flex: none; margin-top: 2px; display: inline-flex; }
+.s-wake-link { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--text-2); font: inherit; text-decoration: none; cursor: pointer; }
+.s-wake-link:hover { color: var(--text); }
+.s-wake-link.strong { color: var(--text); }
+.s-wake-link.offer { align-self: flex-start; color: var(--text-3); font-size: 12px; }
+.s-empty { color: var(--text-4); padding: 12px 16px; }
+.s-empty:hover { background: transparent; }
+.s-empty .s-row-text > :first-child { color: var(--text-2); }
+.s-empty-tile, .s-invite-tile {
+  flex: none; width: 30px; height: 30px; border-radius: var(--r-md); border: 1px dashed var(--line-strong); color: var(--text-4);
+  display: flex; align-items: center; justify-content: center;
+}
+.s-invite-tile { border-radius: 50%; }
+.s-body { display: flex; flex-direction: column; gap: 18px; padding: 20px; }
+.s-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; background: var(--bg-foot); color: var(--text-3); }
+.s-foot:has(.btn) { padding: 8px 12px 8px 20px; }
+
+/* Settings › Agents: one group per app sign-in, its agents under it. */
+.s-conn-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.s-conn-head h2 { margin: 0; font-size: 14px; font-weight: 500; }
+.btn.swatch-btn { width: 36px; height: 36px; padding: 0; }
+.swatch-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px; }
+.swatch { height: 28px; border: 2px solid transparent; border-radius: var(--r); cursor: pointer; }
+.swatch[aria-pressed='true'] { border-color: var(--text); }
+.s-more {
+  flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--text-4);
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.s-more:hover, .s-more[aria-expanded='true'] { background: var(--bg-active); color: var(--text); }
+.s-more-space { flex: none; width: 32px; }
+
+/* Rows: roles, invites, domains, links */
+.s-role { flex: none; display: flex; justify-content: flex-end; min-width: 96px; }
+.s-invite { display: flex; gap: 6px; }
+.s-invite-role { flex: none; display: flex; }
+.s-invite-role .ctl-select { min-width: 108px; }
+@media (max-width: 560px) { .s-invite { flex-wrap: wrap; } .s-invite .s-input { flex-basis: 100%; } }
+.s-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.s-chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 4px 0 10px; border-radius: var(--r);
+  background: var(--bg-chip); color: var(--text-2); font-size: 12px;
+}
+.s-chip button {
+  width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-4); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.s-chip button:hover:not(:disabled) { background: var(--bg-chip-hover); color: var(--text); }
+.s-domain-form { display: flex; flex-direction: column; gap: 6px; max-width: 420px; }
+
+/* Phones */
+@media (max-width: 760px) {
+
+  /* Settings nav on phones: it wraps above the content. The !importants beat the nav's inline layout. */
+  .sidebar:not(.sb) { width: 100%; gap: 8px; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; overflow: visible; }
+  .sidebar:not(.sb) > div { flex-direction: row !important; flex-wrap: wrap; gap: 2px !important; }
+  .sidebar:not(.sb) .nav-heading { width: 100%; }
+  .settings-main { padding: 24px 16px 48px; overflow: visible; }
+}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { I, Icon } from '../icons';
+import { I, Icon } from '../../components/icons';
 import { Popover, revealInPopover, usePopover } from '../Popover';
 
 type Opt<T extends string> = { value: T; label: string; hint?: string };

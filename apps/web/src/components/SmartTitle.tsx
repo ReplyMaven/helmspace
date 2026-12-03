@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent,
 import { canOpen, useActiveActors, useLabels, useProjects, useWs } from '../data';
 import { PRIORITIES } from '../lib';
 import { parseQuick, typingDetail, withoutTokens, type QuickKind, type QuickToken } from '../quickadd';
-import { todayIso } from './controls/dates';
+import { todayIso } from '../ui/controls/dates';
 import { Avatar } from './Avatar';
 import { PriorityIcon } from './icons';
 

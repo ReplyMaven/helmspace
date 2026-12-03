@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { api, wsPath, type GithubSettings } from '../../api';
 import { AppTile } from '../../components/Avatar';
-import { useConfirm } from '../../components/Confirm';
-import { Switch } from '../../components/controls';
+import { useConfirm } from '../../ui/Confirm';
+import { Switch } from '../../ui/controls';
 import { CopyField } from '../../components/CopyField';
-import { LoadError } from '../../components/Empty';
+import { LoadError } from '../../ui/states';
 import { useGithub, useWs, useWsMutation } from '../../data';
 import { errorMessage, fullTime, isAdmin, when } from '../../lib';
 import { toast } from '../../toast';

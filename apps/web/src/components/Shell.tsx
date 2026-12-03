@@ -14,7 +14,7 @@ import { MenuList } from './pickers';
 import { AppTile } from './Avatar';
 import { ProjectIcon, ProjectMark } from './ProjectIcon';
 import { isClosed, OnHoldMark } from './ProjectStatus';
-import { Popover, usePopover } from './Popover';
+import { Popover, usePopover } from '../ui/Popover';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { CreateWorkspaceDialog, WorkspaceMark } from './Workspace';
 import { isTyping, keyName, overlayOpen } from '../shortcuts';

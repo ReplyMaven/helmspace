@@ -1,0 +1,51 @@
+/* ---------------------------------------------------------------- Shared product pieces (src/components) */
+
+/* A task's line: status, ref, title, then the status note. The row around it sets the gap. */
+.tl-status { flex: none; display: flex; }
+.tl-ref { flex: none; width: 64px; color: var(--text-4); overflow: hidden; text-overflow: ellipsis; }
+.tl-title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-note { flex: 0 1 auto; min-width: 0; max-width: 280px; font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* In a short list (sub-tasks, a parent) the ref takes only its own width. */
+.lrow.sm .tl-ref { width: auto; }
+.unassigned { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 1.5px dashed var(--line-focus); }
+
+/* Acceptance criteria: a light checklist. Controls line up with the text's first line. */
+.cr-list { display: flex; flex-direction: column; }
+.cr-head { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 400; color: var(--text-4); font-variant-numeric: tabular-nums; }
+.cr-row { position: relative; display: flex; align-items: flex-start; gap: 10px; min-height: var(--row-sm); margin: 0 -8px; padding: 0 8px; border-radius: var(--r); }
+.cr-row:hover { background: var(--hover); }
+.cr-row > .cr-check, .cr-row > .cr-owner, .cr-row > .x-btn { margin-top: 6px; }
+.cr-check {
+  flex: none; width: var(--h-xs); height: var(--h-xs); margin: 6px -2px 0; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent;
+  display: flex; align-items: center; justify-content: center;
+}
+button.cr-check { cursor: pointer; }
+button.cr-check:hover { background: var(--hover-raised); }
+.cr-text {
+  flex: 1 1 auto; min-width: 0; margin: 6px 0; color: var(--text-2); font-size: var(--fs-md); line-height: 20px; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+.cr-text.open { display: block; -webkit-line-clamp: unset; }
+.cr-text.toggles { cursor: pointer; }
+.cr-text.toggles:focus-visible { outline-offset: 2px; border-radius: var(--r-sm); }
+.cr-row.met .cr-text { color: var(--text-4); }
+.cr-owner { flex: none; display: flex; color: var(--text-4); font-size: var(--fs-sm); line-height: 20px; }
+.cr-new { align-items: center; }
+.cr-new:hover { background: transparent; }
+.cr-new > * { margin-top: 0; }
+.cr-plus { flex: none; width: 16px; display: flex; align-items: center; justify-content: center; color: var(--text-4); }
+.cr-input { flex: 1 1 auto; min-width: 0; height: var(--row-sm); padding: 0; border: 0; background: transparent; color: var(--text); font-size: max(var(--fs-md), var(--field-fs)); }
+.cr-input:focus-visible { outline: none; }
+.cr-add {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; height: var(--h-chip); margin: 2px -8px 0; padding: 0 8px;
+  border: 0; border-radius: var(--r); background: transparent; color: var(--text-4); cursor: pointer;
+}
+.cr-add svg { width: 16px; }
+.cr-add:hover { background: var(--hover); color: var(--text-2); }
+
+/* Labels in a run. */
+.label-list { display: inline-flex; flex: none; align-items: center; gap: 4px; }
+.label-list.inline { gap: 8px; }
+
+/* A person in a short list. */
+.person-row { --row-inset: 8px; border-bottom: 0; border-radius: var(--r); }

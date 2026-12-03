@@ -8,7 +8,7 @@ import { errorMessage, useFitHeight } from '../lib';
 import { toast } from '../toast';
 import { SWATCHES } from './ColorPicker';
 import { ProjectIconPicker } from './ProjectIcon';
-import { DialogHead, Modal } from './Popover';
+import { DialogHead, Modal } from '../ui/Popover';
 import { Avatar } from './Avatar';
 import { I, Icon } from './icons';
 

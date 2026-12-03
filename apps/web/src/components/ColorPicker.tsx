@@ -1,4 +1,4 @@
-import { Popover, usePopover } from './Popover';
+import { Popover, usePopover } from '../ui/Popover';
 
 export const SWATCHES = ['#7DD3FC', '#C4B5FD', '#F9A8D4', '#86EFAC', '#FBBF24', '#FDBA74', '#93C5FD', '#D4D4D8'];
 export const SWATCH_NAMES: Record<string, string> = {

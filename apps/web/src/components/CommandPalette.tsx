@@ -5,7 +5,7 @@ import { api, wsPath, type TaskSummary } from '../api';
 import { canOpen, keys, useProjects, useWs } from '../data';
 import { canConnectAgents, STATUS } from '../lib';
 import { HandIcon, I, Icon, StatusIcon } from './icons';
-import { Modal } from './Popover';
+import { Modal } from '../ui/Popover';
 import { useShell } from './Shell';
 import { ProjectIcon, ProjectMark } from './ProjectIcon';
 

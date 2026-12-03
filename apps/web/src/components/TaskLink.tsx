@@ -5,7 +5,7 @@ import { keys, useProjects, useWs } from '../data';
 import { copyText, errorMessage } from '../lib';
 import { toast } from '../toast';
 import { I, Icon } from './icons';
-import { Popover, usePopover } from './Popover';
+import { Popover, usePopover } from '../ui/Popover';
 
 type Kind = 'app' | 'public';
 

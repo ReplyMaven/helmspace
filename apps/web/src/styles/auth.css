@@ -1,0 +1,108 @@
+/* ---------------------------------------------------------------- Sign-in, setup and waiting screens */
+.au { min-height: 100%; display: flex; flex-direction: column; align-items: center; padding: 14vh 16px 48px; }
+.au.center { justify-content: center; padding: 16px; }
+.au-head { display: flex; flex-direction: column; gap: 8px; }
+.au-title { margin: 0; font-size: 22px; font-weight: 500; letter-spacing: -0.01em; }
+.au-body { margin: 0; color: var(--text-3); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.au-body b { color: var(--text-2); font-weight: 500; }
+.au-wait { display: flex; align-items: center; gap: 10px; }
+.au-form { display: flex; flex-direction: column; gap: 16px; }
+.au-label { display: block; margin: 0 0 6px; color: var(--text-3); font-size: 12px; }
+.au-input {
+  width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line-input); border-radius: var(--r);
+  background: var(--bg); color: var(--text);
+}
+.au-input::placeholder { color: var(--text-5); }
+.au-input.code { font-family: var(--mono); font-size: 16px; letter-spacing: 6px; height: 44px; }
+.au-hint { margin: 6px 0 0; color: var(--text-4); font-size: 12px; line-height: 1.5; }
+.au-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.au-link { padding: 0; border: 0; background: transparent; color: var(--text-3); cursor: pointer; }
+.au-link:hover:not(:disabled) { color: var(--text); }
+.au-link:disabled { opacity: 0.5; cursor: default; }
+.au-error { margin: 0; color: var(--blocked-text); font-size: 12px; line-height: 1.5; }
+.au-foot { color: var(--text-4); font-size: 12px; line-height: 1.5; }
+.au-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.au-name { margin-top: 16px; }
+.au-name-row { display: flex; gap: 8px; }
+.au-name-row .au-input { flex: 1 1 auto; min-width: 0; }
+
+/* Two panels: the form on the left, what Helmspace is on the right */
+.auth { min-height: 100vh; display: grid; grid-template-columns: minmax(420px, 5fr) 7fr; background: var(--bg); }
+.auth-form { display: flex; flex-direction: column; min-height: 100vh; padding: 28px 40px; }
+.auth-brand { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 14px; color: var(--text); }
+.auth-body { flex: 1 1 auto; width: min(360px, 100%); margin: 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 28px; padding: 48px 0; }
+.auth-body.wide { width: min(420px, 100%); }
+.auth-body .au-title { font-size: 24px; }
+.auth-body h2 { margin: 0; font-size: 13px; font-weight: 500; }
+.auth-foot { color: var(--text-5); font-size: 12px; }
+.auth-aside { position: relative; overflow: hidden; border-left: 1px solid var(--line); background: var(--bg-side); }
+/* One quiet light source behind the picture: the running colour, very low. */
+.auth-aside::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(50% 40% at 70% 62%, color-mix(in srgb, var(--running) 6%, transparent), transparent 70%);
+}
+@media (max-width: 960px) {
+  .auth { grid-template-columns: 1fr; }
+  .auth-aside { display: none; }
+  .auth-form { padding: 20px 16px; }
+}
+
+/* The right panel's picture: Helmspace's task view, dimmed and cropped by the panel, with one card in focus */
+.stage { position: sticky; top: 0; height: 100vh; min-height: 640px; display: flex; flex-direction: column; padding: clamp(56px, 9vh, 96px) 0 0 clamp(40px, 5vw, 80px); overflow: hidden; }
+.stage-copy { flex: none; padding-right: 40px; }
+.stage-headline { margin: 0; max-width: 15ch; font-size: clamp(34px, 3.4vw, 52px); line-height: 1.04; font-weight: 500; letter-spacing: -0.035em; color: var(--text); text-wrap: balance; }
+.stage-lede { margin: 18px 0 0; max-width: 46ch; color: var(--text-3); font-size: 15px; line-height: 1.6; }
+.stage-scene { position: relative; flex: 1 1 auto; margin-top: clamp(32px, 5vh, 56px); min-height: 380px; }
+.stage-win {
+  position: absolute; left: 0; top: 0; width: 940px; height: 640px; display: grid; grid-template-columns: 176px 1fr 200px;
+  border: 1px solid var(--line-card); border-radius: var(--r-xl); background: var(--bg-foot); overflow: hidden;
+  box-shadow: 0 40px 120px rgba(0, 0, 0, 0.55);
+  -webkit-mask-image: linear-gradient(to bottom, #000 45%, transparent 92%); mask-image: linear-gradient(to bottom, #000 45%, transparent 92%);
+  color: var(--text-4); font-size: 12px; line-height: 1.5; user-select: none;
+}
+.stage-side { padding: 14px 10px; border-right: 1px solid var(--line-soft); background: var(--bg-side); display: flex; flex-direction: column; gap: 2px; }
+.stage-ws { display: flex; align-items: center; gap: 8px; padding: 2px 8px 12px; color: var(--text-2); font-weight: 500; }
+.stage-nav { display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; border-radius: var(--r); color: var(--text-4); }
+.stage-nav span { flex: 1 1 auto; }
+.stage-nav em { font-style: normal; color: var(--text-5); }
+.stage-nav.on { background: var(--bg-active); color: var(--text-2); }
+.stage-group { padding: 14px 8px 4px; color: var(--text-5); font-size: 11px; }
+.stage-dot { width: 8px; height: 8px; border-radius: 3px; margin: 0 3px; opacity: 0.8; }
+.stage-main { padding: 18px 28px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.stage-crumbs { color: var(--text-5); font-size: 11px; }
+.stage-crumbs span { margin: 0 4px; }
+.stage-crumbs b { font-weight: 400; font-family: var(--mono); color: var(--text-4); }
+.stage-title { margin-top: 10px; color: var(--text-2); font-size: 19px; font-weight: 500; letter-spacing: -0.01em; }
+.stage-brief { margin: 2px 0 8px; color: var(--text-4); font-size: 12px; }
+.stage-crit { display: flex; align-items: center; gap: 9px; color: var(--text-4); }
+.stage-box { width: 13px; height: 13px; border-radius: var(--r-sm); border: 1.5px solid var(--line-focus); display: flex; align-items: center; justify-content: center; }
+.stage-box.on { background: var(--text-6); border-color: var(--text-6); }
+.stage-h { margin: 18px 0 4px; color: var(--text-3); font-weight: 500; }
+.stage-act { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
+.stage-act.top { align-items: flex-start; }
+.stage-act b, .stage-meta b { color: var(--text-3); font-weight: 500; }
+.stage-av { flex: none; width: 18px; height: 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 600; color: var(--bg); }
+.stage-av.p { background: #8b7cc9; }
+.stage-card { flex: 1 1 auto; padding: 8px 12px; border-radius: var(--r-md); background: var(--bg-hover-2); color: var(--text-4); }
+.stage-meta { margin-bottom: 2px; font-size: 11px; color: var(--text-5); }
+.stage-props { padding: 18px 16px; border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 12px; }
+.stage-prop { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 8px; }
+.stage-prop > span { color: var(--text-5); font-size: 11px; }
+.stage-prop b { display: flex; align-items: center; gap: 7px; font-weight: 400; color: var(--text-3); min-width: 0; white-space: nowrap; }
+.stage-prop b.att { color: #c9a35e; }
+.stage-float {
+  position: absolute; right: clamp(16px, 3vw, 40px); top: 132px; width: min(360px, 62%); z-index: 1;
+  padding: 14px 16px 12px; border: 1px solid var(--line-focus); border-radius: var(--r-xl); background: rgba(22, 23, 27, 0.96);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.65), 0 0 0 1px color-mix(in srgb, var(--attention) 6%, transparent);
+  color: var(--text-2); font-size: 13px; line-height: 1.55;
+  animation: stage-in 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.25s both;
+}
+.stage-float-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.stage-float-head b { color: var(--text); font-weight: 500; }
+.stage-hand { display: inline-flex; align-items: center; gap: 5px; color: var(--attention-text); }
+.stage-when { margin-left: auto; color: var(--text-5); }
+.stage-float p { margin: 10px 0 12px; }
+.stage-reply { height: 32px; display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--line-input); border-radius: var(--r-md); background: var(--bg-field); color: var(--text-5); font-size: 12px; }
+@keyframes stage-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .stage-float { animation: none; } }
+@media (max-height: 780px) { .stage { padding-top: 40px; } .stage-headline { font-size: clamp(30px, 3vw, 40px); } .stage-lede { margin-top: 12px; font-size: 14px; } .stage-scene { margin-top: 24px; } }

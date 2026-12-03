@@ -1,0 +1,7 @@
+/* ---------------------------------------------------------------- Show or hide by screen size */
+/* Last, so they win over the other classes on the same element. .hide-sm also has to beat inline display styles. */
+.show-sm { display: none; }
+@media (max-width: 760px) {
+  .show-sm { display: inline-flex; }
+  .hide-sm { display: none !important; }
+}

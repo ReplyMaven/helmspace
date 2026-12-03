@@ -1,7 +1,7 @@
 import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, wsPath } from '../../api';
-import { LoadError } from '../../components/Empty';
+import { LoadError } from '../../ui/states';
 import { RowMenu } from '../../components/RowMenu';
 import { refreshActive, useWs, useWsMutation } from '../../data';
 import { errorMessage, when } from '../../lib';

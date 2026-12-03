@@ -1,25 +1,14 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { ActorRef, Label, Project, TaskStatus } from '../api';
 import { canOpen, useActiveActors, useLabels, useProjects, useWs } from '../data';
 import { APP_NAMES, canConnectAgents, PRIORITIES, STATUS_MENU, statusLabel } from '../lib';
 import { Avatar } from './Avatar';
 import { I, Icon, PriorityIcon, StatusIcon } from './icons';
-import { Popover, usePopover } from './Popover';
+import { Popover, usePopover } from '../ui/Popover';
+import { MenuList } from '../ui/Menu';
 import { useShell } from './Shell';
 import { ProjectIcon, ProjectMark } from './ProjectIcon';
 import { shortcutAttrs, type ShortcutName } from '../shortcuts';
-
-/** Keyboard navigation for a list of menu buttons inside a popover. */
-function menuKeys(e: KeyboardEvent<HTMLElement>) {
-  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-  const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('.menu-item'));
-  if (!items.length) return;
-  e.preventDefault();
-  const i = items.indexOf(document.activeElement as HTMLElement);
-  const next = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1
-    : e.key === 'ArrowDown' ? (i + 1) % items.length : (i - 1 + items.length) % items.length;
-  items[next]?.focus();
-}
 
 export function MenuSearch({ value, onChange, placeholder, label, onEnter }: {
   value: string; onChange: (v: string) => void; placeholder: string; label: string; onEnter: () => void;
@@ -34,9 +23,7 @@ export function MenuSearch({ value, onChange, placeholder, label, onEnter }: {
   );
 }
 
-export function MenuList({ children, label }: { children: ReactNode; label?: string }) {
-  return <div role="menu" aria-label={label} onKeyDown={menuKeys}>{children}</div>;
-}
+export { MenuList } from '../ui/Menu';
 
 /** What a menu needs to open somewhere: a trigger button, or a list row a shortcut opened it from. */
 interface MenuPlace {

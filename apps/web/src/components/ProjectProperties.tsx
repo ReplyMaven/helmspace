@@ -5,7 +5,7 @@ import { BriefEditor } from './BriefEditor';
 import { errorMessage, shortDate, usePending } from '../lib';
 import { toast } from '../toast';
 import { Avatar } from './Avatar';
-import { DateRangePicker, type DateRange } from './controls';
+import { DateRangePicker, type DateRange } from '../ui/controls';
 import { I, Icon } from './icons';
 import { AssigneePicker, SelectMenu } from './pickers';
 import { isLate, PROJECT_STATUS, PROJECT_STATUS_MENU, ProgressRing, ProjectStatusIcon } from './ProjectStatus';

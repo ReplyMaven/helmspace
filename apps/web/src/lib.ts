@@ -196,6 +196,13 @@ export function unitLabel(u: AssigneeUnit, meId?: string): string {
 }
 
 /** "1m", "4h", "2d", "3w" */
+/** Who a chip names: the one assignee (a person with their agents counts as one), or how many. */
+export function assigneeSummary(actors: ActorRef[], all: Map<string, ActorRef>, meId?: string): string {
+  const units = assigneeUnits(actors, all);
+  if (!units.length) return 'Unassigned';
+  return units.length === 1 ? unitLabel(units[0]!, meId) : `${units.length} assignees`;
+}
+
 export function ago(ms: number, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 60) return 'now';

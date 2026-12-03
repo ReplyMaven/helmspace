@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { I, Icon } from './icons';
 import { MenuList } from './pickers';
-import { Popover, usePopover } from './Popover';
+import { Popover, usePopover } from '../ui/Popover';
 
 /** A "⋯" menu. `children` gets a close that hands focus back to the button, for dialogs opened from an item. */
 export function RowMenu({ label, className = 's-more', title, align = 'end', children }: {

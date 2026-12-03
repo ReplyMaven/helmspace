@@ -1,0 +1,160 @@
+/* ---------------------------------------------------------------- Layout */
+.app { display: flex; height: 100%; min-height: 0; }
+.main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; overflow: auto; overscroll-behavior: contain; }
+/* The page beside the sidebar, without a box of its own, so it can go inert behind the open drawer. */
+.shell-page { display: contents; }
+
+/* Sidebar: the workspace sidebar (.sb) and the settings nav */
+.sidebar {
+  flex: none; width: 220px; display: flex; flex-direction: column; gap: 18px; padding: 10px 8px 12px;
+  background: var(--bg-side); border-right: 1px solid var(--line); overflow-y: auto;
+}
+.nav-item {
+  display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 8px; border-radius: var(--r); color: var(--text-3);
+}
+.nav-item:hover { background: var(--bg-hover-2); color: var(--text); }
+.nav-item.active { background: var(--bg-active); color: var(--text); }
+.nav-heading { height: 26px; padding: 0 8px; display: flex; align-items: center; color: var(--text-4); font-size: 12px; }
+.nav-item .nav-label { flex: 1 1 auto; }
+.nav-item .nav-count { color: var(--text-4); font-size: 12px; font-weight: 400; }
+.nav-item .nav-count.attn { color: var(--attention-text); }
+button.nav-item { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+
+/* A logo or photo beside its Add, Change and Remove buttons */
+.img-pick { display: flex; align-items: center; gap: 16px; }
+.img-pick-actions { display: flex; align-items: center; gap: 8px; }
+
+/* Workspace sidebar */
+.sidebar.sb { width: 252px; min-width: 0; }
+.sb-top { display: flex; align-items: center; gap: 2px; }
+.sb-ws {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 8px;
+  border: 0; border-radius: var(--r); background: transparent; color: var(--text); cursor: pointer; text-align: left;
+}
+/* A workspace's logo, or its first letter on its colour. */
+.ws-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; color: var(--bg); font-weight: 600; line-height: 1; }
+.ws-mark img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ws-mark.add { border-radius: var(--r); background: var(--bg-chip); color: var(--text-2); }
+/* New workspace */
+.sb-ws-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 168px; }
+.sb-icon {
+  flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--text-3);
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+.sb-ws:hover, .sb-ws[aria-expanded='true'], .sb-icon:hover { background: var(--bg-active); color: var(--text); }
+.sb-group { display: flex; flex-direction: column; gap: 1px; }
+.nav-item.sb-project { color: var(--text-2); }
+.nav-item.sb-project.active { color: var(--text); }
+.sb-project .nav-label { width: 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-item.sb-add { color: var(--text-4); }
+.nav-item.sb-connect { color: var(--text-3); }
+.sb-connect .nav-label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-item.sb-connect:hover { color: var(--text); }
+.sb-logos { flex: none; display: flex; padding-left: 5px; }
+.sb-logos .avatar { margin-left: -5px; box-shadow: 0 0 0 2px var(--bg-side); }
+.sb-ws-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--attention); }
+.nav-item.sb-add:hover { color: var(--text-2); }
+.sb-heading-row { justify-content: space-between; padding-right: 4px; }
+.sb-heading-add { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r); background: none; color: var(--text-4); cursor: pointer; opacity: 0; }
+.sidebar:hover .sb-heading-add, .sb-heading-add:focus-visible { opacity: 1; }
+.sb-heading-add:hover { background: var(--bg-active); color: var(--text); }
+/* The Projects heading opens the Projects page: brighter text and a chevron, never a background. */
+.sb-heading-link { flex: 1 1 auto; align-self: stretch; display: flex; align-items: center; gap: 4px; color: var(--text-4); }
+.sb-heading-link svg { visibility: hidden; }
+.sb-heading-link:hover, .sb-heading-link.active { color: var(--text); }
+.sb-heading-link:hover svg, .sb-heading-link.active svg, .sb-heading-link:focus-visible svg { visibility: visible; }
+
+/* Top bar */
+.topbar {
+  position: sticky; top: 0; z-index: 5; background: var(--bg);
+  /* 7px below plus the border matches the 8px above, and leaves an even 32px inside: the 30px buttons and 24px chips
+     sit on whole pixels, so their text and icons stay crisp and centered. */
+  display: flex; flex: none; align-items: center; gap: 8px 12px; min-height: 48px; padding: 8px 16px 7px; border-bottom: 1px solid var(--line);
+  container: topbar / inline-size;
+}
+/* The title gives way last: everything else in the bar has a set width, so it shortens only when the bar is truly full. */
+.topbar .crumbs { flex: 0 1 auto; max-width: 45%; }
+.topbar .crumbs h1 { margin: 0; font-size: 13px; font-weight: 400; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crumb-sep { display: flex; flex: none; }
+
+/* Page header actions */
+.hdr-search {
+  display: inline-flex; flex: none; width: 240px; align-items: center; gap: 8px; height: 30px; padding: 0 8px 0 10px;
+  border: 0; border-radius: var(--r); background: var(--bg-raised); color: var(--text-4); cursor: pointer;
+}
+.hdr-search > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.hdr-search:hover { background: var(--bg-active); color: var(--text); }
+/* As the bar narrows its actions compact in steps instead of squeezing: the search box to its short form, then to an
+   icon, then New task to an icon. The steps are sized for the fullest bar, All tasks with a filter on. */
+@container topbar (max-width: 729px) { .topbar .hdr-search { width: 132px; } }
+@container topbar (max-width: 621px) { .topbar .hdr-search { display: none; } .topbar .hdr-search-icon { display: inline-flex; } }
+@container topbar (max-width: 519px) { .topbar .hdr-new { display: none; } .topbar .hdr-new-icon { display: inline-flex; } }
+
+/* Keyboard shortcuts sheet */
+.ks-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; padding: 0 20px 18px; }
+.ks-col { min-width: 0; }
+.ks-grid h3 { margin: 0; padding: 12px 0 4px; color: var(--text-4); font-size: 12px; font-weight: 400; line-height: 14px; }
+.ks-grid dl { margin: 0; }
+.ks-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
+.ks-row dt { color: var(--text-2); }
+.ks-row dd { margin: 0; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ks-or { color: var(--text-5); font-size: 11px; }
+@media (max-width: 640px) { .ks-grid { grid-template-columns: 1fr; } }
+
+/* Command palette */
+.palette-input { display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--text-4); }
+.palette-input input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font-size: 14px; }
+.palette-input input::placeholder { color: var(--text-4); }
+.palette-list { padding: 6px; max-height: min(440px, 56vh); overflow: auto; }
+.palette-list .menu-item { min-height: 36px; }
+.palette-list .menu-item .ref { width: 64px; color: var(--text-4); }
+.palette-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--text-4); font-size: 12px; }
+.palette-foot span { display: inline-flex; align-items: center; gap: 6px; }
+
+.sb-scrim { display: none; }
+@keyframes scrim-in { from { opacity: 0; } }
+
+/* Touch screens: controls that appear on hover stay visible. */
+@media (hover: none) {
+  .sb-heading-add { opacity: 1; }
+}
+
+/* Phones */
+@media (max-width: 760px) {
+  kbd, .palette-foot { display: none; }
+
+  /* The window scrolls the page. */
+  .app { flex-direction: column; height: auto; min-height: 100%; }
+  .main { overflow: visible; }
+
+  /* One header row: menu, title, then the page's actions as icons. */
+  /* The menu on the left and the last icon on the right sit the same distance from the edges. */
+  .topbar { gap: 2px; min-height: 52px; padding: 8px 6px; }
+  .topbar .crumbs { flex: 1 1 auto; max-width: none; gap: 8px; margin-left: 2px; }
+  .topbar .topbar .crumbs h1 { font-size: 15px; font-weight: 500; }
+  .topbar .crumbs + .spacer { display: none; }
+  .topbar .icon-btn { width: 36px; height: 36px; }
+  .hdr-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .topbar .btn-ghost { min-width: 36px; height: 36px; padding: 0 10px; gap: 6px; }
+  /* A page's main action (New project, New scheduled task) is one more icon in the row, like Search. */
+  .hdr-primary { width: 36px; height: 36px; padding: 0; gap: 0; background: transparent; color: var(--text-3); }
+  .hdr-primary:hover:not(:disabled) { background: var(--bg-active); color: var(--text); }
+  .hdr-primary svg { width: 16px; height: 16px; }
+  .hdr-primary kbd { display: none; }
+
+  /* The workspace sidebar slides in from the left over a dimmed page. */
+  .sidebar.sb {
+    position: fixed; z-index: 45; top: 0; bottom: 0; left: 0; width: min(300px, 86vw);
+    padding: max(10px, env(safe-area-inset-top)) 10px max(14px, env(safe-area-inset-bottom));
+    border-right: 0; overflow-y: auto; overscroll-behavior: contain;
+    transform: translateX(-100%); visibility: hidden;
+    transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0s linear 0.24s;
+  }
+  .app.nav-open .sidebar.sb { transform: none; visibility: visible; box-shadow: 24px 0 64px rgba(0, 0, 0, 0.5); transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .sb-scrim { display: block; position: fixed; inset: 0; z-index: 44; background: var(--scrim); animation: scrim-in 0.2s ease; }
+  .sidebar.sb .nav-item { height: 40px; font-size: 14px; gap: 12px; }
+  .sidebar.sb .sb-ws { height: 40px; }
+  .sidebar.sb .sb-icon { width: 40px; height: 40px; }
+}
+
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) { .sidebar.sb, .app.nav-open .sidebar.sb { transition: none; animation: none; } }

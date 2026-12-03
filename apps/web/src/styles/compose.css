@@ -1,0 +1,177 @@
+/* A title with its details typed in (SmartTitle): the textarea sits on its highlighted copy, with the same font, size
+   and wrapping, so the caret lands on the tinted words. The field around them sets the font. */
+.st { position: relative; min-width: 0; }
+.st-mirror, .st-input { margin: 0; padding: 0; border: 0; font: inherit; letter-spacing: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.st-mirror { color: var(--text); pointer-events: none; }
+.st-input { position: absolute; inset: 0; width: 100%; height: 100%; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--text); outline: none; }
+.st-input::placeholder { color: var(--text-5); }
+.st-input::selection { color: transparent; background: rgba(91, 200, 245, 0.28); }
+/* The lines after the title, in a field that holds the description too. */
+.st-rest { color: var(--text-3); }
+.st-tok { color: inherit; border-radius: 3px; box-shadow: 0 0 0 2px var(--tok-bg); background-color: var(--tok-bg); }
+.st-tok.assignee { --tok-bg: rgba(91, 200, 245, 0.16); color: var(--running-text); }
+.st-tok.due { --tok-bg: rgba(245, 165, 36, 0.16); color: var(--attention-text); }
+.st-tok.priority { --tok-bg: rgba(242, 85, 90, 0.16); color: #f59a9d; }
+.st-tok.project { --tok-bg: rgba(224, 163, 90, 0.16); color: #ecbf86; }
+.st-tok.label { --tok-bg: rgba(167, 139, 250, 0.16); color: #c4b5fd; }
+/* Under the field, lined up with its text, never wider than it, and in the menus' own type, however large the title's. */
+.st-suggest { position: absolute; top: calc(100% + 6px); left: 0; width: min(280px, 100%); max-height: 240px; font-size: 13px; font-weight: 400; line-height: 1.4; letter-spacing: normal; }
+.st-hash { flex: none; width: 18px; text-align: center; color: #e0a35a; font-weight: 600; }
+/* High contrast paints the transparent text anyway: show the field's own text, not both. */
+@media (forced-colors: active) {
+  .st-mirror { visibility: hidden; }
+  .st-input { color: CanvasText; }
+}
+
+/* Quick add: no box, a line closes it. Open (focused or holding a draft), the line darkens and the details show. */
+.qa { position: relative; margin-top: 20px; padding: 10px 12px 12px; border-bottom: 1px solid var(--line); scroll-margin: 56px 0 12px; }
+.qa.open { padding-bottom: 14px; border-bottom-color: var(--line-strong); }
+/* Focus in the field or a chip shows on the box's rule, as the caret alone is easy to miss. */
+.qa:focus-within { border-bottom-color: var(--text-6); }
+.qa-line { position: relative; display: flex; align-items: flex-start; gap: 12px; }
+.qa-field { flex: 1 1 auto; font-size: 14px; line-height: 22px; }
+.qa-key { flex: none; margin-top: 2px; font: 11px/1 inherit; color: var(--text-4); border: 1px solid var(--line-strong); border-radius: 4px; padding: 3px 5px; }
+/* The chips, left, and send on the right. */
+.qa-bar { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+/* A chip row, with room around it for the focus rings it would clip, and past the fade at its end. */
+.qa-chips { flex: 1 1 auto; min-width: 0; padding: 2px var(--fade) 2px 2px; margin: -2px 0 -2px -2px; }
+.qa-chip { display: inline-flex; align-items: center; }
+.qa-chip.set > .ctl-chip { border-top-right-radius: 0; border-bottom-right-radius: 0; color: var(--text); }
+.qa-x { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 28px; border: 0; border-left: 1px solid var(--bg); border-radius: 0 var(--r) var(--r) 0; background: var(--bg-chip); color: var(--text-4); cursor: pointer; }
+.qa-x:hover { background: var(--bg-chip-hover); color: var(--text); }
+.qa-send { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 28px; border: 0; border-radius: var(--r); background: var(--text); color: var(--bg); cursor: pointer; }
+.qa-send:hover:not(:disabled) { background: var(--text-hover); }
+.qa-send:disabled { background: var(--bg-chip); color: var(--text-5); cursor: default; }
+.qa-error { margin: 10px 0 0; color: var(--blocked-text); font-size: 12px; }
+.qa-flag { cursor: default; color: var(--text); }
+.qa-menu { display: flex; flex-direction: column; gap: 2px; padding: 2px; }
+.qa-menu .ctl-check { min-height: 32px; padding: 0 8px; }
+/* Phones set fields to 16px (iOS zooms into smaller ones): the highlighted copy follows, or the caret drifts off it. */
+@media (max-width: 760px) {
+  .qa-field { font-size: 16px; line-height: 24px; }
+}
+/* Bigger targets for a finger: the × beside each chip, and send. */
+@media (pointer: coarse) {
+  .qa-x { width: 30px; }
+  .qa-send { width: 36px; }
+}
+
+/* ---------------------------------------------------------------- New task composer */
+/* The dialog is the field, so its text inputs draw no focus box. */
+.composer-dialog { display: flex; flex-direction: column; overflow: hidden; }
+.composer-dialog > form { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.composer-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.composer-head { display: flex; align-items: center; gap: 6px; height: 44px; padding: 0 8px 0 16px; color: var(--text-3); font-size: 12px; }
+.composer-head .sep { color: var(--line-focus); }
+.composer-head .here { color: var(--text); }
+.composer-body { display: flex; flex-direction: column; gap: 6px; padding: 2px 16px 12px; }
+.composer-brief, .composer-input {
+  display: block; width: 100%; padding: 0; border: 0; background: transparent; color: var(--text);
+}
+.composer-st { font-size: 19px; font-weight: 500; letter-spacing: -0.01em; line-height: 32px; }
+.composer-st .st-input::placeholder { color: var(--text-6); }
+.composer-brief { min-height: 92px; max-height: 40vh; overflow-y: auto; resize: none; color: var(--text-2); font-size: 14px; line-height: 1.65; }
+.composer-brief::placeholder, .composer-input::placeholder { color: var(--text-6); }
+.composer-props { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 16px 16px; }
+
+/* Criteria under the brief: the task page's light list */
+.composer-criteria { display: flex; flex-direction: column; padding: 0 16px 14px; }
+.crit-label { padding: 0 0 4px; font-size: 12px; color: var(--text-4); }
+.crit-row { display: flex; align-items: center; gap: 10px; min-height: 32px; margin: 0 -8px; padding: 0 8px; border-radius: var(--r); }
+.crit-row:hover { background: var(--bg-hover); }
+.crit-row.add:hover { background: transparent; }
+.crit-row .txt { flex: 1 1 auto; min-width: 0; padding: 6px 0; color: var(--text-2); font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.crit-row .owner { flex: none; font-size: 12px; color: var(--text-4); }
+.crit-row .composer-input { flex: 1 1 auto; min-width: 0; height: 32px; font-size: 13.5px; }
+/* Remove buttons appear on hover, but stay focusable for the keyboard and visible on touch screens. */
+.crit-plus { flex: none; width: 16px; display: flex; align-items: center; justify-content: center; color: var(--text-4); }
+.crit-add {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 10px; height: 28px; margin: 0 -8px; padding: 0 8px;
+  border: 0; border-radius: var(--r); background: transparent; color: var(--text-4); font-size: 13px; cursor: pointer;
+}
+.crit-add svg { width: 16px; }
+.crit-add:hover { background: var(--bg-hover); color: var(--text-2); }
+.composer-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 10px 12px 10px 16px; background: var(--bg-foot); color: var(--text-3); font-size: 12px; }
+.composer-foot .actions { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.composer-foot .btn-primary { padding: 0 8px 0 10px; }
+
+/* ---------------------------------------------------------------- Projects */
+/* Project icons: glyph and color picker */
+.sb-pico { flex: none; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
+.pi-trigger { flex: none; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r); background: transparent; cursor: pointer; }
+.pi-trigger:hover, .pi-trigger[aria-expanded='true'] { background: var(--bg-active); }
+.pi-field { flex: none; display: flex; align-items: center; justify-content: center; width: 36px; border-radius: var(--r-md); background: var(--bg-field); }
+.pi-field .pi-trigger { width: 36px; height: 100%; min-height: 34px; }
+.pi-pop { display: flex; flex-direction: column; gap: 10px; padding: 6px; }
+.pi-top { position: sticky; top: -6px; z-index: 1; display: flex; flex-direction: column; gap: 10px; margin: -12px -12px 0; padding: 12px 12px 4px; background: var(--bg-raised); }
+.pi-search { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: var(--r); background: var(--bg); color: var(--text-4); }
+.pi-search:focus-within { box-shadow: inset 0 0 0 1px var(--line-focus); }
+.pi-search input { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; }
+.pi-search input::placeholder { color: var(--text-5); }
+.pi-swatches { display: flex; gap: 10px; padding: 2px; }
+.pi-swatch { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; }
+.pi-section { display: flex; flex-direction: column; gap: 2px; }
+.pi-head { display: flex; align-items: center; height: 24px; padding: 0 2px; color: var(--text-4); font-size: 12px; }
+.pi-head > span { flex: 1 1 auto; }
+.pi-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; }
+.pi-cell { height: 30px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--r); background: transparent; cursor: pointer; }
+.pi-cell:hover { background: var(--bg-hover-2); }
+.pi-cell[aria-pressed='true'] { background: var(--bg-avatar); }
+.switch.pi-follow { width: auto; height: 24px; gap: 8px; padding: 0 0 0 6px; border-radius: var(--r); color: var(--text-3); font: inherit; font-size: 12px; }
+.switch.pi-follow:hover { color: var(--text); }
+.pi-empty { margin: 0; padding: 20px 2px 22px; color: var(--text-4); font-size: 12px; text-align: center; }
+
+/* Private projects: sidebar lock, access menu, new-project access, move prompt */
+.sb-project .sb-name { display: flex; align-items: center; gap: 6px; }
+.sb-name .ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-lock { flex: none; display: inline-flex; color: var(--text-4); }
+.pa-btn { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 28px; margin-left: 2px; padding: 0 8px 0 7px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-3); cursor: pointer; }
+.pa-btn:hover, .pa-btn.open { background: var(--bg-chip); color: var(--text-2); }
+.pa-faces { display: inline-flex; gap: 3px; }
+.pa-more { align-self: center; color: var(--text-4); font-size: 11px; }
+.pa-row { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 8px; border-radius: var(--r); }
+.pa-member:hover { background: var(--bg-active); }
+.pa-group { width: 56px; flex: none; display: flex; align-items: center; }
+.pa-with { color: var(--text-4); }
+.pa-remove { flex: none; width: 24px; height: 24px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-5); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.pa-member:hover .pa-remove, .pa-remove:focus-visible { color: var(--text); }
+.pa-access { color: var(--text-3); }
+.pa-icon { width: 20px; flex: none; display: flex; justify-content: center; }
+/* Set off from the name and brief by a rule, as the schedule form's sections are. Its rows' fills reach 8px past the
+   text column, so the label, the icons and the name above all start on one line. */
+.np-access { display: flex; flex-direction: column; gap: 2px; padding-top: 14px; border-top: 1px solid var(--line); }
+.np-label { padding: 0 0 4px; color: var(--text-4); font-size: 12px; }
+.np-opt, .np-people { margin: 0 -8px; }
+.np-opt { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 8px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-2); text-align: left; cursor: pointer; }
+.np-opt svg { color: var(--text-4); }
+.np-opt:hover { background: var(--bg-hover-2); }
+.np-opt.on { background: var(--bg-active); color: var(--text); }
+.np-opt.on svg { color: var(--text); }
+.np-people { display: flex; flex-direction: column; gap: 2px; padding: 4px 0 0 32px; }
+.np-person { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 0 8px; border-radius: var(--r); }
+.np-add { color: var(--text-4); }
+.np-add input { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; }
+.np-match { border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.np-match:hover, .np-match:focus-visible { background: var(--bg-active); }
+.np-match .hint { color: var(--text-4); font-size: 12px; }
+.td-pmove { display: flex; flex: 1 1 auto; min-width: 0; }
+.td-pfixed { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; min-height: 30px; margin-left: -8px; padding: 0 8px; color: var(--text-2); }
+.mv-prompt { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+.mv-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 14px; font-weight: 500; color: var(--text); }
+.mv-faces { display: inline-flex; gap: 4px; flex: none; }
+
+/* The New project dialog: the icon sits above the name, flush with it, and the brief grows with what is typed. */
+.np-icon { width: 32px; height: 32px; margin-bottom: 4px; }
+.np-icon .pi-trigger { width: 32px; min-height: 32px; }
+.np-brief { min-height: 0; max-height: 40vh; resize: none; overflow-y: auto; }
+
+/* Phones */
+@media (max-width: 760px) {
+  .composer-head { height: 40px; }
+  .composer-brief { min-height: 48px; max-height: none; }
+  /* New task on a phone: the details are a chip row above the footer (NewTask makes it one); the footer is one row. */
+  .composer-props { --fade: 40px; flex-wrap: nowrap; padding: 8px var(--fade) 10px 16px; }
+  .composer-foot { flex-wrap: nowrap; }
+}
+
+/* Touch screens: controls that appear on hover stay visible. */

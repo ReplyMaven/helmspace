@@ -1,5 +1,5 @@
 import { useId, useMemo, useRef, useState } from 'react';
-import { I, Icon } from '../icons';
+import { I, Icon } from '../../components/icons';
 import { Popover, usePopover } from '../Popover';
 import { pad } from './dates';
 import { Chevron, Listbox } from './Select';

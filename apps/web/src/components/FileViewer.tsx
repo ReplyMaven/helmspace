@@ -8,7 +8,7 @@ import { fileSize, fullTime, when } from '../lib';
 import { Avatar } from './Avatar';
 import { I, Icon } from './icons';
 import { Markdown } from './Markdown';
-import { Modal } from './Popover';
+import { Modal } from '../ui/Popover';
 
 /** When a signed file URL stops working (its `exp`, in milliseconds); Infinity when it has none. */
 function linkExpiresAt(url: string): number {

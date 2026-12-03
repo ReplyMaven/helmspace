@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { RemoveButton } from '../ui/Chip';
 import type { ActorRef } from '../api';
-import { useWs } from '../data';
+import { useWs, useWsMaybe } from '../data';
 import { APP_LOGOS, APP_NAMES, assigneeUnits, initials, personColor, unitLabel, type AssigneeUnit } from '../lib';
 
 /** Plug glyph for agents whose app has no logo: the tile says "connected app", the name next to it says which. */
@@ -88,9 +89,9 @@ export function OwnedAgent({ agent, owner, size = 20, ring = 'var(--bg)' }: { ag
  * Assignees from one person, drawn as one group. When the person is assigned, they come first and their agents follow;
  * when only their agents are, the agents lead and the person is the badge on the front one.
  */
-export function AssigneeGroup({ unit, size = 20, ring = 'var(--bg)', title }: { unit: AssigneeUnit; size?: number; ring?: string; title?: boolean }) {
-  const { info } = useWs();
-  const label = unitLabel(unit, info.you.actorId);
+export function AssigneeGroup({ unit, size = 20, ring = 'var(--bg)', title, meId }: { unit: AssigneeUnit; size?: number; ring?: string; title?: boolean; meId?: string }) {
+  const me = meId ?? useWsMaybe()?.info.you.actorId;
+  const label = unitLabel(unit, me);
   const overlap = -Math.max(2, Math.round(size * 0.15));
   const badged = !unit.personAssigned && unit.person;
   return (
@@ -115,16 +116,43 @@ export function ActorAvatar({ actor, size = 20, ring }: { actor: ActorRef; size?
   return <OwnedAgent agent={actor} owner={actors.get(actor.ownerId)} size={size} ring={ring} />;
 }
 
-/** Assignees as groups: each person with their agents. Shows `max` groups, then "+n". */
-export function AvatarStack({ actors, max = 3, size = 20 }: { actors: ActorRef[]; max?: number; size?: number }) {
-  const { info, actors: all } = useWs();
+/**
+ * Assignees as groups: each person with their agents. Shows `max` groups, then "+n". Needs no workspace: `all` is who
+ * the agents' owners are looked up in (a shared page passes its own).
+ */
+export function FaceStack({ actors, all, meId, max = 3, size = 20, ring }: { actors: ActorRef[]; all: Map<string, ActorRef>; meId?: string; max?: number; size?: number; ring?: string }) {
   const units = assigneeUnits(actors, all);
   const shown = units.slice(0, max);
   return (
     <span className="avatar-stack">
-      {shown.map((u) => <AssigneeGroup key={u.key} unit={u} size={size} title />)}
-      {units.length > max && <span className="muted small">+{units.length - max}</span>}
-      <span className="sr">Assigned to {units.map((u) => unitLabel(u, info.you.actorId)).join(', ') || 'nobody'}</span>
+      {shown.map((u) => <AssigneeGroup key={u.key} unit={u} size={size} ring={ring} meId={meId} title />)}
+      {units.length > max && <span className="chip-count">+{units.length - max}</span>}
+      <span className="sr">Assigned to {units.map((u) => unitLabel(u, meId)).join(', ') || 'nobody'}</span>
     </span>
+  );
+}
+
+/** FaceStack in the workspace. */
+export function AvatarStack(props: { actors: ActorRef[]; max?: number; size?: number; ring?: string }) {
+  const { info, actors: all } = useWs();
+  return <FaceStack {...props} all={all} meId={info.you.actorId} />;
+}
+
+/** The dashed circle where an assignee would be. */
+export function Unassigned({ size = 20 }: { size?: number }) {
+  return <span className="unassigned" style={size === 20 ? undefined : { width: size, height: size }}><span className="sr">Unassigned</span></span>;
+}
+
+/** A person (or agent) in a short list: who can see a project, who was added. `note` is a quiet word on the right. */
+export function PersonRow({ actor, label, note, onRemove, removeLabel }: {
+  actor: Pick<ActorRef, 'id' | 'name' | 'kind' | 'app' | 'avatarUrl'>; label?: ReactNode; note?: ReactNode; onRemove?: () => void; removeLabel?: string;
+}) {
+  return (
+    <div className="lrow sm person-row">
+      <Avatar actor={actor} />
+      <span className="ellipsis grow">{label ?? actor.name}</span>
+      {note && <span className="caption">{note}</span>}
+      {onRemove && <RemoveButton reveal label={removeLabel ?? `Remove ${actor.name}`} onClick={onRemove} />}
+    </div>
   );
 }

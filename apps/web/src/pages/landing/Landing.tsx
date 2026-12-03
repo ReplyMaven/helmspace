@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import type { ActorRef } from '../../api';
 import { Avatar, OwnedAgent } from '../../components/Avatar';
-import { todayIso } from '../../components/controls/dates';
+import { todayIso } from '../../ui/controls/dates';
 import { HandIcon, I, Icon, LabelPill, PriorityIcon, StatusIcon } from '../../components/icons';
 import { ProjectIcon, ProjectMark } from '../../components/ProjectIcon';
 import { APP_LOGOS, shortDate } from '../../lib';

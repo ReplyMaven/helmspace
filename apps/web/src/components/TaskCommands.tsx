@@ -5,8 +5,8 @@ import { keys, useProjects, useWs, useWsMutation } from '../data';
 import { assigneeUnits, errorMessage, isAdmin, joinNames } from '../lib';
 import { toast } from '../toast';
 import { AssigneeGroup } from './Avatar';
-import { useConfirm } from './Confirm';
-import { Popover } from './Popover';
+import { useConfirm } from '../ui/Confirm';
+import { Popover } from '../ui/Popover';
 
 /**
  * Actions on one task, the same from its page, its ⋯ menu and a shortcut on a list row. Each says what it did, or

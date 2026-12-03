@@ -47,6 +47,9 @@ export function useWs(): WorkspaceContext {
   return ctx;
 }
 
+/** The workspace when there is one (a shared page has none). */
+export const useWsMaybe = (): WorkspaceContext | null => useContext(WorkspaceCtx);
+
 /** People who are still members and agents that are active: the only ones you can assign, mention or make owners. */
 export const useActiveActors = (ws: string) =>
   useQuery({ queryKey: keys.actors(ws), queryFn: () => api.get<ActorRef[]>(wsPath(ws, '/actors')), staleTime: 30_000 });

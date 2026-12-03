@@ -3,7 +3,7 @@ import { useRef, type ReactNode } from 'react';
 import { api, wsPath, type ActorRef, type GithubLink, type TaskDetail, type TaskStatus } from '../../api';
 import { useFileLink, viewKind } from '../../components/FileViewer';
 import { AssigneeGroup } from '../../components/Avatar';
-import { DatePicker } from '../../components/controls';
+import { DatePicker } from '../../ui/controls';
 import { GithubIcon, githubStateOf, I, Icon, LabelPill } from '../../components/icons';
 import { AssigneePicker, LabelsPicker, PriorityPicker, ProjectPicker, StatusPicker } from '../../components/pickers';
 import { ProjectMark } from '../../components/ProjectIcon';

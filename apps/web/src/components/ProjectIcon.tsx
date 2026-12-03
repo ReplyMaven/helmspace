@@ -2,9 +2,9 @@ import { useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { Project } from '../api';
 import { I, Icon } from './icons';
-import { Popover, usePopover } from './Popover';
+import { Popover, usePopover } from '../ui/Popover';
 import { SWATCHES, SWATCH_NAMES } from './ColorPicker';
-import { Switch } from './controls';
+import { Switch } from '../ui/controls';
 
 type Glyph = { name: string; d: string; words: string };
 

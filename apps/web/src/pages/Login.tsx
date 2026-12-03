@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { Checkbox } from '../components/controls';
+import { Checkbox } from '../ui/controls';
 import { AuthLayout } from '../components/AuthLayout';
 import { useMe, useSetup } from '../data';
 import { errorMessage, prefixFor } from '../lib';

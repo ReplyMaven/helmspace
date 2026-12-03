@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { api, wsPath } from '../../api';
 import { ImagePick, useImageUpload } from '../../components/ImagePick';
 import { WorkspaceMark } from '../../components/Workspace';
-import { Switch } from '../../components/controls';
+import { Switch } from '../../ui/controls';
 import { I, Icon } from '../../components/icons';
 import { keys, useWs, useWsMutation } from '../../data';
 import { errorMessage, isAdmin } from '../../lib';

@@ -1,5 +1,5 @@
 import type { Project, ProjectStatus } from '../api';
-import { todayIso } from './controls/dates';
+import { todayIso } from '../ui/controls/dates';
 
 /** Grouping order on the Projects page. */
 export const PROJECT_STATUS_ORDER: ProjectStatus[] = ['in_progress', 'on_hold', 'planned', 'completed', 'canceled'];

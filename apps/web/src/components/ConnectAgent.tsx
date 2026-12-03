@@ -7,7 +7,7 @@ import { toast } from '../toast';
 import { AppTile, Avatar, OwnedAgent } from './Avatar';
 import { CopyField } from './CopyField';
 import { I, Icon, RunningIcon } from './icons';
-import { Modal } from './Popover';
+import { Modal } from '../ui/Popover';
 import { identityLine, WAKE_APPS, WakeupPanel } from './WakeupSetup';
 
 /** Where the dialog opens: an app's page, or straight into adding an agent to a connection. */

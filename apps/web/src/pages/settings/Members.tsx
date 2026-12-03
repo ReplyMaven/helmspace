@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { api, wsPath, type Role } from '../../api';
 import { Avatar } from '../../components/Avatar';
-import { useConfirm } from '../../components/Confirm';
-import { Select } from '../../components/controls';
-import { LoadError } from '../../components/Empty';
+import { useConfirm } from '../../ui/Confirm';
+import { Select } from '../../ui/controls';
+import { LoadError } from '../../ui/states';
 import { Icon } from '../../components/icons';
 import { RowMenu } from '../../components/RowMenu';
 import { useAccessRequests, useInvites, useMembers, useWs, useWsMutation } from '../../data';

@@ -1,0 +1,120 @@
+/* ---------------------------------------------------------------- Tokens (dark theme) */
+:root {
+  --bg: #0b0c0e;
+  --bg-side: #0a0b0d;
+  --bg-foot: #0d0e11;
+  --bg-field: #0f1013;
+  --bg-input: #101114;
+  --bg-raised: #111215;
+  --bg-hover: #121317;
+  --bg-hover-2: #15161a;
+  --bg-active: #17181c;
+  --bg-chip: #1a1b20;
+  --bg-chip-hover: #26282e;
+  --bg-avatar: #202227;
+  /* Dialogs sit on a scrim, lifted by fill and shadow, no border. */
+  --bg-dialog: #131418;
+  --line: #1c1d21;
+  --line-soft: #16171a;
+  --line-row: #17181b;
+  --line-card: #1f2126;
+  --line-input: #23252a;
+  --line-strong: #2a2c32;
+  --line-focus: #3a3d44;
+  --text-hover: #fff;
+  --text: #ecedef;
+  --text-2: #c3c6cc;
+  --text-3: #a1a4ab;
+  --text-4: #858993;
+  --text-5: #6e717a;
+  --text-6: #5a5d65;
+  /* Priority bars */
+  --prio-on: #c9ccd2;
+  --prio-off: #34363c;
+  /* Text and keys on a light (--text) surface, like the primary button. */
+  --on-text: #4b4e55;
+  --running: #5bc8f5;
+  --running-text: #9bdcf7;
+  --attention: #f5a524;
+  --attention-text: #f5c46b;
+  --blocked: #f2555a;
+  --blocked-text: #f7a1a4;
+  --blocked-text-hover: #ffc9cb;
+  --blocked-hover: #1f1214;
+  --blocked-bg: #2a1416;
+  --blocked-bg-hover: #3a1a1e;
+  --blocked-line-strong: #5e2a2f;
+  --done: #4ade80;
+  --done-text: #86efac;
+  /* GitHub: a merged pull request, a finished issue. */
+  --merged: #a78bfa;
+  --urgent: #f2895a;
+  --toggle-on: #2e8fb8;
+  --scrim: rgba(5, 5, 7, 0.6);
+  --shadow-pop: 0 18px 48px rgba(0, 0, 0, 0.6);
+  /* Tight: a dialog sits on the scrim already, and a wide blur reads as a dark cloud around it. */
+  --shadow-dialog: 0 8px 24px rgba(0, 0, 0, 0.3);
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5);
+  --r-sm: 4px;
+  --r: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 12px;
+  --r-dialog: 14px;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* ---- Roles: what a colour is for. Components use these, not the raw greys. */
+  --text-placeholder: var(--text-5);
+  /* Hover: a row on the page, or an item on a raised surface (menu, popover, card, dialog, sidebar). */
+  --hover: var(--bg-hover);
+  --hover-raised: var(--bg-active);
+  --field-bg: var(--bg);
+  --field-line: var(--line-input);
+  --field-line-focus: var(--line-focus);
+  /* Row separators: hairlines on the page; inside a card (.card sets it) a step lighter. */
+  --sep: var(--line-soft);
+  --scrim-strong: rgba(5, 5, 7, 0.72);
+  --r-full: 999px;
+  --font: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* ---- Type. 400 and 500 only. */
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs: 13px;
+  --fs-md: 14px;
+  --fs-lg: 15px;
+  --fs-xl: 18px;
+  --fs-2xl: 22px;
+  --fs-3xl: 26px;
+  --lh-tight: 1.25;
+  --lh: 1.4;
+  --lh-prose: 1.6;
+  /* The brief's reading grid: every source line is one line, reading and typing alike. */
+  --lh-brief: 23px;
+  /* Text fields. Phones raise it to 16px: iOS zooms into any smaller field that gets focus. */
+  --field-fs: var(--fs);
+  --field-fs-mono: var(--fs-sm);
+
+  /* ---- Size. Controls, then rows. */
+  --h-xs: 20px;
+  --h-sm: 24px;
+  --h-chip: 28px;
+  --h: 30px;
+  --h-lg: 36px;
+  --h-touch: 44px;
+  --row-sm: 32px;
+  --row: 44px;
+  --row-lg: 56px;
+
+  /* ---- Motion: only for sheets, the drawer, the scrim, thumbnails, the arrival highlight and loops. Hovers are instant. */
+  --dur-fast: 120ms;
+  --dur: 200ms;
+  --dur-slow: 260ms;
+  --dur-emph: 600ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: dark;
+}
+
+@media (max-width: 760px) {
+  :root { --field-fs: 16px; --field-fs-mono: 16px; }
+}

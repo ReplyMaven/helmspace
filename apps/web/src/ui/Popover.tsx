@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { I, Icon } from './icons';
+import { I, Icon } from '../components/icons';
 
 /** The nearest element between `el` and its popover (inclusive) that scrolls vertically. */
 function scrollParent(el: HTMLElement): HTMLElement | null {

@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { SHORTCUTS, type ShortcutName } from '../shortcuts';
-import { DialogHead, Modal } from './Popover';
+import { DialogHead, Modal } from '../ui/Popover';
 
 /** Two columns that end level: what works anywhere and how to get around, then what acts on a task. */
 const COLUMNS: { title: string; keys: ShortcutName[] }[][] = [

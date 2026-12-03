@@ -8,7 +8,7 @@ import { squareImage } from '../images';
 import { errorMessage, prefixFor } from '../lib';
 import { toast } from '../toast';
 import { ImagePick } from './ImagePick';
-import { DialogHead, Modal } from './Popover';
+import { DialogHead, Modal } from '../ui/Popover';
 
 /**
  * A workspace's logo, or its first letter on its colour: in the sidebar, the switcher and wherever you pick one. The

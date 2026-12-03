@@ -6,7 +6,7 @@ import { toast } from '../toast';
 import { AssigneeGroup, Avatar } from './Avatar';
 import { I, Icon } from './icons';
 import { MenuList, MenuSearch } from './pickers';
-import { Popover, usePopover } from './Popover';
+import { Popover, usePopover } from '../ui/Popover';
 
 /** A person's agents that are still connected: they come with their person into a private project. */
 const agentsOf = (all: ActorRef[], personId: string) => all.filter((a) => a.kind === 'agent' && a.ownerId === personId && !a.inactive);

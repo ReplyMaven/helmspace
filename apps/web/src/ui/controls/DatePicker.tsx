@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { shortDate } from '../../lib';
 import { shortcutAttrs, type ShortcutName } from '../../shortcuts';
-import { I, Icon } from '../icons';
+import { I, Icon } from '../../components/icons';
 import { Popover, usePopover } from '../Popover';
 import { addDays, addMonths, isoOf, longDay, toDate, todayIso, validIso, weekStartDay } from './dates';
 

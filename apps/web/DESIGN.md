@@ -113,27 +113,30 @@ container query.
 
 ## Primitives (`src/ui`)
 
+Import every one from `'../ui'`. Popover, Modal, useConfirm, Select, Checkbox, Switch, DatePicker, DateMenu,
+DateRangePicker and TimePicker live there too.
+
 | Component | Replaces |
 |---|---|
-| `Button({ variant: 'primary'\|'secondary'\|'ghost'\|'danger'\|'link', size: 'sm'\|'md'\|'lg', block, kbd?: ShortcutName })` | raw `.btn*`, `.au-link`, `.wk-retry`, `.qa-send` |
-| `IconButton({ label, icon, size: 'sm'\|'md'\|'default'\|'lg', iconSize? })` (24/28/30/36) | `.sb-icon`, `.cn-close`, `.s-more` sizing, `.td-*-btn`, `.wk-clear`, `.ctl-cal-nav`, inline sizes |
+| `Button({ variant: 'primary'\|'secondary'\|'ghost'\|'danger'\|'link', size: 'sm'\|'md'\|'lg', block, danger, kbd, icon, type })`. `type` defaults to `button`, so a form's main action passes `type="submit"`. | raw `.btn*`, `.au-link`, `.wk-retry`, `.qa-send` |
+| `IconButton({ label, icon, size: 'sm'\|'md'\|'default'\|'lg', iconSize, reveal, title })` (24/28/30/36). The label is the tooltip unless `title={false}`. | `.sb-icon`, `.cn-close`, `.s-more`, `.td-*-btn`, `.wk-clear`, `.ctl-cal-nav`, inline sizes |
 | `Kbd({ shortcut })` and `shortcutHint(name)` | hard-coded ⌘ in labels |
 | `TextInput({ variant: 'boxed'\|'filled'\|'inline', size: 'md'\|'lg', mono, invalid })` (`.field`) | `.s-input`, `.au-input`, `.cn-name-input`, `.s-inline` |
-| `Field({ label, hint, error, layout: 'stack'\|'row', children })` | `.s-field/.s-label/.s-note`, `.au-label/.au-hint/.au-error`, `.sf-label` |
-| `SearchField({ variant: 'menu'\|'bare'\|'bar', value, onChange, label, placeholder, icon?, onEnter?, onKeyDown?, inputRef? })` | `MenuSearch`, `.menu-search` copies, `.pi-search`, `.palette-input` |
-| `AutoTextarea` | the NewTask copy of `useFitHeight` |
+| `Field({ label, hint, error, layout: 'stack'\|'row', children })`. `children` may be `(wiring) => …` to get `id`, `aria-describedby` and `aria-invalid`. Also `ErrorText` and `Hint`. | `.s-field/.s-label/.s-note`, `.au-label/.au-hint/.au-error`, `.sf-label`, `.qa-error`, inline error margins |
+| `SearchField({ variant: 'menu'\|'bare'\|'bar', value, onChange, label, placeholder, icon, onEnter, onKeyDown, onClear, inputRef, autoFocus })` | `MenuSearch`, `.menu-search` copies, `.pi-search`, `.palette-input` |
+| `AutoTextarea({ value, onModEnter, textareaRef })`. It grows with its text, and ⌘↵ submits its form. | the NewTask copy of `useFitHeight`, raw textareas |
 | `DocTitle({ size: 'dialog'\|'page' })` and `DocBody` | `.sf-title`, `.composer-st` type, `.sf-brief`, `.np-brief`, `.composer-brief`, `.td-brief-input` type |
-| `Dialog({ open, onClose, label, width, guard?: { dirty, mode: 'confirm'\|'keep', onKeep? } })` with `Dialog.Head({ title } \| { crumbs })`, `Dialog.Body`, `Dialog.Foot({ start })` and `Dialog.Close` | `DialogHead`, `.composer-head`, `.cn-close`, the dirty-guard copies |
-| `FormDialog({ title \| crumbs, submitLabel, busyLabel, canSubmit, onSubmit, dirty, start, width })` | New project, New workspace, Scheduled task, and the form, busy, error and ⌘↵ wiring |
-| `MenuList`, `MenuItem({ icon, label, hint, kbd, checked, danger, role, onSelect, to, href, disabled })`, `MenuHeading`, `MenuEmpty`, `MenuSep` | hand-written `menu-item` buttons, `.ctl-opt`, the 7 check columns, the empty texts that misuse `menu-heading` |
-| `ListRow({ as: 'link'\|'button'\|'div', density: 'sm'\|'md'\|'lg', focusable })`, `RowText({ title, sub, warn })`, `RowActions` | the 12 row systems' shared base, hover, separator and focus bar |
-| `SectionHead({ title, count, action })`, `Caption`, `Count({ n, tone })` | `.td-sec-head`, `.s-head`, the eleven 12px eyebrow labels, the count styles |
-| `Chip({ size: 'sm'\|'md', round })`, `RemovableChip({ label, onRemove, removeLabel })`, `RemoveButton({ label, reveal })` | the 9 chip variants and 5 sizes of × |
-| `Skel({ shape: 'line'\|'circle'\|'square'\|'title', w, i })`, `SkeletonRows` | about 30 inline skeleton shapes |
-| `Empty`, `LoadError`, `CardEmpty`, `CardLoading`, `PageError({ title, text, action })` | settings "Loading…" rows, `.s-empty`, inline error headings |
-| `SuggestList({ id, items, active, onPick, placement, render })` | SmartTitle's `.st-suggest` and MentionArea's `.td-mentions`. It always carries `data-popover`. |
-| `Crumbs({ items })` | the topbar, task header, shared page and dialog breadcrumbs (one separator) |
-| `NavItem({ to, icon, label, count, countTone })` | sidebar and settings nav items, and their inline group styles |
+| `Dialog({ open, onClose, label, width, guard: { dirty, mode: 'confirm'\|'keep', onKeep, confirm } })` with `Dialog.Head({ title } \| { crumbs })`, `Dialog.Body`, `Dialog.Foot({ start })`, `Dialog.Close` and `Dialog.Cancel`. Head and Close ask before losing input; Cancel never asks. | `DialogHead`, `.composer-head`, `.cn-close`, the dirty-guard copies |
+| `FormDialog({ title \| crumbs, form: useAsyncForm(…), canSubmit, submitLabel, busyLabel, dirty, guard, start, width })` | New project, New workspace, Scheduled task, and the form, busy, error and ⌘↵ wiring |
+| `MenuList`, `MenuItem({ icon, label, hint, kbd, checked, danger, role, onSelect, to, href, disabled, after, digit })`, `MenuHeading`, `MenuEmpty`, `MenuSep` | hand-written `menu-item` buttons, `.ctl-opt`, the 7 check columns, the empty texts that misuse `menu-heading` |
+| `ListRow({ as: 'link'\|'button'\|'div', density: 'sm'\|'md'\|'lg', focusable })`, `RowText({ title, sub, warn })`, `RowActions`, `Card({ foot })` | the 12 row systems' shared base, hover, separator and focus bar; `.s-card`, `.s-row`, `.s-foot` |
+| `Section({ title, count, action })`, `SectionHead`, `Caption`, `Count({ n, tone })`, `PageTitle` | `.td-sec-head`, `.s-head`, the eleven 12px eyebrow labels, the count styles, the settings title's inline style |
+| `Chip({ size: 'sm'\|'md', round, onClick })`, `RemovableChip({ label, onRemove, removeLabel })`, `RemoveButton({ label, reveal })` | the 9 chip variants and 5 sizes of × |
+| `Skel({ shape: 'line'\|'title'\|'circle'\|'square', w, h, i })`, `SkeletonRows` | about 30 inline skeleton shapes |
+| `Empty`, `LoadError`, `PageError({ title, text, onRetry, action })`, `CardEmpty`, `CardLoading` | settings "Loading…" rows, `.s-empty`, inline error headings |
+| `SuggestList({ id, label, items, active, onPick, getKey, render, placement })` | SmartTitle's `.st-suggest` and MentionArea's `.td-mentions` |
+| `Crumbs({ items: [{ label, to, onClick, icon, hideSm, mono }], heading, size })` | the topbar, task header, shared page and dialog breadcrumbs. One separator: `/`. |
+| `NavItem({ to, icon, label, count, countTone, active })` | sidebar and settings nav items, and their inline group styles |
 | `StatusDot({ tone, label })`, `PrivateMark` | `.cn-on`, `.cn-state i`, `.wk-connected`, the three lock spans |
 
 ## Hooks (`src/hooks`)
@@ -174,10 +177,17 @@ container query.
 
 ## Shared product pieces (`src/components`)
 
-- `TaskLine({ status, assignees, taskRef, title, note })`: the status, ref and title of a task, wherever one is listed.
-- `CriterionCheck({ met, onToggle })`, `CriterionRow({ text, met, owner, onToggle, onRemove, readOnly })` and
-  `AddRow({ label, placeholder, onAdd, splitPaste, popOnBackspace })`.
-- `labelColor(labels, name)`, `LabelDot({ color, size })`, `LabelList({ labels, max, variant: 'pill'\|'inline' })` and
-  `MoreCount({ n })`.
-- `FaceStack({ actors, max, size })`, `Unassigned({ size })`, `assigneeSummary(actors, all, meId)` and
-  `PersonRow({ actor, note, onRemove })`.
+- `TaskLine({ status, assignees, taskRef, title, note, noteColor, refSm })` (TaskLine.tsx) gives a task's status,
+  ref and title, in that order, wherever one is listed. The row around it is a `ListRow`.
+- Criteria.tsx:
+  - `CriteriaList({ met, total, id })`
+  - `CriterionRow({ text, met, onToggle, owner, onRemove, clamp })`
+  - `CriterionCheck`
+  - `AddRow({ label, placeholder, onAdd, splitPaste, popLast, extra, keepOpen })`
+- Labels.tsx: `labelColor(name, ...lists)`, `LabelDot`, `LabelPill`, `LabelList({ labels, max, variant: 'pill'\|'inline' })`
+  and `MoreCount`.
+- Avatar.tsx:
+  - `FaceStack({ actors, all, meId, max, size })` needs no workspace. Use `AvatarStack` inside one.
+  - `Unassigned`
+  - `PersonRow({ actor, note, onRemove })`
+  - `assigneeSummary(actors, all, meId)` is in lib.ts.

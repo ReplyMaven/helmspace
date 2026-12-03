@@ -6,10 +6,10 @@ import type { QuickKind } from '../quickadd';
 import { toast } from '../toast';
 import { isMac, isTyping } from '../shortcuts';
 import { AvatarStack } from './Avatar';
-import { Checkbox, DatePicker } from './controls';
+import { Checkbox, DatePicker } from '../ui/controls';
 import { I, Icon } from './icons';
 import { AssigneePicker, LabelsPicker, PriorityPicker, ProjectPicker } from './pickers';
-import { Popover, usePopover } from './Popover';
+import { Popover, usePopover } from '../ui/Popover';
 import { useQuickAddHere, useShell } from './Shell';
 import { useSmartTitle } from './SmartTitle';
 
