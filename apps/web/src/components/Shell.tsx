@@ -10,14 +10,13 @@ import { CommandPalette } from './CommandPalette';
 import { NewTaskDialog, type TaskDefaults } from './NewTask';
 import { NewProjectDialog } from './NewProject';
 import { ConnectAgentDialog, type ConnectTarget } from './ConnectAgent';
-import { MenuList } from './pickers';
 import { AppTile } from './Avatar';
 import { ProjectIcon, ProjectMark } from './ProjectIcon';
 import { isClosed, OnHoldMark } from './ProjectStatus';
-import { Popover, usePopover } from '../ui/Popover';
+import { Button, Count, Crumbs, IconButton, Kbd, MenuHeading, MenuItem, MenuList, MenuSep, NavItem, Popover, PrivateMark, shortcutHint, usePopover } from '../ui';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { CreateWorkspaceDialog, WorkspaceMark } from './Workspace';
-import { isTyping, keyName, overlayOpen } from '../shortcuts';
+import { keyName, useHotkeys } from '../shortcuts';
 import { REPO } from '../pages/landing/site';
 
 interface ShellActions {
@@ -106,23 +105,24 @@ export function Shell({ active, children, sidebar = true }: { active: Active; ch
   // Right after an agent connects, go straight to giving it its first task.
   const onConnected = useCallback((agent: Agent) => { setDialog(null); setNewTask({ assigneeIds: [agent.actorId] }); }, []);
 
+  // C and ? are page keys: quiet while you type or a dialog is open. The ⌘ chords work anywhere, and ⌘K closes the
+  // palette it opened.
+  useHotkeys({
+    c: () => {
+      if (quickAdd.current) quickAdd.current();
+      else setNewTask(here.current);
+    },
+    '?': () => setDialog('shortcuts'),
+  });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const name = keyName(e);
-      const free = !isTyping(e.target) && !overlayOpen();
       if (name === 'mod+k') {
         e.preventDefault();
         setPalette((p) => !p);
       } else if (name === 'mod+,') {
         e.preventDefault();
         navigate(`/w/${ws}/settings/agents`);
-      } else if (free && !e.repeat && name === 'c') {
-        e.preventDefault();
-        if (quickAdd.current) quickAdd.current();
-        else setNewTask(here.current);
-      } else if (free && name === '?') {
-        e.preventDefault();
-        setDialog('shortcuts');
       }
     };
     document.addEventListener('keydown', onKey);
@@ -147,23 +147,21 @@ export function Shell({ active, children, sidebar = true }: { active: Active; ch
   );
 }
 
-const NAV: { key: Active; label: string; to: string; icon: ReactNode }[] = [
-  { key: 'inbox', label: 'Inbox', to: 'inbox', icon: <Icon d={I.inbox} /> },
-  { key: 'attention', label: 'Needs attention', to: 'attention', icon: <HandIcon size={16} sw={2.1} color="currentColor" /> },
-  { key: 'tasks', label: 'All tasks', to: 'tasks', icon: <Icon d={I.list} /> },
-  { key: 'scheduled', label: 'Scheduled', to: 'scheduled', icon: <Icon d={I.clock} /> },
+const NAV: { key: Active; label: string; to: string; icon: ReactNode; unit: string }[] = [
+  { key: 'inbox', label: 'Inbox', to: 'inbox', icon: <Icon d={I.inbox} />, unit: 'unread' },
+  { key: 'attention', label: 'Needs attention', to: 'attention', icon: <HandIcon size={16} sw={2.1} color="currentColor" />, unit: 'tasks' },
+  { key: 'tasks', label: 'All tasks', to: 'tasks', icon: <Icon d={I.list} />, unit: 'tasks' },
+  { key: 'scheduled', label: 'Scheduled', to: 'scheduled', icon: <Icon d={I.clock} />, unit: 'schedules' },
 ];
 
 function Sidebar({ active, slid, onDismiss }: { active: Active; slid: boolean; onDismiss: () => void }) {
   const { ws, info } = useWs();
   const ref = useRef<HTMLElement>(null);
+  // The slid-in drawer takes focus, and Escape closes it (unless a menu or dialog over it takes the key).
   useEffect(() => {
-    if (!slid) return;
-    ref.current?.querySelector<HTMLElement>('.nav-item[aria-current="page"], .nav-item')?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('[data-popover], [data-modal]')) onDismiss(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [slid, onDismiss]);
+    if (slid) ref.current?.querySelector<HTMLElement>('.nav-item[aria-current="page"], .nav-item')?.focus({ preventScroll: true });
+  }, [slid]);
+  useHotkeys({ escape: () => (slid ? onDismiss() : false) });
   const counts = useCounts(ws).data;
   const projects = useProjects(ws);
   // Completed and canceled projects leave the sidebar; the Projects page still has them.
@@ -174,25 +172,18 @@ function Sidebar({ active, slid, onDismiss }: { active: Active; slid: boolean; o
     inbox: counts?.inboxUnread, attention: counts?.needsAttention, tasks: counts?.openTasks, scheduled: counts?.schedules,
   };
   return (
-    <nav ref={ref} aria-label="Workspace" className="sidebar sb">
+    <nav ref={ref} aria-label="Workspace" className="sidebar sb reveal-host">
       <div className="sb-top">
         <WorkspaceMenu name={info.name} />
-        <button type="button" className="sb-icon" aria-label="Search (⌘K)" title="Search  ⌘K" onClick={shell.search}><Icon d={I.search} /></button>
-        <button type="button" className="sb-icon" aria-label="New task (C)" title="New task  C" onClick={() => shell.newTask()}><Icon d={I.compose} /></button>
+        <IconButton className="sb-icon" label={`Search (${shortcutHint('search')})`} title={`Search  ${shortcutHint('search')}`} icon={I.search} iconSize={16} sw={1.4} onClick={shell.search} />
+        <IconButton className="sb-icon" label={`New task (${shortcutHint('newTask')})`} title={`New task  ${shortcutHint('newTask')}`} icon={I.compose} iconSize={16} sw={1.4} onClick={() => shell.newTask()} />
       </div>
 
       <div className="sb-group">
-        {NAV.map((n) => {
-          const on = active === n.key;
-          const c = count[n.key];
-          return (
-            <Link key={n.key} to={`/w/${ws}/${n.to}`} className={`nav-item${on ? ' active' : ''}`} aria-current={on ? 'page' : undefined}>
-              {n.icon}
-              <span className="nav-label">{n.label}</span>
-              {!!c && <span className="nav-count">{c}<span className="sr">{n.key === 'inbox' ? ' unread' : n.key === 'scheduled' ? ' schedules' : ' tasks'}</span></span>}
-            </Link>
-          );
-        })}
+        {NAV.map((n) => (
+          <NavItem key={n.key} to={`/w/${ws}/${n.to}`} icon={n.icon} label={n.label} active={active === n.key}
+            count={count[n.key]} countLabel={(c) => `${c} ${n.unit}`} />
+        ))}
       </div>
 
       {projects.data && (
@@ -201,20 +192,16 @@ function Sidebar({ active, slid, onDismiss }: { active: Active; slid: boolean; o
             <Link to={`/w/${ws}/projects`} className={`sb-heading-link${active === 'projects' ? ' active' : ''}`} aria-current={active === 'projects' ? 'page' : undefined}>
               Projects<Icon d={I.chevRight} size={10} sw={1.6} />
             </Link>
-            <button type="button" className="sb-heading-add" aria-label="New project" title="New project" onClick={shell.newProject}><Icon d={I.plus} size={12} sw={1.6} /></button>
+            <IconButton size="sm" reveal label="New project" icon={I.plus} iconSize={12} sw={1.6} onClick={shell.newProject} />
           </div>
-          {open.map((p) => {
-            const on = active === 'project' && projectId === p.id;
-            const c = counts?.projects[p.id];
-            return (
-              <Link key={p.id} to={`/w/${ws}/projects/${p.id}`} className={`nav-item sb-project${on ? ' active' : ''}`} aria-current={on ? 'page' : undefined}>
-                <span className="sb-pico"><ProjectMark project={p} size={15} /></span>
-                <span className="nav-label sb-name" title={p.name}><span className="ellipsis">{p.name}</span>{p.private && <span className="sb-lock"><Icon d={I.lock} size={11} sw={1.5} /><span className="sr"> (private)</span></span>}</span>
-                {p.status === 'on_hold' && <OnHoldMark />}
-                {!!c && <span className="nav-count">{c}<span className="sr"> open tasks</span></span>}
-              </Link>
-            );
-          })}
+          {open.map((p) => (
+            <NavItem key={p.id} to={`/w/${ws}/projects/${p.id}`} className="sb-project" active={active === 'project' && projectId === p.id} title={p.name}
+              count={counts?.projects[p.id]} countLabel={(c) => `${c} open tasks`}
+              icon={<span className="sb-pico"><ProjectMark project={p} size={15} /></span>}
+              label={<><span className="ellipsis">{p.name}</span>{p.private && <PrivateMark />}</>}>
+              {p.status === 'on_hold' && <OnHoldMark />}
+            </NavItem>
+          ))}
           {open.length === 0 && (
             <button type="button" className="nav-item sb-add" onClick={shell.newProject}>
               <span className="sb-pico"><ProjectIcon icon={null} color="var(--text-5)" size={15} /></span>
@@ -225,7 +212,7 @@ function Sidebar({ active, slid, onDismiss }: { active: Active; slid: boolean; o
       )}
 
       {canConnectAgents(info) && (
-        <button type="button" className="nav-item sb-connect" style={{ marginTop: 'auto' }} onClick={() => shell.connectAgent()}>
+        <button type="button" className="nav-item sb-connect" onClick={() => shell.connectAgent()}>
           <span className="sb-logos" aria-hidden="true">{['claude', 'grokbot', 'dots'].map((a) => <AppTile key={a} app={a} size={18} />)}</span>
           <span className="nav-label">Connect an agent</span>
           <Icon d={I.plus} size={14} sw={1.6} color="var(--text-4)" />
@@ -249,61 +236,39 @@ function WorkspaceMenu({ name }: { name: string }) {
         {requests > 0 && <span className="sb-ws-dot" title="People asking to join"><span className="sr">{requests} people asking to join</span></span>}
         <Icon d={I.chevDown} size={12} sw={1.5} color="var(--text-4)" />
       </button>
-      <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} label="Workspace" width={260}>
+      <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} label="Workspace" width={260} className="ws-menu">
         <MenuList>
-          <span className="menu-heading ellipsis">{me.user.email}</span>
+          <MenuHeading>{me.user.email}</MenuHeading>
           {me.workspaces.map((w) => (
-            <Link key={w.id} to={`/w/${w.slug}/tasks`} className="menu-item" role="menuitemradio" aria-checked={w.slug === ws} onClick={pop.close}>
-              <WorkspaceMark ws={w.slug === ws ? info : w} size={18} />
-              <span className="ellipsis grow">{w.name}</span>
-              {w.slug === ws && <Icon d={I.check} size={14} sw={1.6} color="var(--text-3)" />}
-            </Link>
+            <MenuItem key={w.id} to={`/w/${w.slug}/tasks`} role="menuitemradio" checked={w.slug === ws} onSelect={pop.close}
+              icon={<WorkspaceMark ws={w.slug === ws ? info : w} size={18} />} label={<span className="ellipsis">{w.name}</span>} />
           ))}
-          <button type="button" className="menu-item" role="menuitem" onClick={() => { pop.close(); shell.createWorkspace(); }}>
-            <span className="ws-mark add" aria-hidden="true" style={{ width: 18, height: 18 }}><Icon d={I.plus} size={11} sw={1.6} /></span>
-            <span className="grow">New workspace</span>
-          </button>
-          <span className="menu-sep" />
-          <Link to={`/w/${ws}/settings/${requests ? 'members' : 'agents'}`} className="menu-item" role="menuitem" onClick={pop.close}>
-            <span className="grow">Settings</span>
-            {requests > 0 ? <span className="nav-count attn" title="People asking to join">{requests} asking to join</span> : <kbd>⌘,</kbd>}
-          </Link>
-          <Link to={`/w/${ws}/settings/profile`} className="menu-item" role="menuitem" onClick={pop.close}>
-            <span className="grow">Your profile</span>
-          </Link>
-          <button type="button" className="menu-item" role="menuitem" onClick={() => { pop.close(); shell.shortcuts(); }}>
-            <span className="grow">Keyboard shortcuts</span>
-            <kbd>?</kbd>
-          </button>
+          <MenuItem icon={<span className="ws-mark add"><Icon d={I.plus} size={11} sw={1.6} /></span>} label="New workspace"
+            onSelect={() => { pop.close(); shell.createWorkspace(); }} />
+          <MenuSep />
+          <MenuItem to={`/w/${ws}/settings/${requests ? 'members' : 'agents'}`} label="Settings" onSelect={pop.close}
+            hint={requests > 0 ? <Count n={`${requests} asking to join`} tone="attn" /> : undefined} kbd={requests > 0 ? undefined : 'settings'} />
+          <MenuItem to={`/w/${ws}/settings/profile`} label="Your profile" onSelect={pop.close} />
+          <MenuItem label="Keyboard shortcuts" kbd="help" onSelect={() => { pop.close(); shell.shortcuts(); }} />
           {/* Helmspace is AGPL: whoever runs it offers its source to the people using it. */}
-          <a href={REPO} target="_blank" rel="noreferrer" className="menu-item" role="menuitem" onClick={pop.close}>
-            <span className="grow">Source code</span>
-            <Icon d={I.external} size={12} sw={1.5} color="var(--text-4)" />
-          </a>
-          <span className="menu-sep" />
-          <button type="button" className="menu-item" role="menuitem" onClick={() => void signOut()}>
-            <span className="grow">Sign out</span>
-          </button>
+          <MenuItem href={REPO} label="Source code" hint={<Icon d={I.external} size={12} sw={1.5} />} onSelect={pop.close} />
+          <MenuSep />
+          <MenuItem label="Sign out" onSelect={() => void signOut()} />
         </MenuList>
       </Popover>
     </>
   );
 }
 
-/** Workspace › title, then the page's own controls on the right. */
+/** Workspace / title, then the page's own controls on the right. */
 export function PageHeader({ title, icon, afterTitle, children }: { title: ReactNode; icon?: ReactNode; afterTitle?: ReactNode; children?: ReactNode }) {
   const { info } = useWs();
   const shell = useShell();
   return (
     <header className="topbar">
-      <button type="button" className="icon-btn show-sm hdr-menu" aria-label="Open menu" onClick={shell.openNav}>
-        <Icon d={I.menu} size={16} sw={1.5} />
-      </button>
-      <div className="crumbs">
-        <span className="hide-sm" style={{ whiteSpace: 'nowrap' }}>{info.name}</span>
-        <span className="hide-sm crumb-sep"><Icon d={I.chevRight} size={12} sw={1.5} color="var(--text-6)" /></span>
-        {icon}
-        <h1>{title}</h1>
+      <IconButton className="show-sm" label="Open menu" title={false} icon={I.menu} iconSize={16} onClick={shell.openNav} />
+      <div className="topbar-title">
+        <Crumbs heading="h1" items={[{ label: info.name, hideSm: true }, { label: title, icon }]} />
         {afterTitle}
       </div>
       <span className="spacer" />
@@ -314,27 +279,24 @@ export function PageHeader({ title, icon, afterTitle, children }: { title: React
 
 /**
  * Search and New task; on a phone both are icons, New task wearing the sidebar's compose icon. A narrow desktop bar
- * switches to the same icons (styles.css, the top bar's container steps). `shortcut={false}` on a page where C goes to
+ * switches to the same icons (shell.css, the top bar's container steps). `shortcut={false}` on a page where C goes to
  * its own quick add instead (the Inbox), so the button does not claim the key.
  */
 export function HeaderActions({ projectId, shortcut = true }: { projectId?: string; shortcut?: boolean }) {
   const shell = useShell();
+  const newTask = () => shell.newTask(projectId ? { projectId } : {});
   return (
     <>
-      <button type="button" className="hdr-search hide-sm" onClick={shell.search} aria-label="Search or run a command (⌘K)">
+      <button type="button" className="hdr-search hide-sm" onClick={shell.search} aria-label={`Search or run a command (${shortcutHint('search')})`}>
         <Icon d={I.search} size={14} />
         <span>Search or run a command</span>
-        <kbd>⌘K</kbd>
+        <Kbd shortcut="search" />
       </button>
-      <button type="button" className="icon-btn show-sm hdr-search-icon" onClick={shell.search} aria-label="Search">
-        <Icon d={I.search} size={16} />
-      </button>
-      <button type="button" className="btn btn-primary hide-sm hdr-new" onClick={() => shell.newTask(projectId ? { projectId } : {})} aria-keyshortcuts={shortcut ? 'C' : undefined}>
-        <Icon d={I.plus} size={14} sw={1.6} />New task{shortcut && <kbd aria-hidden="true">C</kbd>}
-      </button>
-      <button type="button" className="icon-btn show-sm hdr-new-icon" onClick={() => shell.newTask(projectId ? { projectId } : {})} aria-label="New task">
-        <Icon d={I.compose} size={16} />
-      </button>
+      <IconButton className="show-sm hdr-search-icon" label="Search" title={false} icon={I.search} iconSize={16} onClick={shell.search} />
+      <Button variant="primary" icon={I.plus} className="hide-sm hdr-new" kbd={shortcut ? 'newTask' : undefined} aria-keyshortcuts={shortcut ? 'C' : undefined} onClick={newTask}>
+        New task
+      </Button>
+      <IconButton className="show-sm hdr-new-icon" label="New task" title={false} icon={I.compose} iconSize={16} onClick={newTask} />
     </>
   );
 }

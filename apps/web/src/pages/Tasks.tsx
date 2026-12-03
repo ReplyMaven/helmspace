@@ -1,25 +1,28 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 import type { ActorRef, TaskSummary, WorkspaceInfo } from '../api';
-import { Avatar, AvatarStack } from '../components/Avatar';
-import { Empty, LoadError } from '../ui/states';
-import { Group } from '../components/Group';
-import { HandIcon, I, Icon, LabelPill, PriorityIcon, StatusIcon } from '../components/icons';
-import { AssigneeMenu, LabelsMenu, MenuList, PriorityMenu, ProjectMenu, StatusMenu } from '../components/pickers';
-import { DateMenu } from '../ui/controls';
+import { Avatar, AvatarStack, Unassigned } from '../components/Avatar';
+import { Group, GroupHeadSkel } from '../components/Group';
+import { HandIcon, I, Icon, PriorityIcon, StatusIcon } from '../components/icons';
+import { LabelDot, LabelList } from '../components/Labels';
+import { AssigneeMenu, LabelsMenu, PriorityMenu, ProjectMenu, StatusMenu } from '../components/pickers';
 import { useProjectMove, useTaskCommands } from '../components/TaskCommands';
+import { TaskLine } from '../components/TaskLine';
+import { useMenuSearch, useQueryView, useSessionState } from '../hooks';
 import { focusRow, rowsOf, taskNav, useHotkeys, useRowKeys } from '../shortcuts';
 import { toast } from '../toast';
-import { Popover, usePopover } from '../ui/Popover';
+import {
+  Button, DateMenu, Empty, LinkButton, ListRow, LoadError, MenuEmpty, MenuHeading, MenuItem, MenuList, MenuSep, Popover, RemovableChip, SearchField, Skel,
+  SkeletonRows, usePopover,
+} from '../ui';
 import { ProjectAccessButton } from '../components/ProjectAccess';
 import { ProjectIcon, ProjectMark } from '../components/ProjectIcon';
 import { ProjectBrief, ProjectProperties } from '../components/ProjectProperties';
 import { HeaderActions, PageHeader, useNewTaskHere, useShell } from '../components/Shell';
-import { SkeletonRows } from '../ui/Skeleton';
 import { canOpen, prefetchTaskOnHover, useActiveActors, useLabels, useProjects, useTasks, useWs } from '../data';
-import { ago, APP_NAMES, fullTime, STATUS, STATUS_ORDER, statusLabel } from '../lib';
-import { DocTitle } from '../components/Meta';
+import { ago, APP_NAMES, fullTime, STATUS, STATUS_ORDER } from '../lib';
+import { DocTitle as TabTitle } from '../components/Meta';
 
 type View = 'all' | 'attention' | 'project';
 type Patch = Record<string, string>;
@@ -61,16 +64,18 @@ export function TasksPage({ view }: { view: View }) {
   };
   const clear = () => setParam({ assignee: '', label: '', project: '' });
   const loading = tasks.isPending || (withDone && closed.isPending);
+  // The list is there once the open tasks are (and the finished ones, when shown). A failed refresh keeps it on screen.
+  const state = useQueryView({ data: !loading && tasks.data ? rows : undefined, error: tasks.data ? null : tasks.error, isPending: loading });
   // Changing a filter keeps the list on screen, dimmed, instead of flashing the skeleton. The routes share this
   // component, so the list is remembered per view: another view or project starts from the skeleton.
   const viewKey = `${view}:${projectId ?? ''}`;
   const last = useRef<{ key: string; rows: TaskSummary[] } | null>(null);
-  if (!loading && !tasks.error) last.current = { key: viewKey, rows };
-  const stale = loading && !tasks.error && last.current?.key === viewKey && last.current.rows.length > 0 ? last.current.rows : null;
+  if (state === 'ready' || state === 'empty') last.current = { key: viewKey, rows };
+  const stale = state === 'loading' && last.current?.key === viewKey && last.current.rows.length > 0 ? last.current.rows : null;
 
   return (
     <main className="main">
-      <DocTitle title={title} />
+      <TabTitle title={title} />
       <PageHeader
         title={title}
         icon={view === 'project' && project ? <ProjectMark project={project} size={14} /> : undefined}
@@ -84,25 +89,25 @@ export function TasksPage({ view }: { view: View }) {
       {view === 'project' && project && canOpen(project) && <><ProjectProperties project={project} /><ProjectBrief key={project.id} project={project} /></>}
       {filtered && <FilterChips row assignee={assignee} label={label} project={projectFilter} onChange={setParam} onClear={clear} />}
       {stale ? (
-        <div aria-busy="true" style={{ opacity: 0.55, transition: 'opacity .15s' }}><TaskGroups tasks={stale} showDone={withDone} byOwner={view === 'attention'} /></div>
-      ) : loading && !tasks.error ? (
+        <div aria-busy="true" className="list-stale"><TaskGroups tasks={stale} showDone={withDone} byOwner={view === 'attention'} /></div>
+      ) : state === 'loading' ? (
         <ListSkeleton />
-      ) : tasks.error ? (
-        <LoadError what="tasks" error={tasks.error} onRetry={() => void tasks.refetch()} />
-      ) : rows.length === 0 ? (
+      ) : state === 'error' ? (
+        <LoadError what="tasks" error={tasks.error!} onRetry={() => void tasks.refetch()} />
+      ) : state === 'empty' ? (
         filtered ? (
           <Empty glyph={<Icon d={I.filter} color="var(--text-3)" />} title="No tasks match these filters">
-            <button type="button" className="btn btn-secondary" onClick={clear}>Clear filters</button>
+            <Button onClick={clear}>Clear filters</Button>
           </Empty>
         ) : view === 'attention' ? (
           <Empty glyph={<HandIcon size={16} />} title="Nothing needs you right now">
-            <Link to={`/w/${ws}/tasks`} className="btn btn-secondary">View all tasks</Link>
+            <LinkButton to={`/w/${ws}/tasks`}>View all tasks</LinkButton>
           </Empty>
         ) : view === 'project' ? (
           <ProjectEmpty showDone={showDone} onShowDone={() => setParam({ done: '' })} />
         ) : !showDone ? (
           <Empty glyph={<StatusIcon status="done" size={16} />} title="No open tasks">
-            <button type="button" className="btn btn-secondary" onClick={() => setParam({ done: '' })}>Show done tasks</button>
+            <Button onClick={() => setParam({ done: '' })}>Show done tasks</Button>
           </Empty>
         ) : (
           <NoTasks />
@@ -121,12 +126,10 @@ export function TasksPage({ view }: { view: View }) {
   );
 }
 
-/** Kept for the session, so coming back to the list (or changing a filter) keeps the groups as they were. */
-let foldedGroups: Record<string, boolean> = { done: true, canceled: true };
-
 type TaskGroup = { key: string; label: string; icon: ReactNode; rows: TaskSummary[] };
 
-const ROW = '.task-row[data-ref]';
+/** A task's row in the list (its other rows, in the inbox, carry `data-ref` too but live in their own list). */
+const ROW = '.lrow[data-ref]';
 const rowOf = (el: Element | null) => (el instanceof HTMLElement ? el.closest<HTMLElement>(ROW) : null);
 
 /**
@@ -135,8 +138,8 @@ const rowOf = (el: Element | null) => (el instanceof HTMLElement ? el.closest<HT
  */
 function TaskGroups({ tasks, showDone = true, byOwner = false }: { tasks: TaskSummary[]; showDone?: boolean; byOwner?: boolean }) {
   const { ws, info } = useWs();
-  const [collapsed, setFolded] = useState(foldedGroups);
-  const setCollapsed = (next: Record<string, boolean>) => { foldedGroups = next; setFolded(next); };
+  // Kept for the session, so coming back to the list (or changing a filter) keeps the groups as they were.
+  const [collapsed, setCollapsed] = useSessionState<Record<string, boolean>>('tasks:folded', { done: true, canceled: true });
   const groups = useMemo((): TaskGroup[] => {
     const all = byOwner ? ownerGroups(tasks, info.you) : STATUS_ORDER.filter((s) => showDone || (s !== 'done' && s !== 'canceled'))
       .map((s) => ({ key: s, label: STATUS[s].label, icon: <StatusIcon status={s} />, rows: tasks.filter((t) => t.status === s) }));
@@ -194,7 +197,7 @@ function TaskGroups({ tasks, showDone = true, byOwner = false }: { tasks: TaskSu
           </Group>
         );
       })}
-      {active && <RowCommands task={active} />}
+      {active && <RowCommands key={active.id} task={active} />}
     </div>
   );
 }
@@ -219,13 +222,14 @@ function RowCommands({ task }: { task: TaskSummary }) {
   const commands = useTaskCommands(task);
   const { move, prompt } = useProjectMove(task);
   const [menu, setMenu] = useState<RowMenu | null>(null);
+  // What the open menu has picked: quick toggles build on these rather than on the row, which waits for the server.
   const [labels, setLabels] = useState<string[]>([]);
   const [assignees, setAssignees] = useState<string[]>([]);
   // Looked up when used: a refetch can replace the row's element while a menu is open.
   const at = useMemo(() => {
-    const row = { get current() { return document.querySelector<HTMLElement>(`.list .task-row[data-ref="${CSS.escape(task.ref)}"]`); } };
+    const row = { get current() { return document.querySelector<HTMLElement>(`.list .lrow[data-ref="${CSS.escape(task.ref)}"]`); } };
     const cell = (sel: string) => ({ get current() { return row.current?.querySelector<HTMLElement>(sel) ?? row.current; } });
-    return { row, status: cell('.t-status'), priority: cell('.t-prio'), who: cell('.t-who'), title: cell('.t-title') };
+    return { row, status: cell('.tl-status'), priority: cell('.t-prio'), who: cell('.t-who'), title: cell('.tl-title') };
   }, [task.ref]);
   const onRow = (fn: () => void) => () => {
     if (document.activeElement !== at.row.current) return false;
@@ -262,53 +266,42 @@ function RowCommands({ task }: { task: TaskSummary }) {
   );
 }
 
+/** Priority, then the task's line, its labels, who has it and when it last changed. */
 function TaskRow({ task }: { task: TaskSummary }) {
   const { ws } = useWs();
   const qc = useQueryClient();
+  const live = task.status !== 'done' && task.status !== 'canceled';
   return (
-    <Link to={`/w/${ws}/t/${task.ref}`} className="task-row" data-ref={task.ref} {...prefetchTaskOnHover(qc, ws, task.ref)}>
+    <ListRow as="link" to={`/w/${ws}/t/${task.ref}`} data-ref={task.ref} {...prefetchTaskOnHover(qc, ws, task.ref)}>
       <span className="t-prio"><PriorityIcon priority={task.priority} /></span>
-      <span className="ref t-ref hide-sm">{task.ref}</span>
-      <span className="t-status"><StatusIcon status={task.status} assignees={task.assignees} /></span>
-      <span className="sr">{statusLabel(task.status, task.assignees)}: </span>
-      <span className="t-title">{task.title}</span>
-      {task.statusNote && task.status !== 'done' && task.status !== 'canceled' && <span className="t-note hide-sm" style={{ color: STATUS[task.status].chip }}>{task.statusNote}</span>}
-      {task.labels.length > 0 && (
-        <span className="t-labels hide-sm">
-          {task.labels.slice(0, 3).map((l) => <LabelPill key={l.id} name={l.name} color={l.color} />)}
-          {task.labels.length > 3 && <span className="pill"><span className="cap">+{task.labels.length - 3}</span></span>}
-        </span>
-      )}
-      <span className="t-who">
-        {task.assignees.length > 0
-          ? <AvatarStack actors={task.assignees} />
-          : <span style={{ paddingLeft: 6, display: 'flex' }}><span className="unassigned" /><span className="sr">Unassigned</span></span>}
-      </span>
+      <TaskLine status={task.status} assignees={task.assignees} taskRef={task.ref} title={task.title}
+        note={live ? task.statusNote : null} noteColor={STATUS[task.status].chip} />
+      {task.labels.length > 0 && <span className="t-labels hide-sm"><LabelList labels={task.labels} max={3} /></span>}
+      <span className="t-who">{task.assignees.length > 0 ? <AvatarStack actors={task.assignees} /> : <Unassigned />}</span>
       <span className="t-when hide-sm" title={fullTime(task.updatedAt)}>{ago(task.updatedAt)}</span>
-    </Link>
+    </ListRow>
   );
 }
 
+const SKELETON = [62, 48, 70, 40, 56, 66, 44];
+
+/** The list's shape while it loads: a group head, then rows laid out as TaskRow lays them out. */
 function ListSkeleton() {
   return (
-    <SkeletonRows label="Loading tasks" className="list" widths={[62, 48, 70, 40, 56, 66, 44]}
-      head={(
-        <div className="group-head" style={{ cursor: 'default' }}>
-          <span className="skel pulse" style={{ width: 12 }} />
-          <span className="skel pulse" style={{ width: 14, height: 14, borderRadius: '50%' }} />
-          <span className="skel pulse" style={{ width: 72 }} />
-        </div>
-      )}
-      row={(w, delay) => (
-        <div className="task-row">
-          <span className="skel pulse" style={{ width: 14, height: 12, animationDelay: delay }} />
-          <span className="skel pulse hide-sm" style={{ width: 52, animationDelay: delay }} />
-          <span className="skel pulse" style={{ width: 14, height: 14, borderRadius: '50%', animationDelay: delay }} />
-          <span className="grow"><span className="skel pulse" style={{ width: `${w}%`, animationDelay: delay }} /></span>
-          <span className="skel pulse" style={{ width: 20, height: 20, borderRadius: 6, animationDelay: delay }} />
-          <span className="skel pulse hide-sm" style={{ width: 24, animationDelay: delay }} />
-        </div>
-      )} />
+    <SkeletonRows label="Loading tasks" className="list" widths={SKELETON} head={<GroupHeadSkel />}
+      row={(w) => {
+        const i = SKELETON.indexOf(w);
+        return (
+          <ListRow>
+            <Skel w={14} h={12} i={i} />
+            <Skel shape="circle" w={14} i={i} />
+            <Skel w={52} i={i} className="hide-sm" />
+            <span className="grow"><Skel w={`${w}%`} i={i} /></span>
+            <Skel shape="square" w={20} i={i} />
+            <Skel w={24} i={i} className="hide-sm" />
+          </ListRow>
+        );
+      }} />
   );
 }
 
@@ -320,10 +313,8 @@ function ProjectEmpty({ showDone, onShowDone }: { showDone: boolean; onShowDone:
   return (
     <Empty glyph={project ? <ProjectMark project={project} size={16} /> : <ProjectIcon icon={null} color="var(--text-4)" size={16} />}
       title={showDone ? (project ? `No tasks in ${project.name} yet` : 'No tasks in this project yet') : 'No open tasks here'}>
-      <button type="button" className="btn btn-primary" onClick={() => shell.newTask(projectId ? { projectId } : {})}>
-        <Icon d={I.plus} size={14} sw={1.6} />New task<kbd aria-hidden="true">C</kbd>
-      </button>
-      {!showDone && <button type="button" className="btn btn-secondary" onClick={onShowDone}>Show done tasks</button>}
+      <Button variant="primary" icon={I.plus} kbd="newTask" onClick={() => shell.newTask(projectId ? { projectId } : {})}>New task</Button>
+      {!showDone && <Button onClick={onShowDone}>Show done tasks</Button>}
     </Empty>
   );
 }
@@ -333,7 +324,7 @@ function NoTasks() {
   const shell = useShell();
   return (
     <Empty glyph={<Icon d={I.list} color="var(--text-3)" />} title="No tasks yet">
-      <button type="button" className="btn btn-primary" onClick={() => shell.newTask()}><Icon d={I.plus} size={14} sw={1.6} />New task<kbd aria-hidden="true">C</kbd></button>
+      <Button variant="primary" icon={I.plus} kbd="newTask" onClick={() => shell.newTask()}>New task</Button>
     </Empty>
   );
 }
@@ -377,10 +368,9 @@ function FilterChips({ row = false, assignee, label, project, onChange, onClear 
     return () => watch.disconnect();
   }, [row, assignee, label, project]);
   const chip = (key: string, k: string, mark: ReactNode, text: string) => (
-    <span className="fchip" key={key} title={`${k}: ${text}`}>
-      {mark}<span className="v"><span className="sr">{k}: </span>{text}</span>
-      <button type="button" aria-label={`Remove filter ${k} ${text}`} onClick={() => onChange({ [key]: '' })}><Icon d={I.x} size={10} sw={1.8} /></button>
-    </span>
+    <RemovableChip key={key} size="sm" icon={mark && <span className="chip-mark" aria-hidden="true">{mark}</span>}
+      removeLabel={`Remove filter ${k} ${text}`} onRemove={() => onChange({ [key]: '' })}
+      label={<span title={`${k}: ${text}`}><span className="sr">{k}: </span>{text}</span>} />
   );
   const a = assignee ? names.assigneeActor(assignee) : undefined;
   const p = project ? names.project(project) : undefined;
@@ -388,83 +378,74 @@ function FilterChips({ row = false, assignee, label, project, onChange, onClear 
   const n = (assignee ? 1 : 0) + (project ? 1 : 0) + (label ? 1 : 0);
   // The dashed seat means No assignee only; someone the app no longer knows still gets a face.
   const face = assignee === 'none'
-    ? <span className="unassigned fchip-none" aria-hidden="true" />
+    ? <Unassigned size={12} />
     : <Avatar actor={a ?? { id: assignee, name: names.assignee(assignee), kind: 'user' }} size={14} />;
   return (
     <div ref={box} className={row ? 'filterrow' : 'hdr-filters hide-sm'} role="group" aria-label="Active filters">
       {assignee && chip('assignee', 'Assignee', face, names.assignee(assignee))}
       {project && chip('project', 'Project', p ? <ProjectMark project={p} size={12} /> : null, p?.name ?? 'Unknown')}
-      {l && chip('label', 'Label', <span className="fchip-dot" style={{ background: l.color ?? 'var(--text-4)' }} />, l.name)}
-      {n > 1 && <button type="button" className="fclear" onClick={onClear}>Clear</button>}
+      {l && chip('label', 'Label', <LabelDot color={l.color ?? 'var(--text-4)'} />, l.name)}
+      {n > 1 && <Button variant="ghost" size="sm" onClick={onClear}>Clear</Button>}
     </div>
   );
 }
 
+type FilterKey = 'assignee' | 'project' | 'label';
+/** One choice in the Filter menu. `words` is what search matches, when more than its name. */
+type FilterOpt = { key: FilterKey; value: string; text: string; words?: string; icon: ReactNode; on: boolean; sub?: string };
+const SECTIONS: [FilterKey, string][] = [['assignee', 'Assignee'], ['project', 'Project'], ['label', 'Label']];
+
 function FilterMenu({ view, assignee, label, project, onChange }: { view: View; assignee: string; label: string; project: string; onChange: (p: Patch) => void }) {
   const { ws, info } = useWs();
   const pop = usePopover();
-  const [q, setQ] = useState('');
   const labels = useLabels(ws).data ?? [];
   const projects = (useProjects(ws).data ?? []).filter((p) => !p.archived_at && canOpen(p));
   const active = useActiveActors(ws).data ?? [];
   const agents = active.filter((a) => a.kind === 'agent');
   const people = active.filter((a) => a.kind === 'user' && a.id !== info.you.actorId);
   const n = (assignee ? 1 : 0) + (label ? 1 : 0) + (project ? 1 : 0);
-  const ql = q.trim().toLowerCase();
-  const match = (s: string) => !ql || s.toLowerCase().includes(ql);
   const me: ActorRef = { id: info.you.actorId, name: info.you.name, kind: info.you.kind, avatarUrl: info.you.avatarUrl };
 
-  const item = (key: string, value: string, text: string, icon: ReactNode, on: boolean, sub?: string) => (
-    <button key={`${key}:${value}`} type="button" role="menuitemradio" aria-checked={on} className="menu-item"
-      onClick={() => { onChange({ [key]: on ? '' : value }); pop.close(); }}>
-      {icon}
-      <span className="ellipsis grow">{text}</span>
-      {sub && <span className="hint">{sub}</span>}
-      {on && <Icon d={I.check} size={14} sw={1.6} color="var(--text-3)" style={{ marginLeft: sub ? 0 : 'auto' }} />}
-    </button>
-  );
-
-  const assigneeItems = [
-    match('Assigned to me') && item('assignee', 'me', 'Assigned to me', <Avatar actor={me} />, assignee === 'me' || assignee === info.you.actorId),
-    match('No assignee') && item('assignee', 'none', 'No assignee', <span className="unassigned" aria-hidden="true" />, assignee === 'none'),
-    ...people.filter((p) => match(p.name)).map((p) => item('assignee', p.id, p.name, <Avatar actor={p} />, assignee === p.id)),
+  const opts: FilterOpt[] = [
+    { key: 'assignee', value: 'me', text: 'Assigned to me', icon: <Avatar actor={me} />, on: assignee === 'me' || assignee === info.you.actorId },
+    { key: 'assignee', value: 'none', text: 'No assignee', icon: <Unassigned />, on: assignee === 'none' },
+    ...people.map((p): FilterOpt => ({ key: 'assignee', value: p.id, text: p.name, icon: <Avatar actor={p} />, on: assignee === p.id })),
     // Your own agents; someone else's agents' tasks show under that person.
-    ...agents.filter((a) => a.ownerId === info.you.actorId && match(`${a.name} ${APP_NAMES[a.app ?? ''] ?? a.app ?? ''}`)).map((a) =>
-      item('assignee', a.id, a.name, <Avatar actor={a} />, assignee === a.id,
-        a.app && a.name !== (APP_NAMES[a.app] ?? '') ? APP_NAMES[a.app] ?? a.app : undefined)),
-  ].filter(Boolean);
-  const projectItems = view === 'project' ? [] : projects.filter((p) => match(p.name)).map((p) =>
-    item('project', p.id, p.name, <ProjectMark project={p} size={14} />, project === p.id));
-  const labelItems = labels.filter((l) => match(l.name)).map((l) =>
-    item('label', l.name, l.name, <span className="menu-dot" style={{ background: l.color }} />, label === l.name));
+    ...agents.filter((a) => a.ownerId === info.you.actorId).map((a): FilterOpt => {
+      const app = a.app ? APP_NAMES[a.app] ?? a.app : '';
+      return { key: 'assignee', value: a.id, text: a.name, words: `${a.name} ${app}`, icon: <Avatar actor={a} />, on: assignee === a.id, sub: app && a.name !== app ? app : undefined };
+    }),
+    ...(view === 'project' ? [] : projects.map((p): FilterOpt => ({ key: 'project', value: p.id, text: p.name, icon: <ProjectMark project={p} size={14} />, on: project === p.id }))),
+    ...labels.map((l): FilterOpt => ({ key: 'label', value: l.name, text: l.name, icon: <LabelDot color={l.color} />, on: label === l.name })),
+  ];
+  const { q, setQ, shown } = useMenuSearch(opts, { text: (o) => o.words ?? o.text, open: pop.open });
+  const pick = (o: FilterOpt) => { onChange({ [o.key]: o.on ? '' : o.value }); pop.close(); };
+  const sections = SECTIONS.map(([key, title]) => ({ key, title, items: shown.filter((o) => o.key === key) })).filter((s) => s.items.length > 0);
 
   return (
     <>
-      <button ref={pop.anchor} type="button" className={`btn btn-ghost${n ? ' on' : ''}`} aria-haspopup="menu" aria-expanded={pop.open} onClick={() => { setQ(''); pop.toggle(); }}>
-        <Icon d={I.filter} size={14} /><span className="hdr-label">Filter</span>{n > 0 && <span className="n" aria-label={`${n} active`}>{n}</span>}
-      </button>
+      <Button ref={pop.anchor} variant="ghost" icon={I.filter} className={n ? 'on' : undefined} aria-haspopup="menu" aria-expanded={pop.open} onClick={pop.toggle}>
+        <span className="hdr-label">Filter</span>{n > 0 && <span className="n" aria-label={`${n} active`}>{n}</span>}
+      </Button>
       <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} label="Filter" width={280} align="end">
-        <label className="menu-search">
-          <Icon d={I.search} size={14} />
-          <span className="sr">Filter by</span>
-          <input autoFocus placeholder="Filter by…" value={q} onChange={(e) => setQ(e.target.value)} />
-        </label>
+        <SearchField value={q} onChange={setQ} label="Filter by" placeholder="Filter by…" autoFocus onEnter={() => { if (shown[0]) pick(shown[0]); }} />
         <MenuList>
-          {assigneeItems.length > 0 && <span className="menu-heading">Assignee</span>}
-          {assigneeItems}
-          {projectItems.length > 0 && <span className="menu-sep" />}
-          {projectItems.length > 0 && <span className="menu-heading">Project</span>}
-          {projectItems}
-          {labelItems.length > 0 && <span className="menu-sep" />}
-          {labelItems.length > 0 && <span className="menu-heading">Label</span>}
-          {labelItems}
-          {assigneeItems.length + projectItems.length + labelItems.length === 0 && <span className="menu-empty">Nothing matches “{q.trim()}”.</span>}
-          {n > 0 && <span className="menu-sep" />}
+          {sections.map((s, i) => (
+            <Fragment key={s.key}>
+              {i > 0 && <MenuSep />}
+              <MenuHeading>{s.title}</MenuHeading>
+              {s.items.map((o) => (
+                <MenuItem key={`${o.key}:${o.value}`} role="menuitemradio" checked={o.on} icon={o.icon} label={<span className="ellipsis">{o.text}</span>} hint={o.sub}
+                  onSelect={() => pick(o)} />
+              ))}
+            </Fragment>
+          ))}
+          {sections.length === 0 && <MenuEmpty>Nothing matches “{q.trim()}”.</MenuEmpty>}
           {n > 0 && (
-            <button type="button" className="menu-item" onClick={() => { onChange({ assignee: '', label: '', project: '' }); pop.close(); }}>
-              <Icon d={I.x} size={14} color="var(--text-3)" />
-              <span className="grow">Clear filters</span>
-            </button>
+            <>
+              <MenuSep />
+              <MenuItem icon={I.x} label="Clear filters" onSelect={() => { onChange({ assignee: '', label: '', project: '' }); pop.close(); }} />
+            </>
           )}
         </MenuList>
       </Popover>
@@ -476,18 +457,13 @@ function DisplayMenu({ showDone, onChange }: { showDone: boolean; onChange: (sho
   const pop = usePopover();
   return (
     <>
-      <button ref={pop.anchor} type="button" className="btn btn-ghost" aria-haspopup="menu" aria-expanded={pop.open} onClick={pop.toggle}>
-        <Icon d={I.display} size={14} /><span className="hdr-label">Display</span>
-      </button>
+      <Button ref={pop.anchor} variant="ghost" icon={I.display} aria-haspopup="menu" aria-expanded={pop.open} onClick={pop.toggle}>
+        <span className="hdr-label">Display</span>
+      </Button>
       <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} label="Display" width={260} align="end">
         <MenuList>
-          <span className="menu-heading">Show</span>
-          <button type="button" role="menuitemcheckbox" aria-checked={showDone} className="menu-item" onClick={() => onChange(!showDone)}>
-            <span aria-hidden="true" className={`check${showDone ? ' on' : ''}`}>
-              <svg width="10" height="10" viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5l3 3 6-7" stroke={showDone ? 'var(--bg)' : 'transparent'} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            </span>
-            <span className="grow">Done and canceled tasks</span>
-          </button>
+          <MenuHeading>Show</MenuHeading>
+          <MenuItem checked={showDone} label="Done and canceled tasks" onSelect={() => onChange(!showDone)} />
         </MenuList>
       </Popover>
     </>
