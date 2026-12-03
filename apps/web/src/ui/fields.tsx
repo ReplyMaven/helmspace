@@ -24,8 +24,10 @@ type FieldWiring = { id: string; 'aria-describedby'?: string; 'aria-invalid'?: t
  * A label over its control, with a hint or an error under it. `children` may be a function, to wire the control to
  * the label and the message (id, aria-describedby, aria-invalid). `row` puts the label beside the control.
  */
-export function Field({ label, hint, error, layout = 'stack', className, children }: {
+export function Field({ label, hideLabel, hint, error, layout = 'stack', className, children }: {
   label: ReactNode; hint?: ReactNode; error?: ReactNode; layout?: 'stack' | 'row'; className?: string;
+  /** The label names the control for screen readers only (the row it sits in already says what it is). */
+  hideLabel?: boolean;
   children: ReactNode | ((wiring: FieldWiring) => ReactNode);
 }) {
   const id = useId();
@@ -33,7 +35,7 @@ export function Field({ label, hint, error, layout = 'stack', className, childre
   const wiring: FieldWiring = { id, ...(note ? { 'aria-describedby': note } : {}), ...(error ? { 'aria-invalid': true as const } : {}) };
   return (
     <div className={cx('fld', layout === 'row' && 'row', className)}>
-      <label className="fld-label" htmlFor={id}>{label}</label>
+      <label className={hideLabel ? 'sr' : 'fld-label'} htmlFor={id}>{label}</label>
       {typeof children === 'function' ? children(wiring) : children}
       {error ? <ErrorText id={`${id}-error`}>{error}</ErrorText> : hint ? <p id={`${id}-hint`} className="fld-hint">{hint}</p> : null}
     </div>

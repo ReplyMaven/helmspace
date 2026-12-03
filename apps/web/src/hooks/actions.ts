@@ -23,26 +23,32 @@ export interface WsActionOptions {
   settle?: boolean;
   /** A message for a particular failure (a name clash, say); undefined falls back to `fail`. */
   error?: (e: unknown) => string | undefined;
+  /**
+   * What the re-entry guard is per: a second run with the same key while one runs is dropped. One hook serving a whole
+   * list passes the row's id, so two rows can save at once. Default: one at a time.
+   */
+  key?: string;
 }
 
 /**
- * Runs a change to the workspace: one at a time, then refreshes the workspace's data (after a failure too, since part of
+ * Runs a change to the workspace: one at a time (per `key`), then refreshes the workspace's data (after a failure too, since part of
  * it may have gone through) and says how it went. Resolves true when it worked; never rejects.
  */
 export function useWsAction() {
   const { ws } = useWs();
   const qc = useQueryClient();
-  const busy = useRef(false);
+  const busy = useRef(new Set<string>());
   const [pending, setPending] = useState(false);
   const alive = useAlive();
 
   const run = useCallback(async (work: (() => Promise<unknown>) | Promise<unknown>, opts: WsActionOptions = {}): Promise<boolean> => {
-    if (busy.current) {
+    const key = opts.key ?? '';
+    if (busy.current.has(key)) {
       // Work handed over already started: it runs on regardless, but its failure must not go unhandled.
       if (typeof work !== 'function') void work.catch(() => undefined);
       return false;
     }
-    busy.current = true;
+    busy.current.add(key);
     if (alive.current) setPending(true);
     let failure: { e: unknown } | null = null;
     try {
@@ -53,8 +59,8 @@ export function useWsAction() {
     // With settle, refreshActive does the refetch (and is awaited); invalidating still marks what is off screen stale.
     void qc.invalidateQueries({ queryKey: keys.ws(ws), ...(opts.settle ? { refetchType: 'none' as const } : {}) });
     if (opts.settle) await refreshActive(qc, ws);
-    busy.current = false;
-    if (alive.current) setPending(false);
+    busy.current.delete(key);
+    if (alive.current) setPending(busy.current.size > 0);
     if (failure) toast(opts.error?.(failure.e) ?? errorMessage(failure.e, opts.fail ?? 'Could not save. Try again.'));
     else if (opts.ok) toast(opts.ok);
     return !failure;

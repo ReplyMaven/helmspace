@@ -21,7 +21,7 @@ import { TaskPage } from './pages/task';
 import { TasksPage } from './pages/Tasks';
 import { useDesktopNotifications } from './notifications';
 import { taskNav } from './shortcuts';
-import { Button, PageTitle, TextInput } from './ui';
+import { Button, LinkButton, PageTitle, TextInput } from './ui';
 
 /** helmspace.sh's product page: its own chunk, fetched only where the server turns it on. */
 const Landing = lazy(() => import('./pages/landing/Landing'));
@@ -215,7 +215,7 @@ function WorkspaceData({ ws }: { ws: string }) {
   if (!me.data) return <Problem message="Helmspace is not reachable right now. Try again in a moment." />;
   if (!info.data) {
     return (
-      <Screen title="Cannot open this workspace" actions={<div className="au-actions"><a href="/app" className="btn btn-primary">Go to your workspace</a></div>}>
+      <Screen title="Cannot open this workspace" actions={<div className="au-actions"><LinkButton variant="primary" href="/app" sameTab>Go to your workspace</LinkButton></div>}>
         <p className="au-body">{info.error?.message ?? 'It may have been renamed, or you are no longer a member.'}</p>
       </Screen>
     );

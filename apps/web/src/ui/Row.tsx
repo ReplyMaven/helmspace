@@ -30,10 +30,15 @@ export function ListRow(props: RowBase & (
 }
 
 /** A row's words: its title, and a quieter second line (amber when it warns). */
-export function RowText({ title, sub, warn, className }: { title: ReactNode; sub?: ReactNode; warn?: boolean; className?: string }) {
+export function RowText({ title, sub, warn, wrap, className }: {
+  title: ReactNode; sub?: ReactNode; warn?: boolean;
+  /** Long words wrap onto more lines instead of being cut off (a token, a domain, a warning). */
+  wrap?: boolean;
+  className?: string;
+}) {
   return (
-    <span className={cx('row-text', className)}>
-      <span className="ellipsis">{title}</span>
+    <span className={cx('row-text', wrap && 'wrap', className)}>
+      <span className="row-title">{title}</span>
       {sub && <span className={cx('row-sub', warn && 'warn')}>{sub}</span>}
     </span>
   );
@@ -55,12 +60,19 @@ export function Card({ children, foot, className, label }: { children: ReactNode
 }
 
 /** A section's title, its count, and an action on the right. */
-export function SectionHead({ title, count, countTone, action, as: H = 'h2', className }: {
-  title: ReactNode; count?: number | string; countTone?: 'attn'; action?: ReactNode; as?: 'h2' | 'h3'; className?: string;
+export function SectionHead({ title, count, countTone, action, icon, sub, as: H = 'h2', id, className }: {
+  title: ReactNode; count?: number | string; countTone?: 'attn'; action?: ReactNode;
+  /** Before the title (an app's tile). */
+  icon?: ReactNode;
+  /** A quiet line under the title. */
+  sub?: ReactNode;
+  as?: 'h2' | 'h3'; id?: string; className?: string;
 }) {
+  const heading = <H id={id}>{title}</H>;
   return (
     <div className={cx('sec-head', className)}>
-      <H>{title}</H>
+      {icon}
+      {sub ? <div className="sec-titles">{heading}<span className="row-sub">{sub}</span></div> : heading}
       {count !== undefined && <Count n={count} tone={countTone} />}
       {action && <div className="sec-action">{action}</div>}
     </div>

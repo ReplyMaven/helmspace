@@ -102,7 +102,7 @@ export function useNamedEdits(kind: NamedKind, rows: Named[]) {
   const save = (id: string, patch: Record<string, unknown>) => api.patch(wsPath(ws, `/${kind}/${id}`), patch);
   /** Saves and says how it went. Resolves true when it worked. */
   const run = (id: string, patch: Record<string, unknown>, ok?: string) =>
-    act(() => save(id, patch), { ok, settle: true, error: (e) => clash(e, String(patch.name ?? '')) });
+    act(() => save(id, patch), { ok, settle: true, key: id, error: (e) => clash(e, String(patch.name ?? '')) });
   return { one, clash, save, run };
 }
 

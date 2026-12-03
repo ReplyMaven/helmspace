@@ -374,6 +374,9 @@ a.lrow, button.lrow { cursor: pointer; }
 .row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .row-sub { min-width: 0; color: var(--text-4); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-sub.warn { color: var(--attention-text); }
+.row-title { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Long words wrap instead of being cut off (a token, a domain, a warning). */
+.row-text.wrap > .row-title, .row-text.wrap > .row-sub { white-space: normal; overflow-wrap: anywhere; }
 .row-actions { flex: none; margin-left: auto; display: flex; align-items: center; gap: 4px; }
 .card { --sep: var(--line-row); --hover: var(--hover-raised); border-radius: var(--r-lg); background: var(--bg-raised); overflow: hidden; }
 .card .lrow { padding-right: 8px; }
@@ -391,6 +394,7 @@ a.lrow, button.lrow { cursor: pointer; }
 .sec-head { display: flex; align-items: center; gap: 8px; min-height: 20px; }
 .sec-head h2, .sec-head h3 { margin: 0; font-size: var(--fs); font-weight: 500; }
 .sec-action { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.sec-titles { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 /* The small grey label over a group of fields or rows. */
 .caption { display: block; margin: 0; color: var(--text-4); font-size: var(--fs-sm); font-weight: 400; }
 .count { color: var(--text-4); font-weight: 400; font-variant-numeric: tabular-nums; }

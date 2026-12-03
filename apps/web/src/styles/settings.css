@@ -10,7 +10,7 @@
 /* Inside a card: a form's fields, or a row that holds a form (its text wraps rather than being cut off). */
 .s-body { display: flex; flex-direction: column; gap: 18px; padding: 20px; }
 .lrow.s-stack { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px 16px; }
-.lrow.s-stack .row-text > .ellipsis, .lrow.s-stack .row-sub { white-space: normal; }
+.lrow.s-stack .row-text > .row-title, .lrow.s-stack .row-sub { white-space: normal; }
 /* A field and its button on one line, the error under them. */
 .s-inline-form { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .s-inline-row { display: flex; gap: 6px; min-width: 0; }

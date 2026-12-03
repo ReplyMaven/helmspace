@@ -8,7 +8,7 @@ import { WAKE_APPS, WakeupDialog } from '../../components/WakeupSetup';
 import { useAgents, useWs } from '../../data';
 import { useInlineEdit, useQueryView, useWsAction } from '../../hooks';
 import { APP_NAMES, canConnectAgents, isAdmin, joinNames, webUrl, when } from '../../lib';
-import { Button, Card, CardEmpty, CardLoading, ListRow, LoadError, MenuItem, MenuSep, PageTitle, RowText, TextInput, useConfirm } from '../../ui';
+import { Button, Card, CardEmpty, CardLoading, LinkButton, ListRow, LoadError, MenuItem, MenuSep, PageTitle, RowText, TextInput, useConfirm } from '../../ui';
 import { MenuSlot, RowNote } from './ui';
 
 const EVENT_LABELS: Record<string, string> = { 'task.assigned': 'assignments', 'task.mentioned': 'mentions', 'task.commented': 'comments', 'review.answered': 'review answers' };
@@ -124,7 +124,7 @@ function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | n
       {wake.warn && <span className="s-wake-hand"><HandIcon size={12} /></span>}
       <span>
         {wake.text}
-        {wake.session && <> · <a className="btn btn-link" href={wake.session} target="_blank" rel="noreferrer">Open session<Icon d={I.external} size={10} sw={1.6} /></a></>}
+        {wake.session && <> · <LinkButton variant="link" href={wake.session}>Open session<Icon d={I.external} size={10} sw={1.6} /></LinkButton></>}
         {wake.fix && canWake && <> <Button variant="link" onClick={() => setSettingWake(true)}>Fix</Button></>}
       </span>
     </span>

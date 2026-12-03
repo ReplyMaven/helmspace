@@ -1,5 +1,5 @@
 /** The primitives: no product knowledge. DESIGN.md says which to use where. */
-export { Button, IconButton, Kbd, shortcutHint } from './Button';
+export { Button, LinkButton, IconButton, Kbd, shortcutHint } from './Button';
 export { TextInput, Field, ErrorText, Hint, SearchField, AutoTextarea, DocTitle, DocBody } from './fields';
 export { Dialog, FormDialog, useDialogClose } from './Dialog';
 export { Crumbs, type Crumb } from './Crumbs';

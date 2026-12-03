@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { Icon } from '../components/icons';
 import { SHORTCUTS, shortcutAttrs, type ShortcutName } from '../shortcuts';
 
@@ -21,13 +22,28 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 
 export function Button({ type = 'button', variant = 'secondary', size = 'md', block, danger, kbd, icon, className, children, ...rest }: ButtonProps) {
   return (
-    <button type={type} {...shortcutAttrs(kbd)} {...rest}
-      className={cx('btn', `btn-${variant}`, size !== 'md' && size, block && 'block', danger && 'danger', className)}>
+    <button type={type} {...shortcutAttrs(kbd)} {...rest} className={buttonClass({ variant, size, block, danger, className })}>
       {icon && <Icon d={icon} size={size === 'sm' ? 12 : 14} sw={1.5} />}
       {children}
       {kbd && <Kbd shortcut={kbd} />}
     </button>
   );
+}
+
+type Look = Pick<ButtonProps, 'variant' | 'size' | 'block' | 'danger' | 'className'>;
+const buttonClass = ({ variant = 'secondary', size = 'md', block, danger, className }: Look) =>
+  cx('btn', `btn-${variant}`, size !== 'md' && size, block && 'block', danger && 'danger', className);
+
+/**
+ * A link that looks like a button: an app route (`to`) or an outside page (`href`, opened in a new tab unless
+ * `sameTab`).
+ */
+export function LinkButton({ to, href, sameTab, icon, children, title, ...look }: Look & {
+  to?: string; href?: string; sameTab?: boolean; icon?: string; children: ReactNode; title?: string;
+}) {
+  const body = <>{icon && <Icon d={icon} size={look.size === 'sm' ? 12 : 14} sw={1.5} />}{children}</>;
+  if (to) return <Link to={to} className={buttonClass(look)} title={title}>{body}</Link>;
+  return <a href={href} className={buttonClass(look)} title={title} {...(sameTab ? {} : { target: '_blank', rel: 'noreferrer' })}>{body}</a>;
 }
 
 const ICON_PX = { sm: 12, md: 14, default: 14, lg: 16 } as const;
