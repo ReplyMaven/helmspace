@@ -1,32 +1,23 @@
 /* ---------------------------------------------------------------- Task list */
+/* Rows are ListRow (.lrow): its hairline, hover and the keyboard's bar. Only what a list adds is here. */
 .list { padding: 6px 0 32px; }
-.group-head {
-  display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; margin-top: 6px; padding: 0 16px;
-  border: 0; background: var(--bg-raised); color: var(--text); cursor: pointer; text-align: left;
-}
-.group-head:hover { background: var(--bg-hover-2); }
-.group-head .n { color: var(--text-4); }
 .group { display: flex; flex-direction: column; }
-.group-head.static { margin: 0; font-size: 13px; font-weight: 400; cursor: default; }
-.group-head.static:hover { background: var(--bg-raised); }
-.task-row {
-  position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px;
-  border-bottom: 1px solid var(--line-soft); color: var(--text);
+.group-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; height: var(--h-lg); margin: 6px 0 0; padding: 0 16px;
+  border: 0; background: var(--bg-raised); color: var(--text); font: inherit; text-align: left;
 }
-.task-row:hover { background: var(--bg-hover); color: var(--text); }
-/* The keyboard's row: a lighter fill and a thin bar on the left, not a box. Clear of the sticky header when scrolled to. */
-.task-row, .ibx-row { scroll-margin: 56px 0 12px; }
-.task-row:focus-visible, .ibx-row:focus-visible { outline: none; background: var(--bg-active); }
-.task-row:focus-visible::before, .ibx-row:focus-visible::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 0 2px 2px 0; background: var(--running); }
-.t-status { flex: none; display: flex; }
+button.group-head { cursor: pointer; }
+button.group-head:hover { background: var(--bg-hover-2); }
+.group-head.static { margin: 0; }
+/* Changing a filter keeps the list on screen, dimmed, until the new one arrives. */
+.list-stale { opacity: 0.55; }
 .t-prio { flex: none; display: flex; width: 14px; }
-.t-ref { width: 64px; color: var(--text-4); overflow: hidden; text-overflow: ellipsis; }
-.t-title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.t-note { flex: 0 1 auto; min-width: 0; max-width: 280px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.t-labels { flex: none; display: flex; gap: 4px; }
+.t-labels { flex: none; display: flex; }
 .t-who { flex: none; display: flex; align-items: center; }
-.t-when { flex: none; width: 44px; text-align: right; color: var(--text-4); font-size: 12px; white-space: nowrap; }
-.list-note { margin: 0; padding: 14px 16px 24px; color: var(--text-4); font-size: 12px; }
+/* The empty seat lines up with the first face of a stack. */
+.t-who > .unassigned { margin-left: 6px; }
+.t-when { flex: none; width: 44px; text-align: right; color: var(--text-4); font-size: var(--fs-sm); white-space: nowrap; }
+.list-note { margin: 0; padding: 14px 16px 24px; color: var(--text-4); font-size: var(--fs-sm); }
 
 /* Active filters, in the top bar beside Filter. They take only the room the bar has spare (basis 0, so they never
    squeeze the title or the search box) and are shown whole or not at all: a chip that does not fit wraps to a second
@@ -34,99 +25,86 @@
    being a chip too wide for it. */
 .hdr-filters {
   display: flex; flex: 1000 1 0; min-width: 0; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px 6px;
-  height: 24px; overflow: hidden; overflow: clip; overflow-clip-margin: 4px;
+  height: var(--h-sm); overflow: hidden; overflow: clip; overflow-clip-margin: 4px;
 }
 /* As tall as a chip, so a wrapped chip's line starts below the clip (24px, the 8px gap, past the 4px margin). */
-.hdr-filters::before { content: ''; height: 24px; margin-right: -6px; }
+.hdr-filters::before { content: ''; height: var(--h-sm); margin-right: -6px; }
 /* The chips take the spacer's place, so an empty strip of them adds no gap of its own. */
 .topbar:has(.hdr-filters) > .spacer { display: none; }
 /* With a filter on, the search box takes its compact width so the chips have room. */
-.topbar:has(.fchip) .hdr-search { width: 132px; }
+.topbar:has(.hdr-filters) .hdr-search { width: 132px; }
 /* On a phone the bar has no room for chips: they get a row of their own under it. */
 .filterrow { display: none; }
 @media (max-width: 760px) {
   .filterrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
 }
-.fchip {
-  display: inline-flex; flex: none; align-items: center; gap: 6px; height: 24px; padding: 0 4px 0 5px;
-  border-radius: var(--r); background: var(--bg-chip); color: var(--text-2); font-size: 12px; white-space: nowrap;
-}
-.fchip .v { max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
-.fchip-none { width: 12px; height: 12px; border-width: 1.25px; }
-.fchip-dot { width: 6px; height: 6px; margin: 0 3px; border-radius: 50%; }
-/* A 16px × pulled 2px toward the value: about as much room before the × as after it. */
-.fchip button {
-  flex: none; width: 16px; height: 16px; margin-left: -2px; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-4);
-  cursor: pointer; display: flex; align-items: center; justify-content: center;
-}
-.fchip button:hover { background: var(--bg-chip-hover); color: var(--text); }
-.fclear { flex: none; height: 24px; padding: 0 8px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-4); font-size: 12px; cursor: pointer; }
-.fclear:hover { background: var(--bg-active); color: var(--text); }
+.chip-mark { flex: none; display: flex; }
+:is(.hdr-filters, .filterrow) .chip-val { max-width: 160px; }
 
 /* ---------------------------------------------------------------- Inbox */
 /* One row per task. Unread rows read bright and read ones dimmed; the group headers say which is which. */
-.ibx-row {
-  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 16px;
-  border: 0; border-bottom: 1px solid var(--line-soft); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer;
-}
-.ibx-row:hover { background: var(--bg-hover); }
 .ibx-icon { flex: none; width: 16px; display: flex; justify-content: center; }
-.ibx-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.ibx-what { display: flex; align-items: center; min-width: 0; color: var(--text-4); font-size: 12px; white-space: nowrap; }
-.ibx-what b { color: var(--text-3); font-weight: 400; }
-.ibx-ref { margin-right: 8px; }
-.ibx-chip { flex: none; margin-right: 8px; }
-.ibx-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ibx-side { flex: none; width: 76px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; color: var(--text-4); font-size: 12px; white-space: nowrap; }
+.ibx-row .row-sub b { color: var(--text-3); font-weight: 400; }
+.ibx-row.read .row-title { color: var(--text-3); }
+.ibx-ref, .ibx-chip { margin-right: 8px; }
+.ibx-chip.attn { color: var(--attention-text); }
+.ibx-chip.mention { color: var(--running-text); }
+.ibx-chip.assigned { color: var(--text-3); }
+.ibx-chip.done { color: var(--done-text); }
+.ibx-chip.answered { color: var(--text-4); }
+.ibx-side { flex: none; width: 76px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; color: var(--text-4); font-size: var(--fs-sm); white-space: nowrap; }
 .ibx-more { color: var(--text-5); }
-.ibx-row.read .t-title { color: var(--text-3); }
+.ibx-note { padding-top: 0; }
+.row-text.ibx-skel { gap: 8px; }
 
 /* ---------------------------------------------------------------- Scheduled */
-.sched-row { display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 6px 6px 6px 16px; border-bottom: 1px solid var(--line-soft); }
-.sched-row:hover { background: var(--bg-hover); }
+.sched-list { padding-bottom: 32px; }
+.lrow.sched-row { gap: 14px; padding-right: 6px; }
+.sched-icon { flex: none; display: flex; }
+.sched-row.paused :is(.sched-icon, .sched-title, .sched-who) { opacity: 0.5; }
 .sched-title {
   flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 0; border: 0; background: transparent;
-  color: var(--text); text-align: left; cursor: pointer;
+  color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }
-/* Beats the inline status color. */
-.sched-last:hover { color: var(--text) !important; }
-.sched-sm { display: none; font-size: 12px; color: var(--text-4); }
+.sched-who { flex: none; width: 190px; display: flex; align-items: center; gap: 8px; }
+.sched-who .ellipsis { color: var(--text-3); font-size: var(--fs-sm); }
+.sched-next { flex: none; width: 110px; color: var(--text-2); font-size: var(--fs-sm); }
+.sched-next.dim { color: var(--text-4); }
+.sched-last { flex: none; width: 140px; display: flex; align-items: center; gap: 6px; color: var(--text-4); font-size: var(--fs-sm); }
+.sched-last.failed { color: var(--blocked-text); }
+a.sched-last:hover { color: var(--text); }
+.sched-running { display: flex; transform: scale(0.86); }
+.sched-sm { display: none; color: var(--text-4); font-size: var(--fs-sm); }
+.sched-skel-icon { border-radius: var(--r-sm); }
+.row-text.sched-skel-text { gap: 8px; }
+.sched-skel-switch { margin: 0 7px; border-radius: var(--r-full); }
 
-/* Schedule form */
+/* Schedule form (the title, brief and body also serve New project) */
 .sf-body { gap: 18px; }
-.sf-title { width: 100%; height: 32px; padding: 0; border: 0; background: transparent; color: var(--text); font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
-.sf-brief { width: 100%; min-height: 84px; padding: 0; border: 0; background: transparent; color: var(--text-2); line-height: 1.6; resize: vertical; }
+.sf-title { width: 100%; height: 32px; padding: 0; border: 0; background: transparent; color: var(--text); font-size: var(--fs-xl); font-weight: 500; letter-spacing: -0.01em; }
+.sf-brief { width: 100%; min-height: 84px; padding: 0; border: 0; background: transparent; color: var(--text-2); line-height: var(--lh-prose); resize: vertical; }
 .sf-title::placeholder, .sf-brief::placeholder { color: var(--text-5); }
 .sf-section { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
-.sf-heading { font-size: 12px; color: var(--text-4); }
-.sf-grid { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 8px 12px; }
-.sf-grid > div { display: flex; min-width: 0; }
-.sf-label { color: var(--text-3); font-size: 12px; }
+.sf-fields { display: flex; flex-direction: column; gap: 8px; }
 .sf-days { display: flex; flex-wrap: wrap; gap: 4px; }
-.sf-day {
-  min-width: 42px; height: 36px; padding: 0 8px; border: 0; border-radius: var(--r); background: var(--bg-chip);
-  color: var(--text-3); font-size: 12px; cursor: pointer;
-}
-.sf-day:hover { color: var(--text); }
-.sf-day[aria-pressed='true'] { background: var(--line-strong); color: var(--text); }
+.btn.sf-day { min-width: 42px; padding: 0 8px; font-size: var(--fs-sm); }
 .sf-day[aria-pressed='true'][title] { cursor: default; }
-.sf-trigger {
-  display: inline-flex; align-items: center; gap: 8px; max-width: 280px; height: 36px; padding: 0 8px 0 12px; border: 0;
-  border-radius: var(--r); background: var(--bg-chip); color: var(--text); font-size: 13px; cursor: pointer; text-align: left;
-}
-.sf-trigger:hover, .sf-trigger[aria-expanded='true'] { background: var(--bg-chip-hover); }
+.ctl-select.sf-tz { max-width: 280px; }
 .sf-tz-list { position: relative; max-height: min(320px, 46vh); overflow-y: auto; }
-.sf-summary { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--text-4); font-size: 12px; }
-.sf-created { margin: 0; display: flex; align-items: flex-start; gap: 8px; color: var(--text-3); font-size: 12px; line-height: 1.5; }
+.sf-summary { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--text-4); font-size: var(--fs-sm); }
+.sf-created { margin: 0; display: flex; align-items: flex-start; gap: 8px; color: var(--text-3); font-size: var(--fs-sm); line-height: 1.5; }
 .sf-created svg { flex: none; margin-top: 2px; }
 .sf-created a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+/* The footer's quiet side sets small text; Run now is a full-size button. */
+.sf-run { font-size: var(--fs); }
 
 /* ---------------------------------------------------------------- Project status, dates and lead */
+.ps-icon { flex: none; }
 /* Under a project's top bar */
 /* 7px above, 6px and the border below: the 30px buttons land on whole pixels, so icons and text snap to the same rows. */
-.pp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: 44px; padding: 7px 10px 6px; border-bottom: 1px solid var(--line-soft); }
+.pp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: var(--row); padding: 7px 10px 6px; border-bottom: 1px solid var(--line-soft); }
 .pp-btn {
-  display: inline-flex; align-items: center; gap: 8px; height: 30px; max-width: 100%; padding: 0 8px; border: 0; border-radius: var(--r);
+  display: inline-flex; align-items: center; gap: 8px; height: var(--h); max-width: 100%; padding: 0 8px; border: 0; border-radius: var(--r);
   background: transparent; color: var(--text); white-space: nowrap; cursor: pointer;
 }
 .pp-btn:hover, .pp-btn[aria-expanded='true'] { background: var(--bg-active); }
@@ -134,38 +112,37 @@
 .pp-btn:hover .ctl-ph { color: var(--text-3); }
 .pp-muted { color: var(--text-3); }
 .pp-arrow { color: var(--text-5); }
-.pp-progress { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; color: var(--text-3); white-space: nowrap; }
+.pp-progress { display: inline-flex; align-items: center; gap: 8px; height: var(--h); padding: 0 8px; color: var(--text-3); white-space: nowrap; }
 .ctl-range { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
 /* The brief, under the properties: text lines up with the buttons' labels above it. */
 .pb-row { padding: 12px 18px 14px; border-bottom: 1px solid var(--line-soft); }
 .pb-body { max-width: 720px; }
-.pb-body.clamped:not(:focus-within) { max-height: calc(6 * 23px); overflow: hidden; mask-image: linear-gradient(#000 50%, transparent); }
-.pb-more { margin: 6px 0 0 -6px; padding: 2px 6px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-3); font-size: 12px; cursor: pointer; }
-.pb-more:hover { background: var(--bg-active); color: var(--text); }
+.pb-body.clamped:not(:focus-within) { max-height: calc(6 * var(--lh-brief)); overflow: hidden; mask-image: linear-gradient(#000 50%, transparent); }
+.pb-more { margin: 6px 0 0 -8px; }
 
 /* The Projects page */
-.pl-head { display: flex; flex: none; align-items: center; gap: 14px; height: 34px; padding: 0 8px 0 32px; color: var(--text-4); font-size: 12px; border-bottom: 1px solid var(--line-soft); }
+.pl-head { display: flex; flex: none; align-items: center; gap: 14px; height: 34px; padding: 0 8px 0 32px; color: var(--text-4); font-size: var(--fs-sm); border-bottom: 1px solid var(--line-soft); }
+.pl-head .pl-menu { width: var(--h); }
 .pl-list { padding-top: 0; }
-.pl-row { position: relative; display: flex; align-items: center; gap: 14px; min-height: 48px; padding: 0 8px 0 26px; border-bottom: 1px solid var(--line-soft); color: var(--text); }
-.pl-row:hover { background: var(--bg-hover); }
+.lrow.pl-row { gap: 14px; min-height: 48px; padding: 0 8px 0 26px; }
 .pl-row.archived > :not(.pl-menu) { opacity: 0.5; }
 .pl-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; }
-.pl-open { color: var(--text); }
-.pl-open:hover { color: var(--text); }
-/* The name's link covers the row; the icon picker and the menu sit above it. */
+.pl-open, .pl-open:hover { color: var(--text); }
+/* The name's link covers the row; the icon picker, the rename field and the menu sit above it. */
 .pl-open::after { content: ''; position: absolute; inset: 0; }
 .pl-open:focus-visible { outline: none; }
 .pl-open:focus-visible::after { outline: 2px solid var(--running); outline-offset: -2px; }
-.pl-row .pi-trigger, .pl-row .s-inline, .pl-menu { position: relative; z-index: 1; }
+.pl-row .pi-trigger, .pl-row .pl-rename, .pl-menu { position: relative; z-index: 1; }
 .pl-col { flex: none; width: 120px; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--text-2); white-space: nowrap; }
-.pl-progress { flex: none; width: 96px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--text-4); font-size: 12px; white-space: nowrap; }
+.pl-progress { flex: none; width: 96px; display: flex; align-items: center; justify-content: flex-end; gap: 6px; color: var(--text-4); font-size: var(--fs-sm); white-space: nowrap; }
 .pl-muted { color: var(--text-4); }
 .pl-late { color: var(--attention-text); }
 .pl-menu { flex: none; display: flex; }
+.pl-skel-icon { border-radius: var(--r-sm); }
 @media (max-width: 720px) {
-  .pl-head, .pl-row { gap: 10px; }
+  .pl-head, .lrow.pl-row { gap: 10px; }
   .pl-head { padding-left: 22px; }
-  .pl-row { padding-left: 16px; }
+  .lrow.pl-row { padding-left: 16px; }
   .pl-col { width: auto; }
   .pl-progress { width: 64px; }
 }
