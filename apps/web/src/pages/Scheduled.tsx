@@ -334,7 +334,7 @@ function ScheduleDialog({ schedule: existing, onClose }: { schedule: Schedule | 
         <div className="sf-section">
           <Caption>Each run creates a task</Caption>
           <div className="row-wrap">
-            <AssigneePicker value={form.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds })} align="start" projectId={form.projectId}>
+            <AssigneePicker value={form.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds })} className="chip btnlike" align="start" projectId={form.projectId}>
               {who.length ? <><AvatarStack actors={who} size={16} />{whoText}</> : <><Icon d={I.plus} size={12} />Assign each run to</>}
             </AssigneePicker>
             <ProjectPicker value={form.projectId} onChange={(projectId) => set({ projectId, assigneeIds: insiders(projectId, form.assigneeIds) })} />

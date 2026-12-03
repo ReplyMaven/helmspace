@@ -176,7 +176,7 @@ export function NewTaskDialog({ open, onClose, defaults }: { open: boolean; onCl
 
         <div className="composer-scroll">
           <div className="composer-body">
-            {st.field({ className: 'doc-title dialog composer-st', placeholder: 'Task title', label: 'Title', autoFocus: true, onEnter: submit, onEdit: create.clearError })}
+            {st.field({ className: 'doc-title composer-st', placeholder: 'Task title', label: 'Title', autoFocus: true, onEnter: submit, onEdit: create.clearError })}
             <DocBody className="composer-brief" aria-label="Description" placeholder="Add a description" rows={2}
               value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </div>

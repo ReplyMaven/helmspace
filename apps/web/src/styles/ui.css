@@ -74,8 +74,8 @@ kbd {
 /* Grows with its text (AutoTextarea), up to the max-height its own class sets. */
 .auto-ta { resize: none; overflow-y: auto; font-size: var(--field-fs); }
 /* A title and a brief typed where they will show, with no box. */
-.doc-title { width: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font-weight: 500; letter-spacing: -0.01em; }
-.doc-title.dialog { height: 32px; font-size: var(--fs-xl); }
+/* A dialog's size by default; `page` for a page's own title. (Not `.dialog`: that is the modal's panel.) */
+.doc-title { width: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font-size: var(--fs-xl); font-weight: 500; line-height: 32px; letter-spacing: -0.01em; }
 .doc-title.page { font-size: var(--fs-3xl); line-height: var(--lh-tight); }
 .doc-title.wrap { display: block; height: auto; margin: 0; resize: none; overflow: hidden; }
 .doc-body {
@@ -141,7 +141,8 @@ kbd {
 .dlg-body { display: flex; flex-direction: column; gap: 16px; padding: 14px 20px 20px; }
 .dlg-head .icon-btn { margin-right: -4px; }
 .dlg-head .crumbs { font-size: var(--fs-lg); font-weight: 500; }
-.dlg-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; background: var(--bg-foot); }
+/* Stays in view at the bottom while a long dialog scrolls. */
+.dlg-foot { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; background: var(--bg-foot); }
 .dlg-foot-start { margin-right: auto; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-sm); }
 /* The small type is for a note; a button there keeps a button's. */
 .dlg-foot-start .btn { font-size: var(--fs); }

@@ -113,7 +113,7 @@ type WrapTitle = Omit<Parameters<typeof AutoTextarea>[0], 'wrap'> & TitleSize & 
 export function DocTitle(props: LineTitle): ReactElement;
 export function DocTitle(props: WrapTitle): ReactElement;
 export function DocTitle(props: LineTitle | WrapTitle): ReactElement {
-  const cls = cx('doc-title', props.size ?? 'dialog', props.wrap && 'wrap', props.className);
+  const cls = cx('doc-title', props.size === 'page' && 'page', props.wrap && 'wrap', props.className);
   if (props.wrap) {
     const { size: _s, className: _c, wrap: _w, ...rest } = props;
     return <AutoTextarea autoComplete="off" {...rest} className={cls} />;

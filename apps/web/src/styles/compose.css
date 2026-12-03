@@ -58,7 +58,7 @@
 .composer-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .composer-body { display: flex; flex-direction: column; gap: 6px; padding: 8px 20px 12px; }
 /* The title wraps, so it grows past the one line DocTitle has. */
-.doc-title.composer-st { height: auto; line-height: 32px; }
+.doc-title.composer-st { height: auto; }
 .doc-body.composer-brief { min-height: 92px; }
 .composer-criteria { padding: 0 20px 14px; }
 .error-text.composer-error { margin: 0 20px 12px; }

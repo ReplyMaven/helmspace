@@ -119,37 +119,41 @@ DateRangePicker and TimePicker live there too.
 | Component | Replaces |
 |---|---|
 | `Button({ variant: 'primary'\|'secondary'\|'ghost'\|'danger'\|'link', size: 'sm'\|'md'\|'lg', block, danger, kbd, icon, type })`. `type` defaults to `button`, so a form's main action passes `type="submit"`. | raw `.btn*`, `.au-link`, `.wk-retry`, `.qa-send` |
-| `IconButton({ label, icon, size: 'sm'\|'md'\|'default'\|'lg', iconSize, reveal, title })` (24/28/30/36). The label is the tooltip unless `title={false}`. | `.sb-icon`, `.cn-close`, `.s-more`, `.td-*-btn`, `.wk-clear`, `.ctl-cal-nav`, inline sizes |
-| `Kbd({ shortcut })` and `shortcutHint(name)` | hard-coded ⌘ in labels |
+| `IconButton({ label, icon, size: 'sm'\|'md'\|'default'\|'lg', iconSize, reveal, title, to, href, download })` (24/28/30/36). The label is the tooltip unless `title={false}`. With `to` or `href` it is a link. A `reveal` button stays shown while its menu is open. | `.sb-icon`, `.cn-close`, `.s-more`, `.td-*-btn`, `.wk-clear`, `.ctl-cal-nav`, inline sizes |
+| `Kbd({ shortcut, keys })`, `shortcutHint(name)` and `ariaKeys(name)` (for `aria-keyshortcuts`) | hard-coded ⌘ in labels |
 | `TextInput({ variant: 'boxed'\|'filled'\|'inline', size: 'md'\|'lg', mono, invalid })` (`.field`) | `.s-input`, `.au-input`, `.cn-name-input`, `.s-inline` |
 | `Field({ label, hint, error, layout: 'stack'\|'row', children })`. `children` may be `(wiring) => …` to get `id`, `aria-describedby` and `aria-invalid`. Also `ErrorText` and `Hint`. | `.s-field/.s-label/.s-note`, `.au-label/.au-hint/.au-error`, `.sf-label`, `.qa-error`, inline error margins |
-| `SearchField({ variant: 'menu'\|'bare'\|'bar', value, onChange, label, placeholder, icon, onEnter, onKeyDown, onClear, inputRef, autoFocus })` | `MenuSearch`, `.menu-search` copies, `.pi-search`, `.palette-input` |
+| `SearchField({ variant: 'menu'\|'bare'\|'bar', value, onChange, label, placeholder, icon, onEnter, onKeyDown, onClear, inputRef, autoFocus, end })`. `end` sits at the field's end (a key cap). | `MenuSearch`, `.menu-search` copies, `.pi-search`, `.palette-input` |
 | `AutoTextarea({ value, onModEnter, textareaRef })`. It grows with its text, and ⌘↵ submits its form. | the NewTask copy of `useFitHeight`, raw textareas |
-| `DocTitle({ size: 'dialog'\|'page' })` and `DocBody` | `.sf-title`, `.composer-st` type, `.sf-brief`, `.np-brief`, `.composer-brief`, `.td-brief-input` type |
+| `DocTitle({ size: 'dialog'\|'page', wrap })` and `DocBody`. `wrap` makes the title a growing textarea (a task's own title). | `.sf-title`, `.composer-st` type, `.sf-brief`, `.np-brief`, `.composer-brief`, `.td-brief-input` type |
 | `Dialog({ open, onClose, label, width, guard: { dirty, mode: 'confirm'\|'keep', onKeep, confirm } })` with `Dialog.Head({ title } \| { crumbs })`, `Dialog.Body`, `Dialog.Foot({ start })`, `Dialog.Close` and `Dialog.Cancel`. Head and Close ask before losing input; Cancel never asks. | `DialogHead`, `.composer-head`, `.cn-close`, the dirty-guard copies |
-| `FormDialog({ title \| crumbs, form: useAsyncForm(…), canSubmit, submitLabel, busyLabel, dirty, guard, start, width })` | New project, New workspace, Scheduled task, and the form, busy, error and ⌘↵ wiring |
-| `MenuList`, `MenuItem({ icon, label, hint, kbd, checked, danger, role, onSelect, to, href, disabled, after, digit })`, `MenuHeading`, `MenuEmpty`, `MenuSep` | hand-written `menu-item` buttons, `.ctl-opt`, the 7 check columns, the empty texts that misuse `menu-heading` |
+| `FormDialog({ title \| crumbs, form: useAsyncForm(…), canSubmit, submitLabel, busyLabel, cancelLabel, dirty, guard, start, width })`. The footer stays in view while a long dialog scrolls. | New project, New workspace, Scheduled task, and the form, busy, error and ⌘↵ wiring |
+| `MenuList`, `MenuItem({ icon, label, hint, kbd, checked, danger, role, onSelect, to, href, disabled, after, digit, selected, expanded, …optionProps })`, `MenuHeading({ className })`, `MenuEmpty`, `MenuSep`. `kbd` and `digit` set `aria-keyshortcuts`; `role="option"` sets `aria-selected`. | hand-written `menu-item` buttons, `.ctl-opt`, the 7 check columns, the empty texts that misuse `menu-heading` |
 | `ListRow({ as: 'link'\|'button'\|'div', density: 'sm'\|'md'\|'lg', focusable })`, `RowText({ title, sub, warn })`, `RowActions`, `Card({ foot })` | the 12 row systems' shared base, hover, separator and focus bar; `.s-card`, `.s-row`, `.s-foot` |
-| `Section({ title, count, action })`, `SectionHead`, `Caption`, `Count({ n, tone })`, `PageTitle` | `.td-sec-head`, `.s-head`, the eleven 12px eyebrow labels, the count styles, the settings title's inline style |
-| `Chip({ size: 'sm'\|'md', round, onClick })`, `RemovableChip({ label, onRemove, removeLabel })`, `RemoveButton({ label, reveal })` | the 9 chip variants and 5 sizes of × |
-| `Skel({ shape: 'line'\|'title'\|'circle'\|'square', w, h, i })`, `SkeletonRows` | about 30 inline skeleton shapes |
+| `Section({ title, count, countTone, action, sub, id })`, `SectionHead`, `Caption({ as: 'span'\|'h2'\|'h3'\|'div' })`, `Count({ n, tone })`, `PageTitle` | `.td-sec-head`, `.s-head`, the eleven 12px eyebrow labels, the count styles, the settings title's inline style |
+| `Chip({ size: 'sm'\|'md', round, onClick })`, `RemovableChip({ label, onRemove, removeLabel, icon, title })`, `RemoveButton({ label, reveal })`. A picker's trigger is `chip btnlike`. | the 9 chip variants and 5 sizes of × |
+| `Skel({ shape: 'line'\|'title'\|'circle'\|'square', w, h, i })`, `SkeletonRows({ widths, row: (width, i) => … })` | about 30 inline skeleton shapes |
 | `Empty`, `LoadError`, `PageError({ title, text, onRetry, action })`, `CardEmpty`, `CardLoading` | settings "Loading…" rows, `.s-empty`, inline error headings |
-| `SuggestList({ id, label, items, active, onPick, getKey, render, placement })` | SmartTitle's `.st-suggest` and MentionArea's `.td-mentions` |
+| `SuggestList({ id, label, items, option, getKey, render, placement })`. `option` is `useActiveOption`'s `optionProps`; the field's `aria-activedescendant` is its `activeId`. | SmartTitle's `.st-suggest` and MentionArea's `.td-mentions` |
 | `Crumbs({ items: [{ label, to, onClick, icon, hideSm, mono }], heading, size })` | the topbar, task header, shared page and dialog breadcrumbs. One separator: `/`. |
-| `NavItem({ to, icon, label, count, countTone, active })` | sidebar and settings nav items, and their inline group styles |
+| `NavItem({ to, icon, label, count, countTone, countLabel, active })` in a `NavGroup({ heading, action })` | sidebar and settings nav items, and their inline group styles |
 | `StatusDot({ tone, label })`, `PrivateMark` | `.cn-on`, `.cn-state i`, `.wk-connected`, the three lock spans |
 
 ## Hooks (`src/hooks`)
 
-- `isComposing(e)` and `keyHandler({ enter, modEnter, escape, stopEscape, tab })`.
+- `isComposing(e)` and `keyHandler({ enter, modEnter, escape, stopEscape, tab, backspaceEmpty, up, down })`.
   - Ignores IME composition.
   - Calls `preventDefault` when a handler runs.
   - `enter` is Enter without ⌘/Ctrl/Shift.
-- `useWsAction()` returns `{ run(work, { ok, fail, settle, error }): Promise<boolean>, pending }`.
-  - Ignores re-entry.
+- `useWsAction()` returns `{ run(work, { ok, fail, settle, error, key, silent }): Promise<boolean>, pending }`.
+  - Ignores re-entry, per `key` (a list passes the row's id).
+  - `silent` toasts nothing (marking a task seen).
   - Always invalidates the workspace, after a failure too.
   - Toasts `ok` on success. On failure it toasts `error(e) ?? errorMessage(e, fail)`.
-- `useAsyncForm(submit, { fallback, error, onDone })` returns `{ busy, error, setError, clearError, submit, onSubmit }`.
+- `useAsyncForm(submit, { fallback, error, settle, ok, onDone })` returns `{ busy, error, setError, clearError, submit, onSubmit }`.
+  `settle` refetches the workspace before it counts as done (`useWsSettle`), then `ok` toasts.
+- `useHotkeys(map, { anywhere })` (shortcuts.ts): page keys, quiet while typing or over a dialog unless `anywhere` (⌘K).
+- `useNamedEdits(kind, rows)`: a project's or label's save, and what a name clash says.
 - `useOptimisticSave(server, save, { same, fail })` returns `[value, set]`. It holds the value until the server agrees,
   and rolls back on failure.
 - `useInlineEdit({ value, onSave, multiline, normalize, allowEmpty, selectOnFocus })` returns
@@ -181,13 +185,14 @@ DateRangePicker and TimePicker live there too.
   ref and title, in that order, wherever one is listed. The row around it is a `ListRow`.
 - Criteria.tsx:
   - `CriteriaList({ met, total, id })`
-  - `CriterionRow({ text, met, onToggle, owner, onRemove, clamp })`
+  - `CriterionRow({ text, met, onToggle, owner, onRemove, clamp })`. With nothing to press it has no hover fill.
   - `CriterionCheck`
-  - `AddRow({ label, placeholder, onAdd, splitPaste, popLast, extra, keepOpen })`
-- Labels.tsx: `labelColor(name, ...lists)`, `LabelDot`, `LabelPill`, `LabelList({ labels, max, variant: 'pill'\|'inline' })`
+  - `AddRow({ label, placeholder, onAdd, splitPaste, popLast, extra, keepOpen, onDraft })`. `extra` may be
+    `(draft) => …`, to show something once there is text.
+- Labels.tsx: `labelColor(name, ...lists)`, `LabelDot`, `LabelPill`, `LabelList({ labels, max, variant: 'pill'\|'inline', wrap })`
   and `MoreCount`.
 - Avatar.tsx:
   - `FaceStack({ actors, all, meId, max, size })` needs no workspace. Use `AvatarStack` inside one.
-  - `Unassigned`
-  - `PersonRow({ actor, note, onRemove })`
+  - `Unassigned({ size, quiet })`. `quiet` when the word is already on screen.
+  - `PersonRow({ actor, note, onRemove, className })`
   - `assigneeSummary(actors, all, meId)` is in lib.ts.
