@@ -1,26 +1,28 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ApiError, type Project, type TaskDetail } from '../../api';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { api, ApiError, wsPath, type Project, type TaskDetail } from '../../api';
 import { ActivityThread } from '../../components/Activity';
 import type { PageSelection } from '../../components/Attachments';
 import { AvatarStack } from '../../components/Avatar';
+import { BriefEditor } from '../../components/BriefEditor';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { FileViewerHost } from '../../components/FileViewer';
-import { HandIcon, I, Icon, StatusIcon } from '../../components/icons';
-import { Shell, useNewTaskHere, useShell } from '../../components/Shell';
+import { HandIcon, I, Icon } from '../../components/icons';
+import { DocTitle } from '../../components/Meta';
 import { subtaskOf } from '../../components/NewTask';
+import { Shell, useNewTaskHere, useShell } from '../../components/Shell';
+import { useTaskCommands, type TaskCommands } from '../../components/TaskCommands';
+import { TaskLinkButton } from '../../components/TaskLink';
 import { keys, prefetchTask, prefetchTaskOnHover, useProjects, useTask, useWs } from '../../data';
-import { useFitHeight, usePending } from '../../lib';
+import { useInlineEdit, useQueryView } from '../../hooks';
+import { taskNav, useHotkeys, type ShortcutName } from '../../shortcuts';
 import { toast } from '../../toast';
-import { Aside } from './Aside';
-import { BriefEditor } from '../../components/BriefEditor';
+import { AutoTextarea, Chip, Crumbs, IconButton, LinkButton, PageError, shortcutHint } from '../../ui';
+import { Aside, type TaskPatch } from './Aside';
 import { Criteria } from './Criteria';
 import { MoreMenu } from './MoreMenu';
-import { useTaskCommands, type TaskCommands } from '../../components/TaskCommands';
-import { LinkButton } from '../../components/TaskLink';
-import { SHORTCUTS, taskNav, useHotkeys, type ShortcutName } from '../../shortcuts';
-import { DocTitle } from '../../components/Meta';
+import { SubtasksSection, TaskLayout, TaskRefRow, TaskRefs, TaskSkeleton } from './parts';
 
 export function TaskPage() {
   return (
@@ -30,14 +32,16 @@ export function TaskPage() {
   );
 }
 
+/** Back to all tasks, the project, then this task. On phones the way back is an icon. */
 function TaskHeader({ taskRef, project, children }: { taskRef: string; project?: Project; children?: ReactNode }) {
   const { ws } = useWs();
   return (
     <header className="topbar td-head">
-      <Link to={`/w/${ws}/tasks`} className="btn btn-ghost td-back"><Icon d={I.back} size={14} sw={1.5} /><span className="td-back-label">All tasks</span></Link>
-      {project && <><span aria-hidden="true" className="td-sep">/</span><Link to={`/w/${ws}/projects/${project.id}`} className="td-crumb">{project.name}</Link></>}
-      <span aria-hidden="true" className="td-sep">/</span>
-      <span className="ref">{taskRef}</span>
+      <Crumbs className="td-crumbs" items={[
+        { label: 'All tasks', to: `/w/${ws}/tasks`, icon: <Icon d={I.back} size={14} sw={1.5} /> },
+        ...(project ? [{ label: project.name, to: `/w/${ws}/projects/${project.id}` }] : []),
+        { label: taskRef, mono: true },
+      ]} />
       {children}
     </header>
   );
@@ -50,44 +54,25 @@ function TaskView() {
   // The activity is fetched alongside the task, not after it arrives.
   const qc = useQueryClient();
   useEffect(() => prefetchTask(qc, ws, ref), [qc, ws, ref]);
+  const view = useQueryView(task, () => false);
   const title = <DocTitle title={task.data ? `${task.data.ref} ${task.data.title}` : ref} />;
-  // While it loads, the page already has its final shape, so nothing moves when it arrives.
-  if (task.isPending) {
-    return (
-      <main className="main">
-        {title}
-        <TaskHeader taskRef={ref} />
-        <div className="td-layout" aria-busy="true">
-          <div className="td-main">
-            <div className="td-col">
-              <div className="td-intro">
-                <span className="sr" role="status">Loading…</span>
-                <span className="skel" style={{ height: 22, width: '55%', margin: '5px 0' }} />
-                <span className="skel" style={{ width: '90%' }} />
-                <span className="skel" style={{ width: '70%' }} />
-              </div>
-            </div>
-          </div>
-          <aside className="td-aside" aria-hidden="true" />
-        </div>
-      </main>
-    );
-  }
-  if (task.error) {
+  if (view === 'error') {
     const missing = task.error instanceof ApiError && task.error.status === 404;
     return (
       <main className="main">
         {title}
         <TaskHeader taskRef={ref} />
-        <div className="td-main">
-          <div className="td-col">
-            <div className="td-intro">
-              <h1 style={{ margin: 0, fontSize: 26, lineHeight: 1.25, fontWeight: 500, letterSpacing: '-0.01em' }}>{missing ? `Can't open ${ref}` : 'This task could not be loaded'}</h1>
-              {!missing && <p style={{ margin: 0, color: 'var(--text-2)', fontSize: 14, lineHeight: 1.65 }}>{task.error.message}</p>}
-              <Link to={`/w/${ws}/tasks`} className="btn btn-secondary" style={{ alignSelf: 'flex-start' }}>Back to all tasks</Link>
-            </div>
-          </div>
-        </div>
+        <PageError title={missing ? `Can't open ${ref}` : 'This task could not be loaded'} text={missing ? undefined : task.error?.message}
+          action={<LinkButton to={`/w/${ws}/tasks`}>Back to all tasks</LinkButton>} />
+      </main>
+    );
+  }
+  if (!task.data) {
+    return (
+      <main className="main">
+        {title}
+        <TaskHeader taskRef={ref} />
+        <TaskSkeleton />
       </main>
     );
   }
@@ -154,85 +139,68 @@ function TaskBody({ task }: { task: TaskDetail }) {
   const iAmAssigned = task.assignees.some((a) => a.id === info.you.actorId);
   const qc = useQueryClient();
   const refreshFiles = useCallback(() => void qc.invalidateQueries({ queryKey: keys.task(ws, task.ref) }), [qc, ws, task.ref]);
-  const { save } = commands;
+  // Edits in place show at once and go back if the save fails, so the save has to fail too (commands.save never does).
+  const patch: TaskPatch = (body) => api.patch(wsPath(ws, `/tasks/${task.ref}`), body);
 
   return (
     <main className="main">
       <TaskHeader taskRef={task.ref} project={project}>
         <span className="spacer" />
-        {task.archived && <span className="td-state">Archived</span>}
+        {task.archived && <Chip round className="td-state">Archived</Chip>}
         {task.status === 'needs_attention' && (
-          <span className="td-state attention"><HandIcon size={13} /><span className="td-state-text">{iAmAssigned ? 'Waiting for your review' : 'Waiting for review'}</span></span>
+          <Chip round className="td-state attention"><HandIcon size={13} /><span className="td-state-text">{iAmAssigned ? 'Waiting for your review' : 'Waiting for review'}</span></Chip>
         )}
         {task.status === 'done' && (
-          <span className="td-state done"><Icon d={I.check} size={13} sw={1.7} color="var(--done)" /><span className="td-state-text">Done</span></span>
+          <Chip round className="td-state done"><Icon d={I.check} size={13} sw={1.7} color="var(--done)" /><span className="td-state-text">Done</span></Chip>
         )}
-        <LinkButton task={task} />
+        <TaskLinkButton task={task} />
         <MoreMenu task={task} commands={commands} />
       </TaskHeader>
       {commands.confirmDialog}
 
       <FileViewerHost files={task.attachments} onStale={refreshFiles}>
-        <div className="td-layout">
-          <div className="td-main">
-            <div className="td-col">
-              <div className="td-intro">
-                <TitleEditor title={task.title} onSave={(title) => save({ title })} />
-                <ErrorBoundary><BriefEditor value={task.description} onSave={(description) => save({ description })} /></ErrorBoundary>
-                <Criteria task={task} />
-                {task.parentTaskId && <ParentLink id={task.parentTaskId} />}
-              </div>
-              {task.subtasks.length > 0 && <Subtasks task={task} />}
-              <ActivityThread task={task} selection={selection} onSelect={setSelection} />
-            </div>
+        <TaskLayout aside={<Aside task={task} commands={commands} patch={patch} />}>
+          <div className="td-intro">
+            <TitleEditor title={task.title} onSave={(title) => patch({ title })} />
+            <ErrorBoundary><BriefEditor value={task.description} onSave={(description) => patch({ description })} /></ErrorBoundary>
+            <Criteria task={task} />
+            {task.parentTaskId && <ParentLink id={task.parentTaskId} />}
           </div>
-          <Aside task={task} commands={commands} />
-        </div>
+          {task.subtasks.length > 0 && <Subtasks task={task} />}
+          <ActivityThread task={task} selection={selection} onSelect={setSelection} />
+        </TaskLayout>
       </FileViewerHost>
     </main>
   );
 }
 
-/** What you type stays put while the task refetches; after you leave the field, the saved title shows until the server has it. */
+/**
+ * The title, typed where it shows. What you type stays put while the task refetches; after you leave the field, the
+ * saved title shows until the server has it. Enter saves, Escape drops the change.
+ */
 function TitleEditor({ title, onSave }: { title: string; onSave: (t: string) => Promise<unknown> }) {
-  const [saved, hold] = usePending(title);
-  const [draft, setDraft] = useState<string | null>(null);
-  const value = draft ?? saved;
-  const el = useRef<HTMLTextAreaElement>(null);
-  // Escape blurs before the cleared draft renders, so the blur handler must know to drop it.
-  const discard = useRef(false);
-  useFitHeight(el, value);
-  const commit = () => {
-    const v = draft?.trim();
-    setDraft(null);
-    if (!discard.current && v && v !== saved) hold(v, onSave(v));
-    discard.current = false;
-  };
+  const { fieldProps: { ref, ...field } } = useInlineEdit({ value: title, onSave });
   return (
-    <h1 style={{ margin: 0, display: 'flex' }}>
-      <textarea
-        ref={el} className="td-title" aria-label="Title" value={value} rows={1} spellCheck
-        onChange={(e) => setDraft(e.target.value.replace(/\n/g, ''))} onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
-          if (e.key === 'Escape') { discard.current = true; e.currentTarget.blur(); }
-        }}
-      />
+    <h1 className="td-title-h">
+      {/* A textarea, not DocTitle's input: a long title wraps. `td-title` keeps the phone's 16px rule off it. */}
+      <AutoTextarea textareaRef={ref} {...field} className="doc-title page td-title" aria-label="Title" rows={1} spellCheck />
     </h1>
   );
 }
 
+const faces = (assignees: TaskDetail['assignees']) => <AvatarStack actors={assignees} max={2} />;
+
+/** The task this one is under. Until it loads, or if it cannot, the intro simply has no parent line. */
 function ParentLink({ id }: { id: string }) {
   const { ws } = useWs();
-  const parent = useTask(ws, id).data;
-  if (!parent) return null;
+  const q = useTask(ws, id);
+  const view = useQueryView(q, () => false);
+  const parent = q.data;
+  if (view !== 'ready' || !parent) return null;
   return (
-    <Link to={`/w/${ws}/t/${parent.ref}`} className="td-parent" title="Parent task">
-      <span className="td-parent-of">Sub-task of</span>
-      <StatusIcon status={parent.status} assignees={parent.assignees} />
-      <span className="ref">{parent.ref}</span>
-      <span className="ellipsis">{parent.title}</span>
-    </Link>
+    <TaskRefs>
+      <TaskRefRow to={`/w/${ws}/t/${parent.ref}`} task={parent} lead="Sub-task of" refSm title="Parent task" faces={faces} />
+    </TaskRefs>
   );
 }
 
@@ -240,29 +208,12 @@ function Subtasks({ task }: { task: TaskDetail }) {
   const { ws } = useWs();
   const shell = useShell();
   const qc = useQueryClient();
-  const done = task.subtasks.filter((s) => s.status === 'done').length;
   return (
-    <section className="td-section" aria-labelledby="subtasks-heading">
-      <div className="td-sec-head">
-        <h2 id="subtasks-heading">Sub-tasks</h2>
-        <span className="td-count">{done} of {task.subtasks.length}</span>
-        <button type="button" className="icon-btn td-sec-btn" aria-label="Add a sub-task" aria-keyshortcuts="C"
-          title={`Add a sub-task · ${SHORTCUTS.newTask.keys[0]}`} onClick={() => shell.newTask(subtaskOf(task))}>
-          <Icon d={I.plus} size={12} sw={1.6} />
-        </button>
-      </div>
-      <div className="td-sub-list">
-        {task.subtasks.map((s) => (
-          <Link key={s.id} to={`/w/${ws}/t/${s.ref}`} className="td-sub" {...prefetchTaskOnHover(qc, ws, s.ref)}>
-            <StatusIcon status={s.status} assignees={s.assignees} />
-            <span className="ref td-sub-ref hide-sm">{s.ref}</span>
-            <span className="ellipsis grow">{s.title}</span>
-            {s.assignees.length > 0 && (
-              <span style={{ flex: 'none', display: 'flex' }}><AvatarStack actors={s.assignees} max={2} /></span>
-            )}
-          </Link>
-        ))}
-      </div>
-    </section>
+    <SubtasksSection tasks={task.subtasks} action={
+      <IconButton size="sm" icon={I.plus} iconSize={12} sw={1.6} label="Add a sub-task" title={`Add a sub-task · ${shortcutHint('newTask')}`}
+        aria-keyshortcuts="C" onClick={() => shell.newTask(subtaskOf(task))} />
+    }>
+      {task.subtasks.map((s) => <TaskRefRow key={s.id} to={`/w/${ws}/t/${s.ref}`} task={s} faces={faces} {...prefetchTaskOnHover(qc, ws, s.ref)} />)}
+    </SubtasksSection>
   );
 }

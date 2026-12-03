@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Attachment } from '../api';
 import { fileSize } from '../lib';
+import { Skel } from '../ui';
 import { downloadUrl, useFileLink } from './FileViewer';
 import { I, Icon } from './icons';
 
@@ -9,6 +10,9 @@ export type PageSelection = { attachmentId: string; page: number } | null;
 export const isImage = (a: Pick<Attachment, 'contentType'>) => /^image\/(png|jpeg|gif|webp|avif|svg\+xml)$/.test(a.contentType);
 export const isPdf = (a: Pick<Attachment, 'contentType'>) => a.contentType === 'application/pdf';
 const isMedia = (a: Pick<Attachment, 'contentType'>) => /^(video|audio)\//.test(a.contentType);
+
+/** A file's tooltip: its name, and its size when known. */
+export const fileTitle = (a: Pick<Attachment, 'filename' | 'size'>) => `${a.filename}${a.size !== null ? ` · ${fileSize(a.size)}` : ''}`;
 
 /**
  * A PDF as a strip of pages, images as thumbnails, audio and video as players, anything else as a file chip.
@@ -26,7 +30,7 @@ export function AttachmentGroup({ files, selection, onSelect }: { files: Attachm
       {images.length > 0 && (
         <div className="td-thumbs">
           {images.map((a) => (
-            <a key={a.id} {...link(a)} className="td-thumb" title={`${a.filename} · ${fileSize(a.size)}`}>
+            <a key={a.id} {...link(a)} className="td-thumb" title={fileTitle(a)}>
               <img src={a.url} alt={a.filename} loading="lazy" />
               <span>{a.filename}</span>
             </a>
@@ -50,11 +54,12 @@ export function AttachmentGroup({ files, selection, onSelect }: { files: Attachm
   );
 }
 
+/** A file the page cannot show: a chip that opens the viewer (a chip's look on a link). */
 function FileChip({ file }: { file: Attachment }) {
   const link = useFileLink();
   return (
-    <a {...link(file)} className="td-file-chip" title={`${file.filename}${file.size !== null ? ` · ${fileSize(file.size)}` : ''}`}>
-      <span>{file.filename}</span>
+    <a {...link(file)} className="chip btnlike td-file-chip" title={fileTitle(file)}>
+      <span className="chip-val">{file.filename}</span>
     </a>
   );
 }
@@ -80,6 +85,8 @@ const MAX_PREVIEW_BYTES = 20 * 1024 * 1024;
 /** Every page thumbnail is 225px tall; wide pages stop at 400px. */
 const PAGE_H = 225;
 const PAGE_MAX_W = 400;
+/** A page while the PDF loads: a portrait page's width. */
+const PAGE_BLANK_W = 180;
 
 function useNearScreen<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -136,7 +143,7 @@ function PdfStrip({ file, selection, onSelect }: { file: Attachment; selection: 
         <p className="td-pdf-msg">{tooBig ? 'This PDF is too large to preview here. Download it below.' : 'This PDF could not be previewed. Download it below.'}</p>
       ) : (
         <div className="td-pdf-pages" role="group" aria-label={`Pages of ${file.filename}`}>
-          {!doc && <span className="td-page-blank" role="img" aria-label="Loading PDF" />}
+          {!doc && <><span className="sr" role="status">Loading PDF</span><Skel shape="square" w={PAGE_BLANK_W} h={PAGE_H} /></>}
           {doc && Array.from({ length: pages }, (_, i) => (
             <PdfPage key={i} doc={doc} page={i + 1} filename={file.filename} selected={selected === i + 1}
               onClick={onSelect ? () => onSelect(selected === i + 1 ? null : { attachmentId: file.id, page: i + 1 }) : undefined} />
@@ -151,6 +158,7 @@ function PdfStrip({ file, selection, onSelect }: { file: Attachment; selection: 
           : file.size !== null && <span>{fileSize(file.size)}</span>}
         <span className="spacer" />
         {selected && <span aria-live="polite">Page {selected} selected</span>}
+        {/* An icon button's look on a link: a download is a link, so it can be saved or copied. */}
         <a className="icon-btn" href={downloadUrl(file)} rel="noopener noreferrer" aria-label={`Download ${file.filename}`} title="Download">
           <Icon d={I.download} size={14} sw={1.5} />
         </a>
@@ -161,7 +169,7 @@ function PdfStrip({ file, selection, onSelect }: { file: Attachment; selection: 
 
 function PdfPage({ doc, page, filename, selected, onClick }: { doc: PdfDoc; page: number; filename: string; selected: boolean; onClick?: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [size, setSize] = useState({ w: 180, h: PAGE_H });
+  const [size, setSize] = useState({ w: PAGE_BLANK_W, h: PAGE_H });
   const { ref: holder, near: visible } = useNearScreen<HTMLButtonElement>();
   useEffect(() => {
     if (!visible) return;

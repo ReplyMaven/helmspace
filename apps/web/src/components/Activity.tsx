@@ -1,19 +1,72 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { api, wsPath, type ActivityItem, type ActorRef, type CommentView, type GithubLink, type TaskDetail, type TaskStatus } from '../api';
-import { fetchActivity, keys, useActivity, useInbox, useWs, useWsMutation, type ActivityPage } from '../data';
-import { actorName, errorMessage, fullTime, isAdmin, joinNames, mentionsToNames, useFitHeight, webUrl, when } from '../lib';
+import { api, wsPath, type ActivityItem, type ActorRef, type Attachment, type CommentView, type GithubLink, type TaskDetail, type TaskStatus } from '../api';
+import { fetchActivity, useActivity, useInbox, useWs, useWsMutation, type ActivityPage } from '../data';
+import { keyHandler, useFocusLater, useQueryView, useTimeoutFlag, useWsAction } from '../hooks';
+import { actorName, errorMessage, fullTime, isAdmin, joinNames, mentionsToNames, webUrl, when } from '../lib';
 import { toast } from '../toast';
+import { Button, MenuItem, Section, shortcutHint, useConfirm } from '../ui';
 import { AttachmentGroup, isImage, isPdf, type PageSelection } from './Attachments';
 import { ActorAvatar } from './Avatar';
 import { Composer, type ReplyTo } from './Composer';
-import { useConfirm } from '../ui/Confirm';
 import { ErrorBoundary } from './ErrorBoundary';
 import { GithubIcon, HandIcon, I, Icon } from './icons';
 import { Markdown } from './Markdown';
 import { MentionArea, toStored, toTyped } from './MentionArea';
 import { RowMenu } from './RowMenu';
+
+/*
+ * The thread's pieces, shared with a shared task's public page: a row on the rail, its line, a comment's words.
+ */
+
+/** When something happened, after the line it ends; the exact time on hover. */
+export function When({ at }: { at: number }) {
+  return <span className="when" title={fullTime(at)}>· {when(at)}</span>;
+}
+
+/** One entry on the rail: its avatar (a dot when it continues the one above), then what happened and anything under it. */
+export function ThreadRow({ id, rail, files, hl, after, children }: {
+  id?: string; rail?: ReactNode; files?: boolean; hl?: boolean;
+  /** Beside the body: the comment's ⋯ menu. */
+  after?: ReactNode; children: ReactNode;
+}) {
+  return (
+    <div className={`td-row reveal-host${hl ? ' hl' : ''}`} id={id}>
+      <div className="td-rail">{rail ?? <span aria-hidden="true" className="td-rail-dot"><span /></span>}</div>
+      <div className={`td-row-body${files ? ' files' : ''}`}>{children}</div>
+      {after}
+    </div>
+  );
+}
+
+/** "Dana commented · 2h": who, what, when. `hand` lines a raised hand's glyph up with the words. */
+export function ThreadLine({ who, at, hand, children }: { who: ReactNode; at: number; hand?: boolean; children: ReactNode }) {
+  return <p className={hand ? 'td-line hand' : 'td-line'}><span className="who">{who}</span> {children} <When at={at} /></p>;
+}
+
+function Edited({ at }: { at: number }) {
+  return <span className="td-edited" title={fullTime(at)}>Edited</span>;
+}
+
+/** A comment's words, and whether they were edited. */
+export function CommentText({ body, actors, editedAt }: { body: string; actors?: Map<string, ActorRef>; editedAt: number | null }) {
+  return (
+    <div className="td-card">
+      <Markdown text={body} actors={actors} />
+      {editedAt && <Edited at={editedAt} />}
+    </div>
+  );
+}
+
+/** A comment that only carries files has a body made up for it ("Attached 2 files"): it shows as the files alone. */
+export const filesOnlyBody = (body: string, files: Pick<Attachment, 'filename'>[]) =>
+  files.length > 0 && (body === `Attached ${files.length} files` || (files.length === 1 && body === `Attached ${files[0]!.filename}`));
+
+/** "attached report.pdf", "added 3 images". */
+export function attachedLine(filenames: string[], allImages: boolean): ReactNode {
+  if (filenames.length === 1) return <>attached <span className="mono small">{filenames[0]}</span></>;
+  return allImages ? `added ${filenames.length} images` : `attached ${filenames.length} files`;
+}
 
 /** A list in a payload; `one` is the single-value field an event has until mergeRelated folds others into it. */
 const many = (v: unknown, one?: unknown): unknown[] => (Array.isArray(v) ? v : one === undefined ? [] : [one]);
@@ -113,7 +166,10 @@ function withOlder(log: Log, page: ActivityPage): Log {
   return { ...log, items, older: page.olderCursor };
 }
 
-/** Reading a task is seeing what the inbox says about it: its unread items are marked read while it's on screen, new ones too. */
+/**
+ * Reading a task is seeing what the inbox says about it: its unread items are marked read while it's on screen, new ones
+ * too. Quietly: a failure is not worth a toast, the items stay unread and the next visit marks them.
+ */
 function useMarkSeen(ws: string, taskId: string) {
   const inbox = useInbox(ws);
   const markRead = useWsMutation(ws, (itemIds: string[]) => api.post(wsPath(ws, '/inbox/read'), { itemIds }));
@@ -137,6 +193,7 @@ export function ActivityThread({ task, selection, onSelect }: { task: TaskDetail
   const { ws, info, actors } = useWs();
   useMarkSeen(ws, task.id);
   const activity = useActivity(ws, task.ref);
+  const view = useQueryView(activity, () => false);
   const [log, setLog] = useState<Log>({ latest: null, items: new Map() });
   if (activity.data && activity.data !== log.latest) setLog(withLatest(log, activity.data));
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -151,12 +208,17 @@ export function ActivityThread({ task, selection, onSelect }: { task: TaskDetail
   const [reply, setReply] = useState<ReplyTo | null>(null);
   const replyTo = handOpen && reply?.cursor === lastHand?.cursor ? reply : null;
   const area = useRef<HTMLTextAreaElement>(null);
-  const raf = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  const focusLater = useFocusLater();
+  // Each "Ask for changes" brings the box into view, once the reply it now carries is on screen.
+  const [asked, setAsked] = useState(0);
+  useEffect(() => {
+    if (asked) area.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [asked]);
   const askForChanges = () => {
     if (!lastHand) return;
     setReply({ cursor: lastHand.cursor, actor: lastHand.actor, name: actorName(lastHand.actor, info.you.actorId, actors), mine: lastHand.actor?.id === info.you.actorId, snippet: snippetOf(lastHand.comment?.body ?? '', actors) });
-    raf.current = requestAnimationFrame(() => { area.current?.focus(); area.current?.scrollIntoView({ block: 'center', behavior: 'smooth' }); });
+    setAsked((n) => n + 1);
+    focusLater(area, { preventScroll: true });
   };
   // An edit or deletion shows at once, on an older page too (a refetch only brings back the latest one).
   const changeComment = (cursor: number, change: Partial<CommentView>) => setLog((l) => {
@@ -166,6 +228,7 @@ export function ActivityThread({ task, selection, onSelect }: { task: TaskDetail
   const olderCursor = log.older !== undefined ? log.older : activity.data?.olderCursor ?? null;
   // A link's event on a page that would not load: the search for it stops there (Show older still tries again).
   const stuck = useRef<number | null>(null);
+  // Reading older pages changes nothing, so it has no re-entry guard or refresh to share: only its own failure to say.
   const loadOlder = async (seeking?: number) => {
     if (olderCursor === null) return;
     setLoadingOlder(true);
@@ -184,6 +247,9 @@ export function ActivityThread({ task, selection, onSelect }: { task: TaskDetail
   const { hash } = useLocation();
   const target = Number(/^#act-(\d+)$/.exec(hash)?.[1] ?? NaN);
   const landed = useRef<number | null>(null);
+  // The row landed on stays lit for a moment.
+  const [lit, setLit] = useState<number | null>(null);
+  const [lighting, light] = useTimeoutFlag(2400);
   useEffect(() => {
     if (!Number.isFinite(target) || landed.current === target || items.length === 0) return;
     if (target < items[0]!.cursor && olderCursor !== null) {
@@ -191,62 +257,57 @@ export function ActivityThread({ task, selection, onSelect }: { task: TaskDetail
       return;
     }
     // The row itself, or the nearest one before it: related events show as one row under the first of them.
-    let row: HTMLElement | null = null;
-    let best = -1;
-    for (const el of document.querySelectorAll<HTMLElement>('.td-row[id^="act-"]')) {
-      const c = Number(el.id.slice(4));
-      if (c <= target && c > best) { best = c; row = el; }
-    }
+    const best = entries.reduce((b, e) => (e.cursor <= target && e.cursor > b ? e.cursor : b), -1);
+    const row = document.getElementById(`act-${best}`);
     if (!row) return;
     landed.current = target;
     row.scrollIntoView({ block: 'center' });
-    row.classList.add('hl');
-    window.setTimeout(() => row.classList.remove('hl'), 2400);
+    setLit(best);
+    light();
   });
 
   return (
-    <section className="td-activity" aria-labelledby="activity-heading">
-      <h2 id="activity-heading">Activity</h2>
-      {(olderCursor !== null || activity.isPending || entries.length > 0) && (
+    <Section title="Activity" className="td-activity">
+      {(olderCursor !== null || view === 'loading' || view === 'error' || entries.length > 0) && (
         <div className="td-thread">
           {olderCursor !== null && (
-            <button type="button" className="btn btn-ghost td-older" onClick={() => void loadOlder()} disabled={loadingOlder}>
+            <Button variant="ghost" size="sm" className="td-older" onClick={() => void loadOlder()} disabled={loadingOlder}>
               {loadingOlder ? 'Loading…' : 'Show older activity'}
-            </button>
+            </Button>
           )}
-          {activity.isPending && <p className="td-line" style={{ padding: '0 0 20px 32px' }}>Loading activity…</p>}
+          {view === 'loading' && <p className="td-line td-thread-note">Loading activity…</p>}
+          {view === 'error' && (
+            <p className="td-line td-thread-note">Could not load the activity. <Button variant="link" onClick={() => void activity.refetch()}>Try again</Button></p>
+          )}
           {entries.map((item, i) => (
             <ErrorBoundary key={item.id}><ActivityRow item={item} task={task} selection={selection} onSelect={onSelect} cont={continues(entries[i - 1], item)} onComment={changeComment}
+              hl={lighting && lit === item.cursor}
               hand={item.cursor === lastHand?.cursor ? { open: handOpen, replying: replyTo?.cursor === item.cursor, onAsk: askForChanges } : undefined} /></ErrorBoundary>
           ))}
         </div>
       )}
       <Composer task={task} selection={selection} onClearSelection={() => onSelect(null)} area={area} replyTo={replyTo} onCancelReply={() => setReply(null)} />
-    </section>
+    </Section>
   );
 }
 
-function attachedLine(filenames: string[], allImages: boolean): ReactNode {
-  if (filenames.length === 1) return <>attached <span className="mono small">{filenames[0]}</span></>;
-  return allImages ? `added ${filenames.length} images` : `attached ${filenames.length} files`;
-}
-
-function ActivityRow({ item, task, selection, onSelect, cont = false, hand, onComment }: {
+function ActivityRow({ item, task, selection, onSelect, cont = false, hl, hand, onComment }: {
   item: ActivityItem; task: TaskDetail; selection: PageSelection; onSelect: (s: PageSelection) => void; cont?: boolean;
+  /** Lit for a moment: the row a link landed on. */
+  hl?: boolean;
   /** Set on the latest raised hand: whether it still waits, and the reply wiring for "Ask for changes". */
   hand?: { open: boolean; replying: boolean; onAsk: () => void };
   onComment: (cursor: number, change: Partial<CommentView>) => void;
 }) {
   const { ws, info, actors } = useWs();
-  const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
+  const { run } = useWsAction();
   let menu: ReactNode = null;
   let filesOnly = false;
   const me = info.you.actorId;
   const name = actorName(item.actor, me, actors);
-  const time = <span className="when" title={fullTime(item.createdAt)}>· {when(item.createdAt)}</span>;
-  const head = (text: ReactNode) => <p className="td-line"><span className="who">{name}</span> {text} {time}</p>;
+  const head = (text: ReactNode) => <ThreadLine who={name} at={item.createdAt}>{text}</ThreadLine>;
   const self = item.actor?.id === me;
   const names = (list: string[]) => joinNames(list.map((id) => (id === me ? (self ? 'yourself' : 'you') : id === item.actor?.id ? 'themselves' : actors.has(id) ? actorName(actors.get(id), me, actors, item.actor?.id) : 'someone')));
   let body: ReactNode = null;
@@ -292,7 +353,7 @@ function ActivityRow({ item, task, selection, onSelect, cont = false, hand, onCo
       // GitHub's events name who did it there; the avatar says it happened on GitHub.
       const by = item.actor?.app === 'github' && p.action !== 'unlinked' && typeof p.by === 'string' && p.by ? p.by : null;
       const verb = p.action === 'linked' ? (by ? 'mentioned this in' : 'linked') : String(p.action);
-      line = by ? <p className="td-line"><span className="who">{by}</span> {verb} {ref} {time}</p> : head(<>{verb} {ref}</>);
+      line = <ThreadLine who={by ?? name} at={item.createdAt}>{verb} {ref}</ThreadLine>;
       break;
     }
     case 'task_archived':
@@ -312,7 +373,7 @@ function ActivityRow({ item, task, selection, onSelect, cont = false, hand, onCo
       break;
     case 'review_requested':
       // Only the hand still waiting is amber; answered ones go quiet.
-      line = <p className="td-line hand"><span className="who">{name}</span> raised a hand <HandIcon size={13} color={hand?.open ? undefined : 'var(--text-5)'} />{time}</p>;
+      line = <ThreadLine who={name} at={item.createdAt} hand>raised a hand <HandIcon size={13} color={hand?.open ? undefined : 'var(--text-5)'} /></ThreadLine>;
       body = (
         <>
           {item.comment && <CommentBody comment={item.comment} actors={actors} selection={selection} onSelect={onSelect} />}
@@ -325,8 +386,7 @@ function ActivityRow({ item, task, selection, onSelect, cont = false, hand, onCo
       const c = item.comment;
       // A files-only comment carries a generated body ("Attached 2 files"): show it as an attachment, not as a comment card.
       const files = c && !c.deleted ? c.attachments : [];
-      const generated = !!c && files.length > 0 && !c.anchor
-        && (c.body === `Attached ${files.length} files` || (files.length === 1 && c.body === `Attached ${files[0]!.filename}`));
+      const generated = !!c && !c.anchor && filesOnlyBody(c.body, files);
       filesOnly = generated;
       if (generated) {
         line = head(attachedLine(files.map((f) => f.filename), files.every(isImage)));
@@ -355,38 +415,28 @@ function ActivityRow({ item, task, selection, onSelect, cont = false, hand, onCo
     const remove = async () => {
       const ok = await confirm({ title: 'Delete this comment?', action: 'Delete', body: c.attachments.length ? 'Its files are deleted with it.' : undefined });
       if (!ok) return;
-      try {
-        await api.del(wsPath(ws, `/comments/${c.id}`));
+      // Its files go with it, so the whole workspace refreshes (the task's files, the inbox), not only this thread.
+      if (await run(() => api.del(wsPath(ws, `/comments/${c.id}`)), { fail: 'Could not delete the comment' })) {
         onComment(item.cursor, { deleted: true, body: '', attachments: [] });
-        void qc.invalidateQueries({ queryKey: keys.task(ws, task.ref) });
-        void qc.invalidateQueries({ queryKey: keys.activity(ws, task.ref) });
-      } catch (e) {
-        toast(errorMessage(e, 'Could not delete the comment'));
       }
     };
     menu = (
-      <RowMenu label="Comment options" className="s-more td-more">
+      <RowMenu label="Comment options" className="icon-btn md reveal td-more">
         {(close) => (
           <>
-            {mine && !filesOnly && <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); setEditing(true); }}>Edit</button>}
-            <button type="button" role="menuitem" className="menu-item danger" onClick={() => { close(); void remove(); }}>Delete</button>
+            {mine && !filesOnly && <MenuItem label="Edit" onSelect={() => { close(); setEditing(true); }} />}
+            <MenuItem label="Delete" danger onSelect={() => { close(); void remove(); }} />
           </>
         )}
       </RowMenu>
     );
   }
   return (
-    <div className="td-row" id={`act-${item.cursor}`}>
-      <div className="td-rail">
-        {item.actor && !cont ? <ActorAvatar actor={item.actor} /> : <span aria-hidden="true" className="td-rail-dot"><span /></span>}
-      </div>
-      <div className={`td-row-body${filesRow ? ' files' : ''}`}>
-        {line}
-        {body}
-      </div>
-      {menu}
-      {confirmDialog}
-    </div>
+    <ThreadRow id={`act-${item.cursor}`} rail={item.actor && !cont ? <ActorAvatar actor={item.actor} /> : undefined} files={filesRow} hl={hl}
+      after={<>{menu}{confirmDialog}</>}>
+      {line}
+      {body}
+    </ThreadRow>
   );
 }
 
@@ -396,44 +446,27 @@ function ActivityRow({ item, task, selection, onSelect, cont = false, hand, onCo
  */
 function CommentEditor({ task, comment, onDone }: { task: TaskDetail; comment: CommentView; onDone: (saved?: string) => void }) {
   const { ws, actors } = useWs();
-  const qc = useQueryClient();
   const [start] = useState(() => toTyped(comment.body, actors));
   const [text, setText] = useState(start.text);
   const [mentions, setMentions] = useState(start.mentions);
-  const [busy, setBusy] = useState(false);
+  const { run, pending: busy } = useWsAction();
   const area = useRef<HTMLTextAreaElement>(null);
-  useFitHeight(area, text);
-  useEffect(() => {
-    const el = area.current;
-    if (!el) return;
-    el.focus({ preventScroll: true });
-    el.setSelectionRange(el.value.length, el.value.length);
-  }, []);
+  const focusLater = useFocusLater();
+  useEffect(() => focusLater(area, { caret: 'end', preventScroll: true }), [focusLater]);
   const body = toStored(text.trim(), mentions);
   const save = async () => {
-    if (!body || busy) return;
+    if (!body) return;
     if (body === comment.body) { onDone(); return; }
-    setBusy(true);
-    try {
-      await api.patch(wsPath(ws, `/comments/${comment.id}`), { body });
-      void qc.invalidateQueries({ queryKey: keys.activity(ws, task.ref) });
-      onDone(body);
-    } catch (e) {
-      toast(errorMessage(e, 'Could not save the comment'));
-      setBusy(false);
-    }
+    if (await run(() => api.patch(wsPath(ws, `/comments/${comment.id}`), { body }), { fail: 'Could not save the comment' })) onDone(body);
   };
   return (
     <div className="td-edit">
       <MentionArea id={`edit-${comment.id}`} className="td-edit-input" rows={1} task={task} area={area} value={text} onChange={setText}
-        mentions={mentions} onMentionsChange={setMentions}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); }
-          if (e.key === 'Escape') { e.preventDefault(); onDone(); }
-        }} />
+        mentions={mentions} onMentionsChange={setMentions} onModEnter={() => void save()}
+        onKeyDown={keyHandler({ escape: () => onDone(), stopEscape: true })} />
       <div className="td-edit-foot">
-        <button type="button" className="btn sm btn-primary" disabled={!body || busy} title="Save (⌘↵)" onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</button>
-        <button type="button" className="btn sm btn-ghost" onClick={() => onDone()}>Cancel</button>
+        <Button variant="primary" size="sm" disabled={!body || busy} title={`Save (${shortcutHint('send')})`} onClick={() => void save()}>{busy ? 'Saving…' : 'Save'}</Button>
+        <Button variant="ghost" size="sm" onClick={() => onDone()}>Cancel</Button>
       </div>
     </div>
   );
@@ -442,38 +475,29 @@ function CommentEditor({ task, comment, onDone }: { task: TaskDetail; comment: C
 /** Approve ticks the checks that are yours, which answers the hand; "Ask for changes" points the comment box at it. */
 function HandActions({ task, item, open, replying, onAsk }: { task: TaskDetail; item: ActivityItem; open: boolean; replying: boolean; onAsk: () => void }) {
   const { ws, info } = useWs();
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
+  const { run, pending: busy } = useWsAction();
   if (info.you.kind !== 'user') return null;
   const me = info.you.actorId;
   const mine = task.criteria.filter((c) => c.ownerActorId === me);
   const pending = mine.filter((c) => !c.met);
   const approvedAt = Math.max(0, ...mine.filter((c) => c.met && c.metBy?.id === me && (c.metAt ?? 0) >= item.createdAt).map((c) => c.metAt ?? 0));
   if (approvedAt && !pending.length) {
-    return <p className="td-hand-done"><Icon d={I.check} size={14} sw={1.8} color="var(--done)" />Approved by you <span className="when">· {when(approvedAt)}</span></p>;
+    return <p className="td-hand-done"><Icon d={I.check} size={14} sw={1.8} color="var(--done)" />Approved by you <When at={approvedAt} /></p>;
   }
   if (!open) return null;
-  const approve = async () => {
-    setBusy(true);
-    try {
-      for (const c of pending) await api.post(wsPath(ws, `/tasks/${task.ref}/criteria`), { criterionId: c.id, met: true });
-      await qc.invalidateQueries({ queryKey: keys.ws(ws) });
-    } catch (e) {
-      toast(errorMessage(e, 'Could not approve'));
-    } finally {
-      setBusy(false);
-    }
-  };
+  // The workspace refreshes after a failure too: the checks ticked before it are saved.
+  const approve = () => run(async () => {
+    for (const c of pending) await api.post(wsPath(ws, `/tasks/${task.ref}/criteria`), { criterionId: c.id, met: true });
+  }, { fail: 'Could not approve' });
   return (
     <div className="td-hand-actions">
       {pending.length > 0 && (
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void approve()}
-          title={`Ticks ${joinNames(pending.map((c) => `“${c.text}”`))}`}>
-          <Icon d={I.check} size={13} sw={2} />{busy ? 'Approving…' : 'Approve'}
-        </button>
+        <Button variant="primary" icon={I.check} disabled={busy} onClick={() => void approve()} title={`Ticks ${joinNames(pending.map((c) => `“${c.text}”`))}`}>
+          {busy ? 'Approving…' : 'Approve'}
+        </Button>
       )}
       {/* Your own raised hand is not something to ask yourself to change. */}
-      {item.actor?.id !== me && <button type="button" className="btn btn-secondary" aria-pressed={replying} onClick={onAsk}>Ask for changes</button>}
+      {item.actor?.id !== me && <Button aria-pressed={replying} onClick={onAsk}>Ask for changes</Button>}
     </div>
   );
 }
@@ -494,22 +518,20 @@ function AnchorRef({ anchor, task }: { anchor: { attachmentId: string; page?: nu
 function CommentBody({ comment, actors, selection, onSelect, boxed }: {
   comment: NonNullable<ActivityItem['comment']>; actors: Map<string, ActorRef>; selection: PageSelection; onSelect: (s: PageSelection) => void; boxed?: boolean;
 }) {
-  if (comment.deleted) return <p className="td-line" style={{ fontStyle: 'italic', color: 'var(--text-4)' }}>Comment deleted</p>;
-  const text = comment.body ? <Markdown text={comment.body} actors={actors} /> : null;
+  if (comment.deleted) return <p className="td-line deleted">Comment deleted</p>;
   const files = comment.attachments.length > 0 ? <AttachmentGroup files={comment.attachments} selection={selection} onSelect={onSelect} /> : null;
-  const edited = comment.editedAt ? <span className="td-edited" title={fullTime(comment.editedAt)}>Edited</span> : null;
+  const edited = comment.editedAt ? <Edited at={comment.editedAt} /> : null;
   if (boxed) {
     return (
       <>
-        {text && <div className="td-card">{text}{edited}</div>}
-        {!text && edited}
+        {comment.body ? <CommentText body={comment.body} actors={actors} editedAt={comment.editedAt} /> : edited}
         {files}
       </>
     );
   }
   return (
     <>
-      {text && <div className="td-says">{text}</div>}
+      {comment.body && <div className="td-says"><Markdown text={comment.body} actors={actors} /></div>}
       {files}
       {edited}
     </>

@@ -4,11 +4,12 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, typ
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { Attachment } from '../api';
 import { useWs } from '../data';
+import { isComposing, useQueryView } from '../hooks';
 import { fileSize, fullTime, when } from '../lib';
+import { IconButton, LinkButton, Modal } from '../ui';
 import { Avatar } from './Avatar';
 import { I, Icon } from './icons';
 import { Markdown } from './Markdown';
-import { Modal } from '../ui/Popover';
 
 /** When a signed file URL stops working (its `exp`, in milliseconds); Infinity when it has none. */
 function linkExpiresAt(url: string): number {
@@ -22,6 +23,9 @@ export const downloadUrl = (file: Attachment) => `${file.url}${file.url.includes
 /** Bigger text files are offered as a download: they would be slow to lay out. */
 const MAX_TEXT_BYTES = 5 * 1024 * 1024;
 const MAX_TABLE_ROWS = 1000;
+
+/** A file's glyph: a page of code, a picture, or a plain file. */
+export const fileIcon = (kind: FileKind) => (kind === 'html' ? I.code : kind === 'image' ? I.image : I.file);
 
 /** How the viewer shows a file. The server serves each kind to match (packages/core/src/file-kinds.ts). */
 export function viewKind(file: Attachment): FileKind {
@@ -123,7 +127,7 @@ function FileViewer({ files, index, onMove, onClose }: { files: Attachment[]; in
   // ← and → move between files, unless a field or a media player has the keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || isComposing(e) || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       if (e.target instanceof Element && e.target.closest('input, textarea, select, video, audio, [contenteditable]')) return;
       const modals = document.querySelectorAll('[data-modal]');
       if (!modals[modals.length - 1]?.querySelector('.fv') || document.querySelector('[data-popover]')) return;
@@ -137,7 +141,7 @@ function FileViewer({ files, index, onMove, onClose }: { files: Attachment[]; in
   return (
     <Modal open onClose={onClose} label={file.filename} className={compact ? 'fv compact' : 'fv'}>
       <header className="fv-head">
-        {!compact && <Icon d={kind === 'html' ? I.code : kind === 'image' ? I.image : I.file} size={15} sw={1.3} color="var(--text-3)" />}
+        {!compact && <Icon d={fileIcon(kind)} size={15} sw={1.3} color="var(--text-3)" />}
         <span className="fv-name" title={file.filename}>{file.filename}</span>
         {!compact && (
           <span className="fv-meta" title={fullTime(file.createdAt)}>
@@ -149,17 +153,14 @@ function FileViewer({ files, index, onMove, onClose }: { files: Attachment[]; in
         {files.length > 1 && (
           <>
             <span className="fv-count">{index + 1} of {files.length}</span>
-            <button type="button" className="icon-btn" aria-label="Previous file" title="Previous file" disabled={!hasPrev} onClick={() => onMove(-1)}>
-              <Icon d={I.back} size={14} sw={1.6} />
-            </button>
-            <button type="button" className="icon-btn" aria-label="Next file" title="Next file" disabled={!hasNext} onClick={() => onMove(1)}>
-              <Icon d={I.chevRight} size={14} sw={1.6} />
-            </button>
+            <IconButton label="Previous file" icon={I.back} sw={1.6} disabled={!hasPrev} onClick={() => onMove(-1)} />
+            <IconButton label="Next file" icon={I.chevRight} sw={1.6} disabled={!hasNext} onClick={() => onMove(1)} />
           </>
         )}
         {!compact && (
           <>
-            {/* An HTML file runs only in the viewer's frame (the server serves its source anywhere else). */}
+            {/* An HTML file runs only in the viewer's frame (the server serves its source anywhere else). These two are
+                links with an icon button's look, so they open and save like links. */}
             {kind !== 'html' && (
               <a className="icon-btn" href={file.url} target="_blank" rel="noopener noreferrer" aria-label="Open in a new tab" title="Open in a new tab">
                 <Icon d={I.external} size={14} sw={1.5} />
@@ -170,7 +171,7 @@ function FileViewer({ files, index, onMove, onClose }: { files: Attachment[]; in
             </a>
           </>
         )}
-        <button type="button" className="icon-btn" aria-label="Close" title="Close" onClick={onClose}><Icon d={I.x} size={14} sw={1.6} /></button>
+        <IconButton label="Close" icon={I.x} sw={1.6} onClick={onClose} />
       </header>
       {/* Keyed by file: a new file starts at the top. */}
       <div key={file.id} ref={body} className="fv-body" data-kind={kind} tabIndex={-1} data-autofocus>
@@ -209,9 +210,8 @@ function DownloadPanel({ file, by }: { file: Attachment; by: string | null }) {
         <span className="fv-dl-name">{file.filename}</span>
         <span className="fv-dl-meta">{[typeLabel(file), fileSize(file.size), by].filter(Boolean).join(' · ')}</span>
       </span>
-      <a className="btn btn-primary lg" href={downloadUrl(file)} rel="noopener noreferrer">
-        <Icon d={I.download} size={14} sw={1.6} />Download
-      </a>
+      {/* A link, so the download can be saved or copied. */}
+      <LinkButton variant="primary" size="lg" icon={I.download} href={downloadUrl(file)} sameTab>Download</LinkButton>
     </div>
   );
 }
@@ -231,7 +231,9 @@ function TextFile({ file, kind, by }: { file: Attachment; kind: FileKind; by: st
     retry: 1,
   });
   // A failed refetch keeps the text it already has.
-  if (text.data === undefined) return text.isError ? <DownloadPanel file={file} by={by} /> : <span className="sr" role="status">Loading…</span>;
+  const view = useQueryView(text, () => false);
+  if (view === 'error') return <DownloadPanel file={file} by={by} />;
+  if (text.data === undefined) return <span className="sr" role="status">Loading…</span>;
   if (kind === 'markdown') return <article className="fv-doc"><Markdown text={text.data} className="fv-md" /></article>;
   if (kind === 'csv' || kind === 'tsv') return <Table text={text.data} tabs={kind === 'tsv'} />;
   return <pre className="fv-pre">{kind === 'json' ? prettyJson(text.data) : text.data}</pre>;

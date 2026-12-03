@@ -1,26 +1,18 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useRef, type ReactNode } from 'react';
-import { api, wsPath, type ActorRef, type GithubLink, type TaskDetail, type TaskStatus } from '../../api';
-import { useFileLink, viewKind } from '../../components/FileViewer';
-import { AssigneeGroup } from '../../components/Avatar';
-import { DatePicker } from '../../ui/controls';
-import { GithubIcon, githubStateOf, I, Icon, LabelPill } from '../../components/icons';
+import { useRef } from 'react';
+import { api, wsPath, type ActorRef, type TaskDetail } from '../../api';
+import { GithubIcon, githubStateOf, I, Icon } from '../../components/icons';
+import { LabelPill, labelColor } from '../../components/Labels';
 import { AssigneePicker, LabelsPicker, PriorityPicker, ProjectPicker, StatusPicker } from '../../components/pickers';
 import { ProjectMark } from '../../components/ProjectIcon';
 import { useProjectMove, type TaskCommands } from '../../components/TaskCommands';
-import { keys, useLabels, useProjects, useWs } from '../../data';
-import { APP_NAMES, assigneeUnits, errorMessage, fileSize, joinNames, ownerOf, unitLabel, usePending, webUrl } from '../../lib';
-import { toast } from '../../toast';
+import { useLabels, useProjects, useWs } from '../../data';
+import { useFocusAfterRemove, useOptimisticSave, useWsAction } from '../../hooks';
+import { APP_NAMES, assigneeUnits, webUrl } from '../../lib';
+import { DatePicker, RemoveButton } from '../../ui';
+import { AsideSection, AssigneeRow, FileRow, Prop, TaskAside } from './parts';
 
-/** A property row. `top` aligns the label with the first line of a value that wraps (free text). */
-function Prop({ label, children, top }: { label: string; children: ReactNode; top?: boolean }) {
-  return (
-    <div className={top ? 'td-prop top' : 'td-prop'}>
-      <span className="td-prop-label">{label}</span>
-      <div className="td-prop-value">{children}</div>
-    </div>
-  );
-}
+/** A change to the task that rejects when it fails, so what it showed goes back. */
+export type TaskPatch = (body: Record<string, unknown>) => Promise<unknown>;
 
 function assigneeNote(a: ActorRef, task: TaskDetail, me: string): { text: string; tone?: 'attention' | 'done' } | null {
   if (a.id === me && task.status === 'needs_attention') return { text: 'Your turn', tone: 'attention' };
@@ -52,112 +44,89 @@ function ProjectProp({ task }: { task: TaskDetail }) {
 
 const sameLabels = (a: string[], b: string[]) => [...a].map((l) => l.toLowerCase()).sort().join('\n') === [...b].map((l) => l.toLowerCase()).sort().join('\n');
 
-export function Aside({ task, commands }: { task: TaskDetail; commands: TaskCommands }) {
+/**
+ * The task's properties. Each change shows at once and goes back if it fails; quick changes in a row build on what was
+ * just picked, not on server data that has not caught up yet.
+ */
+export function Aside({ task, commands, patch }: { task: TaskDetail; commands: TaskCommands; patch: TaskPatch }) {
   const { ws, info, actors } = useWs();
   const me = info.you.actorId;
-  const fileLink = useFileLink();
-  const { save } = commands;
-  const changeAssignees = (_: string[], c: { added?: string; removed?: string }) => commands.assign(c);
-  // Quick toggles build on what was just picked, not on server data that has not caught up yet.
-  const [labels, hold] = usePending(task.labels.map((l) => l.name), sameLabels);
-  const allLabels = useLabels(ws).data ?? [];
-  const labelColor = (name: string) => task.labels.find((l) => l.name === name)?.color ?? allLabels.find((l) => l.name.toLowerCase() === name.toLowerCase())?.color ?? 'var(--text-4)';
+  const [status, setStatus] = useOptimisticSave(task.status, (status) => patch({ status }));
+  const [priority, setPriority] = useOptimisticSave(task.priority, (priority) => patch({ priority }));
+  const [due, setDue] = useOptimisticSave(task.dueDate, (dueDate) => patch({ dueDate }));
+  const [labels, setLabels] = useOptimisticSave(task.labels.map((l) => l.name), (labels) => patch({ labels }), { same: sameLabels });
+  const allLabels = useLabels(ws).data;
   const units = assigneeUnits(task.assignees, actors);
-  const removeUnit = async (ids: string[]) => {
-    for (const id of ids) await changeAssignees([], { removed: id });
+  // Taking someone off: their agents on the task go with them. Once per row (a second click does nothing while it
+  // runs); focus moves to the next row's ×.
+  const { run } = useWsAction();
+  const people = useRef<HTMLElement>(null);
+  const focusAfterRemove = useFocusAfterRemove(people, '.td-assignee .x-btn');
+  const removeUnit = (key: string, ids: string[], i: number) => {
+    focusAfterRemove(i);
+    void run(async () => {
+      for (const id of ids) await api.post(wsPath(ws, `/tasks/${task.ref}/unassign`), { actorIds: [id] });
+    }, { fail: 'Could not change assignees', key });
   };
   return (
-    <aside aria-label="Task properties" className="td-aside">
-      <div className="td-aside-inner">
-        <section>
-          <h2>Properties</h2>
-          <Prop label="Status"><StatusPicker value={task.status} assignees={task.assignees} onChange={(s: TaskStatus) => void save({ status: s })} className="td-pbtn status" shortcut="status" /></Prop>
-          <Prop label="Priority"><PriorityPicker value={task.priority} onChange={(p) => void save({ priority: p })} className="td-pbtn" shortcut="priority" /></Prop>
-          <Prop label="Project"><ProjectProp task={task} /></Prop>
-          <Prop label="Due">
-            <span className="td-date"><DatePicker value={task.dueDate} label="Due date" placeholder="No due date" onChange={(d) => void save({ dueDate: d })} shortcut="due" /></span>
-          </Prop>
-          <Prop label="Labels">
-            <LabelsPicker value={labels} onChange={(next) => hold(next, save({ labels: next }))} className="td-pbtn labels" shortcut="labels">
-              {labels.length
-                ? labels.map((l) => <LabelPill key={l} name={l} color={labelColor(l)} />)
-                : <span className="td-placeholder">Add labels</span>}
-            </LabelsPicker>
-          </Prop>
-          {task.statusNote && task.status !== 'done' && task.status !== 'canceled' && <Prop label="Progress" top><span className="td-prop-text">{task.statusNote}</span></Prop>}
-        </section>
+    <TaskAside>
+      <AsideSection title="Properties">
+        <Prop label="Status"><StatusPicker value={status} assignees={task.assignees} onChange={setStatus} className="td-pbtn status" shortcut="status" /></Prop>
+        <Prop label="Priority"><PriorityPicker value={priority} onChange={setPriority} className="td-pbtn" shortcut="priority" /></Prop>
+        <Prop label="Project"><ProjectProp task={task} /></Prop>
+        <Prop label="Due"><DatePicker value={due} label="Due date" placeholder="No due date" onChange={setDue} className="td-pbtn date" shortcut="due" /></Prop>
+        <Prop label="Labels">
+          <LabelsPicker value={labels} onChange={setLabels} className="td-pbtn labels" shortcut="labels">
+            {labels.length
+              ? labels.map((l) => <LabelPill key={l} name={l} color={labelColor(l, task.labels, allLabels)} />)
+              : <span className="td-placeholder">Add labels</span>}
+          </LabelsPicker>
+        </Prop>
+        {task.statusNote && task.status !== 'done' && task.status !== 'canceled' && <Prop label="Progress" top><span className="td-prop-text">{task.statusNote}</span></Prop>}
+      </AsideSection>
 
-        <section>
-          <div className="td-aside-head">
-            <h2>Assignees</h2>
-            <AssigneePicker value={task.assignees.map((a) => a.id)} onChange={changeAssignees} className="icon-btn td-add-assignee" projectId={task.projectId} shortcut="assign">
-              <Icon d={I.plus} size={12} sw={1.6} />
-            </AssigneePicker>
-          </div>
-          {units.length === 0 && <span className="td-empty">Nobody yet</span>}
-          {units.map((u) => {
-            const note = u.person && u.personAssigned ? assigneeNote(u.person, task, me) : null;
-            const ids = [...(u.person && u.personAssigned ? [u.person.id] : []), ...u.agents.map((a) => a.id)];
-            const personName = u.person && u.personAssigned ? (u.person.id === me ? 'You' : u.person.name) : null;
-            const agentNames = joinNames(u.agents.map((a) => a.name));
-            const owner = u.person && !u.personAssigned ? ownerOf(u.person, me) : null;
-            return (
-              <div key={u.key} className="td-assignee">
-                <AssigneeGroup unit={u} size={22} ring="var(--bg-side)" />
-                <span className="td-assignee-name">
-                  {owner && <span className="td-assignee-with">{owner} </span>}
-                  {personName ?? agentNames}
-                  {personName && agentNames && <span className="td-assignee-with"> with {agentNames}</span>}
-                </span>
-                {note && <span className={`td-sub-note${note.tone ? ` ${note.tone}` : ''}`}>{note.text}</span>}
-                <button type="button" className="icon-btn td-remove" aria-label={`Remove ${unitLabel(u, me)}`} title="Remove" onClick={() => void removeUnit(ids)}>
-                  <Icon d={I.x} size={11} />
-                </button>
-              </div>
-            );
-          })}
-        </section>
+      <AsideSection title="Assignees" ref={people} action={
+        <AssigneePicker value={task.assignees.map((a) => a.id)} onChange={(_, c) => void commands.assign(c)} className="icon-btn sm" projectId={task.projectId} shortcut="assign">
+          <Icon d={I.plus} size={12} sw={1.6} />
+        </AssigneePicker>
+      }>
+        {units.length === 0 && <span className="td-empty">Nobody yet</span>}
+        {units.map((u, i) => (
+          <AssigneeRow key={u.key} unit={u} me={me}
+            note={u.person && u.personAssigned ? assigneeNote(u.person, task, me) : null}
+            onRemove={() => removeUnit(u.key, [...(u.person && u.personAssigned ? [u.person.id] : []), ...u.agents.map((a) => a.id)], i)} />
+        ))}
+      </AsideSection>
 
-        {task.github.length > 0 && <GithubLinks task={task} />}
+      {task.github.length > 0 && <GithubLinks task={task} />}
 
-        {task.attachments.length > 0 && (
-          <section>
-            <h2>Files</h2>
-            {task.attachments.map((f) => (
-              <a key={f.id} className="td-file" {...fileLink(f)} title={`${f.filename}${f.size !== null ? ` · ${fileSize(f.size)}` : ''}`}>
-                <Icon d={viewKind(f) === 'image' ? I.image : viewKind(f) === 'html' ? I.code : I.file} size={14} sw={1.3} color="var(--text-4)" />
-                <span className="td-file-name">{f.filename}</span>
-                {f.uploadedBy && <span className="td-file-by">{f.uploadedBy.id === me ? 'You' : f.uploadedBy.name}</span>}
-              </a>
-            ))}
-          </section>
-        )}
-      </div>
-    </aside>
+      {task.attachments.length > 0 && (
+        <AsideSection title="Files">
+          {task.attachments.map((f) => <FileRow key={f.id} file={f} me={me} />)}
+        </AsideSection>
+      )}
+    </TaskAside>
   );
 }
 
 /** Pull requests and issues on the task, each opening on GitHub, with its repository and state under its title. */
 function GithubLinks({ task }: { task: TaskDetail }) {
   const { ws } = useWs();
-  const qc = useQueryClient();
-  const remove = async (l: GithubLink) => {
-    try {
-      await api.del(wsPath(ws, `/tasks/${task.id}/github/${l.id}`));
-      await qc.invalidateQueries({ queryKey: keys.task(ws, task.ref) });
-      toast(`Unlinked ${l.repo}#${l.number}`);
-    } catch (e) {
-      toast(errorMessage(e, 'Could not unlink it'));
-    }
-  };
+  const { run } = useWsAction();
+  const list = useRef<HTMLElement>(null);
+  const focusAfterRemove = useFocusAfterRemove(list, '.td-gh .x-btn');
   return (
-    <section>
-      <h2>GitHub</h2>
-      {task.github.map((l) => {
+    <AsideSection title="GitHub" ref={list}>
+      {task.github.map((l, i) => {
         const state = githubStateOf(l).label;
         const what = l.kind === 'pull' ? 'pull request' : 'issue';
+        const remove = () => {
+          focusAfterRemove(i);
+          // Once per link: a second click while it runs does nothing.
+          void run(() => api.del(wsPath(ws, `/tasks/${task.id}/github/${l.id}`)), { ok: `Unlinked ${l.repo}#${l.number}`, fail: 'Could not unlink it', settle: true, key: l.id });
+        };
         return (
-          <div key={l.id} className="td-gh">
+          <div key={l.id} className="td-gh reveal-host">
             <a className="td-gh-link" href={webUrl(l.url)} target="_blank" rel="noreferrer" title={`${l.repo}#${l.number}${l.title ? ` ${l.title}` : ''}`}>
               <GithubIcon link={l} />
               <span className="td-gh-text">
@@ -165,12 +134,10 @@ function GithubLinks({ task }: { task: TaskDetail }) {
                 <span className="td-gh-sub">{l.title ? `${l.repo}#${l.number}` : l.kind === 'pull' ? 'Pull request' : 'Issue'}{state && ` · ${state}`}</span>
               </span>
             </a>
-            <button type="button" className="icon-btn td-remove" aria-label={`Unlink ${what} ${l.repo}#${l.number}`} title="Unlink" onClick={() => void remove(l)}>
-              <Icon d={I.x} size={11} />
-            </button>
+            <RemoveButton reveal label={`Unlink ${what} ${l.repo}#${l.number}`} onClick={remove} />
           </div>
         );
       })}
-    </section>
+    </AsideSection>
   );
 }
