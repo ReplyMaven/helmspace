@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { AppTile } from './Avatar';
+import { AppTile, Avatar } from './Avatar';
+import { SWATCHES } from './ColorPicker';
 import { BrandMark, HandIcon, I, Icon, RunningIcon } from './icons';
 
 /**
@@ -40,8 +41,8 @@ function AgentsAside() {
               <div className="stage-nav on"><Icon d={I.list} size={14} /><span>All tasks</span></div>
               <div className="stage-nav"><Icon d={I.clock} size={14} /><span>Scheduled</span></div>
               <div className="stage-group">Projects</div>
-              <div className="stage-nav"><i className="stage-dot" style={{ background: '#7DD3FC' }} /><span>Newsletter</span></div>
-              <div className="stage-nav"><i className="stage-dot" style={{ background: '#C4B5FD' }} /><span>Launch</span></div>
+              <div className="stage-nav"><i className="stage-dot" style={{ background: SWATCHES[0] }} /><span>Newsletter</span></div>
+              <div className="stage-nav"><i className="stage-dot" style={{ background: SWATCHES[1] }} /><span>Launch</span></div>
             </div>
 
             <div className="stage-main">
@@ -53,7 +54,7 @@ function AgentsAside() {
               <div className="stage-crit"><span className="stage-box" />Subject line approved by Olivia</div>
 
               <div className="stage-h">Activity</div>
-              <div className="stage-act"><span className="stage-av p">O</span><span><b>Olivia</b> created this task and assigned Claude and Research desk · 2h ago</span></div>
+              <div className="stage-act"><Avatar actor={{ id: 'olivia', name: 'Olivia', kind: 'user' }} size={18} /><span><b>Olivia</b> created this task and assigned Claude and Research desk · 2h ago</span></div>
               <div className="stage-act"><AppTile app="grokbot" size={18} /><span><b>Research desk</b> attached quotes.md · 58m ago</span></div>
               <div className="stage-act top"><AppTile app="grokbot" size={18} />
                 <div className="stage-card"><div className="stage-meta"><b>Research desk</b> · 55m ago</div>Pulled six quotes from the October customer calls. The two strongest are at the top.</div>

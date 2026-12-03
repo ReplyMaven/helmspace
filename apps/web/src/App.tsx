@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { api, ApiError, type Me } from './api';
 import { ToastHost } from './toast';
@@ -10,15 +10,18 @@ import { CreateWorkspaceDialog } from './components/Workspace';
 import { AuthLayout } from './components/AuthLayout';
 import { SiteMeta } from './components/Meta';
 import { keys, useActorMap, useInfo, useMe, useRealtime, useSite, WorkspaceCtx } from './data';
+import { useAsyncForm } from './hooks';
 import { InboxPage } from './pages/Inbox';
 import { Login, Setup } from './pages/Login';
 import { ProjectsPage } from './pages/Projects';
 import { ScheduledPage } from './pages/Scheduled';
 import { SettingsPage } from './pages/settings';
+import { InlineForm } from './pages/settings/ui';
 import { TaskPage } from './pages/task';
 import { TasksPage } from './pages/Tasks';
 import { useDesktopNotifications } from './notifications';
 import { taskNav } from './shortcuts';
+import { Button, PageTitle, TextInput } from './ui';
 
 /** helmspace.sh's product page: its own chunk, fetched only where the server turns it on. */
 const Landing = lazy(() => import('./pages/landing/Landing'));
@@ -59,7 +62,7 @@ export function App() {
 function Loading() {
   return (
     <div className="au center" role="status" aria-live="polite">
-      <span className="pulse" style={{ display: 'flex' }}><BrandMark size={28} /></span>
+      <span className="pulse au-mark"><BrandMark size={28} /></span>
       <span className="sr">Loading Helmspace…</span>
     </div>
   );
@@ -101,7 +104,7 @@ function Screen({ title, children, actions, wide }: { title: string; children: R
   return (
     <AuthLayout wide={wide}>
       <div className="au-head">
-        <h1 className="au-title">{title}</h1>
+        <PageTitle>{title}</PageTitle>
         {children}
       </div>
       {actions}
@@ -111,7 +114,7 @@ function Screen({ title, children, actions, wide }: { title: string; children: R
 
 function Problem({ message }: { message: string }) {
   return (
-    <Screen title="Helmspace hit a problem" actions={<div className="au-actions"><button type="button" className="btn btn-primary" onClick={() => location.reload()}>Reload</button></div>}>
+    <Screen title="Helmspace hit a problem" actions={<div className="au-actions"><Button variant="primary" onClick={() => location.reload()}>Reload</Button></div>}>
       <p className="au-body" role="alert">{message}</p>
     </Screen>
   );
@@ -129,11 +132,11 @@ function NoWorkspace({ me, refresh, checking }: { me: Me; refresh: () => void; c
   }, [pending, refresh]);
   const declined = !pending && me.requests.some((r) => r.status === 'declined');
   const [creating, setCreating] = useState(false);
-  const other = <button type="button" className="au-link" onClick={() => void signOut()}>Use another email</button>;
+  const other = <Button variant="link" onClick={() => void signOut()}>Use another email</Button>;
   if (pending) {
     return (
       <Screen wide title={`Waiting to join ${pending.workspaceName}`}
-        actions={<div className="au-links"><button type="button" className="au-link" onClick={refresh} disabled={checking}>{checking ? 'Checking…' : 'Check again'}</button>{other}</div>}>
+        actions={<div className="au-links"><Button variant="link" onClick={refresh} disabled={checking}>{checking ? 'Checking…' : 'Check again'}</Button>{other}</div>}>
         <p className="au-body au-wait" role="status"><RunningIcon small /><span>Waiting for approval</span></p>
         <YourName me={me} />
       </Screen>
@@ -142,7 +145,7 @@ function NoWorkspace({ me, refresh, checking }: { me: Me; refresh: () => void; c
   return (
     <Screen title={declined ? 'Your request was declined' : 'No workspace yet'}
       actions={<>
-        <div className="au-actions"><button type="button" className="btn btn-primary" onClick={() => setCreating(true)}>New workspace</button></div>
+        <div className="au-actions"><Button variant="primary" onClick={() => setCreating(true)}>New workspace</Button></div>
         <div className="au-links">{other}</div>
         {creating && <CreateWorkspaceDialog onClose={() => setCreating(false)} />}
       </>}>
@@ -159,33 +162,23 @@ function NoWorkspace({ me, refresh, checking }: { me: Me; refresh: () => void; c
 function YourName({ me }: { me: Me }) {
   const qc = useQueryClient();
   const [name, setName] = useState(me.user.name);
-  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saved, setSaved] = useState(false);
   const trimmed = name.trim();
   const changed = trimmed !== '' && trimmed !== me.user.name;
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!changed) return;
-    setState('saving');
-    try {
-      await api.patch('/api/me', { name: trimmed });
-      await qc.invalidateQueries({ queryKey: keys.me });
-      setState('saved');
-    } catch {
-      setState('error');
-    }
-  };
+  const form = useAsyncForm(async () => {
+    await api.patch('/api/me', { name: trimmed });
+    await qc.invalidateQueries({ queryKey: keys.me });
+  }, { fallback: 'Could not save your name. Try again.', onDone: () => setSaved(true) });
   return (
-    <form className="au-name" onSubmit={(e) => void save(e)}>
-      <label className="au-label" htmlFor="au-name">Your name</label>
-      <div className="au-name-row">
-        <input id="au-name" className="au-input" maxLength={100} autoComplete="name" value={name}
-          onChange={(e) => { setName(e.target.value); if (state !== 'saving') setState('idle'); }} />
-        <button type="submit" className="btn btn-secondary lg" disabled={!changed || state === 'saving'}>{state === 'saving' ? 'Saving…' : 'Save'}</button>
-      </div>
-      {state === 'error'
-        ? <p className="au-error" role="alert">Could not save your name. Try again.</p>
-        : <p className="au-hint" role="status">{state === 'saved' && !changed ? 'Saved' : ''}</p>}
-    </form>
+    <InlineForm label="Your name" className="au-name" error={form.error} onSubmit={(e) => { e.preventDefault(); if (changed) void form.submit(); }}
+      hint={<span role="status">{saved && !changed ? 'Saved' : ''}</span>}>
+      {(w) => (
+        <>
+          <TextInput {...w} maxLength={100} autoComplete="name" value={name} onChange={(e) => { setName(e.target.value); setSaved(false); form.clearError(); }} />
+          <Button type="submit" size="lg" disabled={!changed || form.busy}>{form.busy ? 'Saving…' : 'Save'}</Button>
+        </>
+      )}
+    </InlineForm>
   );
 }
 
