@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { api, wsPath, type ActorRef, type TaskDetail } from '../../api';
 import { GithubIcon, githubStateOf, I, Icon } from '../../components/icons';
-import { LabelPill, labelColor } from '../../components/Labels';
+import { LabelList, labelColor } from '../../components/Labels';
 import { AssigneePicker, LabelsPicker, PriorityPicker, ProjectPicker, StatusPicker } from '../../components/pickers';
 import { ProjectMark } from '../../components/ProjectIcon';
 import { useProjectMove, type TaskCommands } from '../../components/TaskCommands';
@@ -78,7 +78,7 @@ export function Aside({ task, commands, patch }: { task: TaskDetail; commands: T
         <Prop label="Labels">
           <LabelsPicker value={labels} onChange={setLabels} className="td-pbtn labels" shortcut="labels">
             {labels.length
-              ? labels.map((l) => <LabelPill key={l} name={l} color={labelColor(l, task.labels, allLabels)} />)
+              ? <LabelList wrap labels={labels.map((l) => ({ name: l, color: labelColor(l, task.labels, allLabels) }))} />
               : <span className="td-placeholder">Add labels</span>}
           </LabelsPicker>
         </Prop>

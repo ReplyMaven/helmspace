@@ -9,3 +9,4 @@ export * from './time';
 export * from './focus';
 export * from './state';
 export * from './dom';
+export * from './named';

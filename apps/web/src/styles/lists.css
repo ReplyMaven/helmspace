@@ -81,9 +81,6 @@ a.sched-last:hover { color: var(--text); }
 
 /* Schedule form (the title, brief and body also serve New project) */
 .sf-body { gap: 18px; }
-.sf-title { width: 100%; height: 32px; padding: 0; border: 0; background: transparent; color: var(--text); font-size: var(--fs-xl); font-weight: 500; letter-spacing: -0.01em; }
-.sf-brief { width: 100%; min-height: 84px; padding: 0; border: 0; background: transparent; color: var(--text-2); line-height: var(--lh-prose); resize: vertical; }
-.sf-title::placeholder, .sf-brief::placeholder { color: var(--text-5); }
 .sf-section { display: flex; flex-direction: column; gap: 10px; padding-top: 16px; border-top: 1px solid var(--line); }
 .sf-fields { display: flex; flex-direction: column; gap: 8px; }
 .sf-days { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -96,7 +93,6 @@ a.sched-last:hover { color: var(--text); }
 .sf-created svg { flex: none; margin-top: 2px; }
 .sf-created a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 /* The footer's quiet side sets small text; Run now is a full-size button. */
-.sf-run { font-size: var(--fs); }
 
 /* ---------------------------------------------------------------- Project status, dates and lead */
 .ps-icon { flex: none; }
@@ -149,7 +145,5 @@ a.sched-last:hover { color: var(--text); }
 
 /* Phones */
 @media (max-width: 760px) {
-  .sf-brief { resize: none; }
-
   .sched-sm { display: block; }
 }

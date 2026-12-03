@@ -65,7 +65,7 @@ export function Criteria({ task }: { task: TaskDetail }) {
         {/* Stays open for the next one; the owner carries over. */}
         <AddRow splitPaste keepOpen={!!addOwner} onCloseEmpty={() => setAddOwner(null)}
           onAdd={(texts) => texts.forEach((text) => send({ text, ...(addOwner ? { ownerActorId: addOwner } : {}) }, 'Could not add it'))}
-          extra={<OwnerMenu value={addOwner} label="Who checks the new criterion" onChange={setAddOwner} />} />
+          extra={(draft) => (draft.trim() || addOwner) && <OwnerMenu value={addOwner} label="Who checks the new criterion" onChange={setAddOwner} />} />
       </CriteriaList>
     </div>
   );

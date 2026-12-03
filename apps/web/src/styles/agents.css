@@ -64,7 +64,7 @@
 .wk-slot + .wk-slot, .wk-done-row + .wk-done-row { box-shadow: inset 0 1px 0 var(--line-row); }
 .wk-slot:focus-within { outline: 1px solid var(--line-focus); outline-offset: -1px; }
 .wk-slot-label { width: 64px; flex: none; color: var(--text-4); font-size: var(--fs-sm); }
-.wk-slot-input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font-size: var(--fs-sm); outline: none; text-overflow: ellipsis; }
+.wk-slot-input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font-size: var(--field-fs-sm); outline: none; text-overflow: ellipsis; }
 .wk-slot-input:placeholder-shown { font-family: inherit; }
 .wk-foot { margin-top: auto; min-height: 36px; display: flex; align-items: center; justify-content: space-between; }
 .wk-foot.end { justify-content: flex-end; }

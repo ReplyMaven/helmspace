@@ -26,6 +26,9 @@ export interface KeyHandlers<E extends Element = HTMLElement> {
   tab?: KeyFn<E>;
   /** Backspace in an empty field (popping the last chip, say). */
   backspaceEmpty?: KeyFn<E>;
+  /** ↑ and ↓ with no modifier (moving through suggestions). */
+  up?: KeyFn<E>;
+  down?: KeyFn<E>;
 }
 
 const fieldValue = (t: EventTarget | null) => (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement ? t.value : null);
@@ -51,6 +54,7 @@ export function keyHandler<E extends Element = HTMLElement>(h: KeyHandlers<E>): 
     } else if (e.key === 'Escape') fn = h.escape;
     else if (e.key === 'Tab') fn = h.tab;
     else if (e.key === 'Backspace' && fieldValue(e.target) === '') fn = h.backspaceEmpty;
+    else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) fn = e.key === 'ArrowUp' ? h.up : h.down;
 
     const ran = fn ? fn(e) !== false : false;
     if (ran) e.preventDefault();

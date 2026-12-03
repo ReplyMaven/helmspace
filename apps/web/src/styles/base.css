@@ -16,8 +16,8 @@ a:hover { color: var(--text); }
 button, input, textarea, select { font: inherit; color: inherit; }
 ::placeholder { color: var(--text-placeholder); opacity: 1; }
 :focus-visible { outline: 2px solid var(--running); outline-offset: 1px; }
-/* Text fields show focus with their border or fill, not the ring. The sign-in fields and inline renames are the exception. */
-:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], .au-input, .s-inline), textarea):focus-visible { outline: none; }
+/* Text fields show focus with their border or fill, not the ring. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), textarea):focus-visible { outline: none; }
 
 /* Utilities */
 .mono { font-family: var(--mono); }

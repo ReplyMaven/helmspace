@@ -84,8 +84,8 @@
 /* Project icons: glyph and color picker */
 .sb-pico { flex: none; width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
 .pi-svg { flex: none; }
-.pi-trigger { flex: none; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r); background: transparent; cursor: pointer; }
-.pi-trigger:hover, .pi-trigger[aria-expanded='true'] { background: var(--bg-active); }
+/* A project's mark where it cannot be changed, in the icon button's place. */
+.pi-static { flex: none; width: var(--h-chip); height: var(--h-chip); display: flex; align-items: center; justify-content: center; }
 .pi-pop { display: flex; flex-direction: column; gap: 10px; padding: 6px; }
 .pi-top { position: sticky; top: -6px; z-index: 1; display: flex; flex-direction: column; gap: 10px; margin: -12px -12px 0; padding: 12px 12px 4px; background: var(--bg-raised); }
 .pi-glyphs { display: flex; flex-direction: column; gap: 10px; }
@@ -100,9 +100,6 @@
 .switch.pi-follow:hover { color: var(--text); }
 
 /* Private projects: sidebar lock, access menu, new-project access, move prompt */
-.sb-project .sb-name { display: flex; align-items: center; gap: 6px; }
-.sb-name .ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sb-lock { flex: none; display: inline-flex; color: var(--text-4); }
 .pa-btn { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 28px; margin-left: 2px; padding: 0 8px 0 7px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-3); cursor: pointer; }
 .pa-btn:hover, .pa-btn[aria-expanded='true'] { background: var(--bg-chip); color: var(--text-2); }
 /* Members, in a popover or a dialog: their rows fill as menu rows do. */

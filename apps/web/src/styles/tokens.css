@@ -94,6 +94,8 @@
   /* Text fields. Phones raise it to 16px: iOS zooms into any smaller field that gets focus. */
   --field-fs: var(--fs);
   --field-fs-mono: var(--fs-sm);
+  /* A small field in a row of small text (a pasted key, a link to copy). */
+  --field-fs-sm: var(--fs-sm);
 
   /* ---- Size. Controls, then rows. */
   --h-xs: 20px;
@@ -116,5 +118,5 @@
 }
 
 @media (max-width: 760px) {
-  :root { --field-fs: 16px; --field-fs-mono: 16px; }
+  :root { --field-fs: 16px; --field-fs-mono: 16px; --field-fs-sm: 16px; }
 }

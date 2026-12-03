@@ -6,24 +6,21 @@ import { PrefixField, prefixProblem, WorkspaceMark } from '../../components/Work
 import { keys, useWs } from '../../data';
 import { useAsyncForm, useFocusAfterRemove, useWsAction } from '../../hooks';
 import { isAdmin } from '../../lib';
-import { toast } from '../../toast';
 import { Button, Card, Chip, ErrorText, Field, ListRow, PageTitle, RemovableChip, RowText, Section, TextInput } from '../../ui';
-import { InlineForm, RowNote, SwitchRow, useSettle } from './ui';
+import { InlineForm, RowNote, SwitchRow } from './ui';
 
 export function General() {
   const { ws, info } = useWs();
   const admin = isAdmin(info.you.role);
   const [name, setName] = useState(info.name);
   const [key, setKey] = useState(info.settings.key);
-  const settle = useSettle();
   const patch = (body: Record<string, unknown>) => api.patch(wsPath(ws, '/settings'), body);
   const dirty = name.trim() !== info.name || key !== info.settings.key;
   const form = useAsyncForm(async () => {
     const renumbered = key !== info.settings.key;
     await patch({ name: name.trim(), key });
-    await settle();
     return renumbered ? key : null;
-  }, { fallback: 'Could not save', onDone: (k) => toast(k ? `Saved. Tasks are now ${k}-1, ${k}-2 and so on.` : 'Saved') });
+  }, { fallback: 'Could not save', settle: true, ok: (k) => (k ? `Saved. Tasks are now ${k}-1, ${k}-2 and so on.` : 'Saved') });
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     const why = prefixProblem(key);
@@ -65,7 +62,6 @@ export function General() {
 
 function AccessDomains({ domains, admin, save }: { domains: string[]; admin: boolean; save: (next: string[]) => Promise<unknown> }) {
   const [draft, setDraft] = useState('');
-  const settle = useSettle();
   const { run, pending } = useWsAction();
   const box = useRef<HTMLDivElement>(null);
   // After a domain goes, focus moves to the next one's ×, or on to the field once there are none after it.
@@ -73,9 +69,8 @@ function AccessDomains({ domains, admin, save }: { domains: string[]; admin: boo
   const domain = draft.trim().toLowerCase().replace(/^.*@/, '');
   const add = useAsyncForm(async () => {
     await save([...domains, domain]);
-    await settle();
     return domain;
-  }, { fallback: 'Could not save', onDone: (d) => { setDraft(''); toast(`People at @${d} can now ask to join`); } });
+  }, { fallback: 'Could not save', settle: true, ok: (d) => `People at @${d} can now ask to join`, onDone: () => setDraft('') });
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!domain) return setDraft('');

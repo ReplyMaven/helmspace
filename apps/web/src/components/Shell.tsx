@@ -13,10 +13,10 @@ import { ConnectAgentDialog, type ConnectTarget } from './ConnectAgent';
 import { AppTile } from './Avatar';
 import { ProjectIcon, ProjectMark } from './ProjectIcon';
 import { isClosed, OnHoldMark } from './ProjectStatus';
-import { Button, Count, Crumbs, IconButton, Kbd, MenuHeading, MenuItem, MenuList, MenuSep, NavItem, Popover, PrivateMark, shortcutHint, usePopover } from '../ui';
+import { Button, Count, Crumbs, IconButton, Kbd, MenuHeading, MenuItem, MenuList, MenuSep, NavGroup, NavItem, Popover, PrivateMark, shortcutHint, usePopover } from '../ui';
 import { ShortcutsHelp } from './ShortcutsHelp';
 import { CreateWorkspaceDialog, WorkspaceMark } from './Workspace';
-import { keyName, useHotkeys } from '../shortcuts';
+import { useHotkeys } from '../shortcuts';
 import { REPO } from '../pages/landing/site';
 
 interface ShellActions {
@@ -114,20 +114,10 @@ export function Shell({ active, children, sidebar = true }: { active: Active; ch
     },
     '?': () => setDialog('shortcuts'),
   });
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const name = keyName(e);
-      if (name === 'mod+k') {
-        e.preventDefault();
-        setPalette((p) => !p);
-      } else if (name === 'mod+,') {
-        e.preventDefault();
-        navigate(`/w/${ws}/settings/agents`);
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [navigate, ws]);
+  useHotkeys({
+    'mod+k': () => setPalette((p) => !p),
+    'mod+,': () => { void navigate(`/w/${ws}/settings/agents`); },
+  }, { anywhere: true });
 
   const slid = sidebar && nav;
   return (
@@ -179,21 +169,21 @@ function Sidebar({ active, slid, onDismiss }: { active: Active; slid: boolean; o
         <IconButton className="sb-icon" label={`New task (${shortcutHint('newTask')})`} title={`New task  ${shortcutHint('newTask')}`} icon={I.compose} iconSize={16} sw={1.4} onClick={() => shell.newTask()} />
       </div>
 
-      <div className="sb-group">
+      <NavGroup>
         {NAV.map((n) => (
           <NavItem key={n.key} to={`/w/${ws}/${n.to}`} icon={n.icon} label={n.label} active={active === n.key}
             count={count[n.key]} countLabel={(c) => `${c} ${n.unit}`} />
         ))}
-      </div>
+      </NavGroup>
 
       {projects.data && (
-        <div className="sb-group">
-          <div className="nav-heading sb-heading-row">
+        <NavGroup
+          heading={(
             <Link to={`/w/${ws}/projects`} className={`sb-heading-link${active === 'projects' ? ' active' : ''}`} aria-current={active === 'projects' ? 'page' : undefined}>
               Projects<Icon d={I.chevRight} size={10} sw={1.6} />
             </Link>
-            <IconButton size="sm" reveal label="New project" icon={I.plus} iconSize={12} sw={1.6} onClick={shell.newProject} />
-          </div>
+          )}
+          action={<IconButton size="sm" reveal label="New project" icon={I.plus} iconSize={12} sw={1.6} onClick={shell.newProject} />}>
           {open.map((p) => (
             <NavItem key={p.id} to={`/w/${ws}/projects/${p.id}`} className="sb-project" active={active === 'project' && projectId === p.id} title={p.name}
               count={counts?.projects[p.id]} countLabel={(c) => `${c} open tasks`}
@@ -208,7 +198,7 @@ function Sidebar({ active, slid, onDismiss }: { active: Active; slid: boolean; o
               <span className="nav-label">New project</span>
             </button>
           )}
-        </div>
+        </NavGroup>
       )}
 
       {canConnectAgents(info) && (

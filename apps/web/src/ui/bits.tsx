@@ -1,27 +1,28 @@
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { I, Icon } from '../components/icons';
 import { Count } from './Row';
 
+/** What `useActiveOption`'s `optionProps` gives each option. */
+type OptionProps = { id: string; role: 'option'; 'aria-selected': boolean; tabIndex: number; onMouseDown: (e: MouseEvent) => void; onClick: () => void; onMouseMove: () => void };
+
 /**
- * Suggestions under (or over) a field that keeps focus: @mentions, a title's #labels. Pressing an option keeps focus
- * in the field, and the click picks it (a screen reader sends only the click). `data-popover`, so Escape closes the
- * list and not the dialog the field is in.
+ * Suggestions under (or over) a field that keeps focus: @mentions, a title's #labels. `option` is `useActiveOption`'s
+ * `optionProps`, and the field's `aria-activedescendant` its `activeId`: pressing an option keeps focus in the field,
+ * the click picks it (a screen reader sends only the click), and ↑ ↓ scroll the active one into view.
+ * `data-popover`, so Escape closes the list and not the dialog the field is in.
  */
-export function SuggestList<T>({ id, label, items, active, onPick, getKey, render, placement = 'below', className }: {
-  id: string; label: string; items: T[]; active: number; onPick: (item: T) => void; getKey: (item: T) => string;
+export function SuggestList<T>({ id, label, items, option, getKey, render, placement = 'below', className }: {
+  id: string; label: string; items: T[]; option: (item: T, i: number) => OptionProps; getKey: (item: T) => string;
   render: (item: T) => ReactNode; placement?: 'below' | 'above'; className?: string;
 }) {
   if (!items.length) return null;
   return (
     <div id={id} role="listbox" aria-label={label} className={['popover', 'suggest', placement, className].filter(Boolean).join(' ')} data-popover="">
-      {items.map((item, i) => (
-        <button key={getKey(item)} id={`${id}-${getKey(item)}`} type="button" role="option" aria-selected={i === active} tabIndex={-1}
-          className={i === active ? 'menu-item focus' : 'menu-item'}
-          onMouseDown={(e) => e.preventDefault()} onClick={() => onPick(item)}>
-          {render(item)}
-        </button>
-      ))}
+      {items.map((item, i) => {
+        const o = option(item, i);
+        return <button key={getKey(item)} type="button" {...o} className={o['aria-selected'] ? 'menu-item focus' : 'menu-item'}>{render(item)}</button>;
+      })}
     </div>
   );
 }
@@ -40,6 +41,16 @@ export function NavItem({ to, icon, label, count, countTone, countLabel, active,
       {children}
       {!!count && <><span aria-hidden={countLabel ? true : undefined}><Count n={count} tone={countTone} /></span>{countLabel && <span className="sr">, {countLabel(count)}</span>}</>}
     </Link>
+  );
+}
+
+/** A run of places in a sidebar under a quiet heading ("Projects", "Account"). `action` sits at the heading's end. */
+export function NavGroup({ heading, action, className, children }: { heading?: ReactNode; action?: ReactNode; className?: string; children: ReactNode }) {
+  return (
+    <div className={['nav-group', className].filter(Boolean).join(' ')}>
+      {heading !== undefined && <div className={action ? 'nav-heading with-action' : 'nav-heading'}>{heading}{action}</div>}
+      {children}
+    </div>
   );
 }
 

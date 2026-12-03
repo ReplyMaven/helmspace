@@ -97,6 +97,17 @@ describe('keyHandler', () => {
     expect(isComposing({ nativeEvent: composing } as never)).toBe(true);
   });
 
+  it('sends bare ↑ and ↓ to up and down, and leaves modified arrows alone', () => {
+    const h = { up: vi.fn(), down: vi.fn() };
+    const { host } = mount(createElement('input', { onKeyDown: keyHandler(h), defaultValue: 'x' }));
+    const input = host.querySelector('input')!;
+    expect(key(input, 'ArrowDown').defaultPrevented).toBe(true);
+    expect(key(input, 'ArrowUp').defaultPrevented).toBe(true);
+    expect(key(input, 'ArrowUp', { shiftKey: true }).defaultPrevented).toBe(false);
+    expect(h.down).toHaveBeenCalledTimes(1);
+    expect(h.up).toHaveBeenCalledTimes(1);
+  });
+
   it('sends Enter, ⌘↵, Tab and Backspace-when-empty to their handlers and prevents the default', () => {
     const h = { enter: vi.fn(), modEnter: vi.fn(), tab: vi.fn(), backspaceEmpty: vi.fn() };
     const { host } = mount(createElement('input', { onKeyDown: keyHandler(h), defaultValue: '' }));
@@ -181,6 +192,13 @@ describe('useWsAction', () => {
     return { qc, invalidate, ...h };
   };
 
+  it('says nothing when silent, either way', async () => {
+    const { result } = setup();
+    await act(async () => { await result.current.run(() => Promise.resolve(), { ok: 'Saved', silent: true }); });
+    await act(async () => { expect(await result.current.run(() => Promise.reject(new Error('x')), { silent: true })).toBe(false); });
+    expect(toasts()).toEqual([]);
+  });
+
   it('runs the work, toasts ok, refreshes the workspace and resolves true', async () => {
     const { result, invalidate } = setup();
     const work = vi.fn(() => Promise.resolve());
@@ -249,7 +267,7 @@ describe('useAsyncForm', () => {
   it('is busy while it runs, hands the result to onDone and resolves true', async () => {
     const d = deferred<number>();
     const onDone = vi.fn();
-    const { result } = renderHook(() => useAsyncForm(() => d.promise, { onDone }), undefined);
+    const { result } = renderHook(() => useAsyncForm(() => d.promise, { onDone }), undefined, workspace());
     const preventDefault = vi.fn();
     act(() => result.current.onSubmit({ preventDefault } as never));
     expect(preventDefault).toHaveBeenCalled();
@@ -266,7 +284,7 @@ describe('useAsyncForm', () => {
   it('shows the error under the form: its own message, the custom one or the fallback', async () => {
     let next: unknown = new ApiError(400, 'invalid', 'Pick a later date.');
     const custom = (e: unknown) => (e instanceof ApiError && e.code === 'conflict' ? 'Already taken.' : undefined);
-    const { result } = renderHook(() => useAsyncForm(() => Promise.reject(next), { fallback: 'Could not create it', error: custom }), undefined);
+    const { result } = renderHook(() => useAsyncForm(() => Promise.reject(next), { fallback: 'Could not create it', error: custom }), undefined, workspace());
     await act(async () => { expect(await result.current.submit()).toBe(false); });
     expect(result.current.error).toBe('Pick a later date.');
     next = new Error('offline');
@@ -282,10 +300,22 @@ describe('useAsyncForm', () => {
     expect(toasts()).toEqual([]);
   });
 
+  it('with settle, refetches the workspace before it counts as done, then says ok', async () => {
+    const qc = new QueryClient();
+    const order: string[] = [];
+    vi.spyOn(qc, 'refetchQueries').mockImplementation(async () => { order.push('refetch'); });
+    const { result } = renderHook(() => useAsyncForm(async () => 'Bo', {
+      settle: true, ok: (n) => `Added ${n}`, onDone: () => order.push('done'),
+    }), undefined, workspace(qc));
+    await act(async () => { expect(await result.current.submit()).toBe(true); });
+    expect(order).toEqual(['refetch', 'done']);
+    expect(toasts()).toEqual(['Added Bo']);
+  });
+
   it('sets no state once the form has gone', async () => {
     const d = deferred<number>();
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const { result, unmount } = renderHook(() => useAsyncForm(() => d.promise), undefined);
+    const { result, unmount } = renderHook(() => useAsyncForm(() => d.promise), undefined, workspace());
     let submitting: Promise<boolean> | undefined;
     act(() => { submitting = result.current.submit(); });
     unmount();

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { api, wsPath, type ActorRef, type Project, type ProjectStatus } from '../api';
 import { useProject, useWs } from '../data';
-import { useClamp, useOptimisticSave, useWsAction } from '../hooks';
+import { useClamp, useOptimisticSave } from '../hooks';
 import { BriefEditor } from './BriefEditor';
 import { shortDate } from '../lib';
 import { Avatar, Unassigned } from './Avatar';
@@ -35,7 +35,7 @@ export function ProjectProperties({ project }: { project: Project }) {
       <AssigneePicker single value={leadId ? [leadId] : []} projectId={project.id} className="pp-btn" align="start"
         label={lead ? `Lead: ${lead.name}` : 'Lead: none'} title="Lead"
         onChange={(ids) => setLead(ids[0] ?? null)}>
-        {lead ? <><Avatar actor={lead} size={16} /><span className="ellipsis">{lead.name}</span></> : <><Unassigned size={12} /><span className="ctl-ph">Lead</span></>}
+        {lead ? <><Avatar actor={lead} size={16} /><span className="ellipsis">{lead.name}</span></> : <><Unassigned size={12} quiet /><span className="ctl-ph">Lead</span></>}
       </AssigneePicker>
       <DateRangePicker value={range} className={`pp-btn${late ? ' late' : ''}`}
         onChange={setRange}>
@@ -64,7 +64,6 @@ export function ProjectBrief({ project }: { project: Project }) {
 /** The brief once it has loaded, so its length is measured from the start. */
 function Brief({ project, text }: { project: Project; text: string }) {
   const { ws } = useWs();
-  const { run } = useWsAction();
   const body = useRef<HTMLDivElement>(null);
   const fold = useClamp(body, { maxPx: SHOWN });
   const clamped = fold.overflowing && !fold.open;
@@ -72,7 +71,7 @@ function Brief({ project, text }: { project: Project; text: string }) {
     <section className="pb-row" aria-label="Brief">
       <div ref={body} className={`pb-body${clamped ? ' clamped' : ''}`}>
         <BriefEditor value={text} placeholder="Add a brief: goals and context for this project"
-          onSave={(d) => run(() => api.patch(wsPath(ws, `/projects/${project.id}`), { description: d }), { fail: 'Could not save the brief' })} />
+          onSave={(d) => api.patch(wsPath(ws, `/projects/${project.id}`), { description: d })} fail="Could not save the brief" />
       </div>
       {fold.overflowing && <Button variant="ghost" size="sm" className="pb-more" {...fold.toggleProps}>{fold.open ? 'Show less' : 'Show more'}</Button>}
     </section>

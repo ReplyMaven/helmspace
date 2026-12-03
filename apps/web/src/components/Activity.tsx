@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { api, wsPath, type ActivityItem, type ActorRef, type Attachment, type CommentView, type GithubLink, type TaskDetail, type TaskStatus } from '../api';
-import { fetchActivity, useActivity, useInbox, useWs, useWsMutation, type ActivityPage } from '../data';
+import { fetchActivity, useActivity, useInbox, useWs, type ActivityPage } from '../data';
 import { keyHandler, useFocusLater, useQueryView, useTimeoutFlag, useWsAction } from '../hooks';
 import { actorName, errorMessage, fullTime, isAdmin, joinNames, mentionsToNames, webUrl, when } from '../lib';
 import { toast } from '../toast';
@@ -172,7 +172,7 @@ function withOlder(log: Log, page: ActivityPage): Log {
  */
 function useMarkSeen(ws: string, taskId: string) {
   const inbox = useInbox(ws);
-  const markRead = useWsMutation(ws, (itemIds: string[]) => api.post(wsPath(ws, '/inbox/read'), { itemIds }));
+  const { run } = useWsAction();
   const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
   useEffect(() => {
     const onChange = () => setVisible(document.visibilityState === 'visible');
@@ -181,12 +181,11 @@ function useMarkSeen(ws: string, taskId: string) {
   }, []);
   const unread = (inbox.data ?? []).filter((e) => !e.read && e.task?.id === taskId).map((e) => e.id).join(',');
   const sent = useRef('');
-  const { mutate } = markRead;
   useEffect(() => {
     if (!visible || !unread || sent.current === unread) return;
     sent.current = unread;
-    mutate(unread.split(','));
-  }, [visible, unread, mutate]);
+    void run(() => api.post(wsPath(ws, '/inbox/read'), { itemIds: unread.split(',') }), { silent: true, key: unread });
+  }, [visible, unread, run, ws]);
 }
 
 export function ActivityThread({ task, selection, onSelect }: { task: TaskDetail; selection: PageSelection; onSelect: (s: PageSelection) => void }) {
@@ -421,7 +420,7 @@ function ActivityRow({ item, task, selection, onSelect, cont = false, hl, hand, 
       }
     };
     menu = (
-      <RowMenu label="Comment options" className="icon-btn md reveal td-more">
+      <RowMenu label="Comment options" size="md" reveal className="td-more">
         {(close) => (
           <>
             {mine && !filesOnly && <MenuItem label="Edit" onSelect={() => { close(); setEditing(true); }} />}

@@ -6,9 +6,8 @@ import { RowMenu } from '../../components/RowMenu';
 import { useAccessRequests, useInvites, useMembers, useWs } from '../../data';
 import { useAsyncForm, useQueryView, useWsAction } from '../../hooks';
 import { isAdmin, when } from '../../lib';
-import { toast } from '../../toast';
 import { Button, Card, CardLoading, ListRow, LoadError, MenuItem, PageTitle, RowActions, RowText, Section, Select, TextInput, useConfirm } from '../../ui';
-import { InlineForm, MenuSlot, RowNote, useSettle } from './ui';
+import { InlineForm, MenuSlot, RowNote } from './ui';
 
 const MAIL = 'M2.5 4h11v8.5h-11zM2.5 4.5L8 9l5.5-4.5';
 const ROLE_LABEL: Record<Role, string> = { owner: 'Owner', admin: 'Admin', member: 'Member' };
@@ -117,15 +116,14 @@ function Invite() {
   const { ws } = useWs();
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'member' | 'admin'>('member');
-  const settle = useSettle();
   const form = useAsyncForm(async () => {
     const sent = { email: email.trim(), role };
     await api.post(wsPath(ws, '/invites'), sent);
-    await settle();
     return sent;
   }, {
-    fallback: 'Could not invite',
-    onDone: (sent) => { toast(`Invited ${sent.email} as ${asRole(sent.role)}`); setEmail(''); setRole('member'); },
+    fallback: 'Could not invite', settle: true,
+    ok: (sent) => `Invited ${sent.email} as ${asRole(sent.role)}`,
+    onDone: () => { setEmail(''); setRole('member'); },
   });
   return (
     <Section title="Invite people">

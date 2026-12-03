@@ -62,21 +62,34 @@ type IconButtonProps = Omit<ComponentProps<'button'>, 'type' | 'children' | 'tit
   /** Its tooltip; the label by default. `false` for none (the label is already on screen). */
   title?: string | false;
   type?: 'button' | 'submit';
+  /** A link instead of a button: an app route, or an outside page (a new tab; `download` saves it). */
+  to?: string; href?: string; download?: boolean | string;
 };
 
 /** A square button that is only an icon. Hover fills it; an open menu keeps it filled. */
-export function IconButton({ label, icon, size = 'default', iconSize, sw = 1.5, reveal, title, className, type = 'button', ...rest }: IconButtonProps) {
-  return (
-    <button type={type} aria-label={label} title={title === false ? undefined : (title ?? label)} {...rest}
-      className={cx('icon-btn', size !== 'default' && size, reveal && 'reveal', className)}>
-      {typeof icon === 'string' ? <Icon d={icon} size={iconSize ?? ICON_PX[size]} sw={sw} /> : icon}
-    </button>
-  );
+export function IconButton({ label, icon, size = 'default', iconSize, sw = 1.5, reveal, title, className, type = 'button', to, href, download, ...rest }: IconButtonProps) {
+  const cls = cx('icon-btn', size !== 'default' && size, reveal && 'reveal', className);
+  const tip = title === false ? undefined : (title ?? label);
+  const glyph = typeof icon === 'string' ? <Icon d={icon} size={iconSize ?? ICON_PX[size]} sw={sw} /> : icon;
+  if (to) return <Link to={to} aria-label={label} title={tip} className={cls} onClick={rest.onClick as never}>{glyph}</Link>;
+  if (href) {
+    const dl = download === true ? '' : download || undefined;
+    return <a href={href} aria-label={label} title={tip} className={cls} download={dl} {...(dl === undefined ? { target: '_blank', rel: 'noreferrer' } : {})} onClick={rest.onClick as never}>{glyph}</a>;
+  }
+  return <button type={type} aria-label={label} title={tip} {...rest} className={cls}>{glyph}</button>;
 }
 
 /** The first way to press a shortcut, as a key cap. */
-export function Kbd({ shortcut, keys }: { shortcut?: ShortcutName; keys?: string }) {
-  return <kbd aria-hidden="true">{keys ?? (shortcut ? SHORTCUTS[shortcut].keys[0] : '')}</kbd>;
+export function Kbd({ shortcut, keys, className }: { shortcut?: ShortcutName; keys?: string; className?: string }) {
+  return <kbd aria-hidden="true" className={className}>{keys ?? (shortcut ? SHORTCUTS[shortcut].keys[0] : '')}</kbd>;
+}
+
+/** What `aria-keyshortcuts` wants for a shortcut ("Meta+K", "S"), or nothing for one it cannot name. */
+export function ariaKeys(name?: ShortcutName): string | undefined {
+  if (!name) return undefined;
+  const k = SHORTCUTS[name].keys[0];
+  if (!/^(⌘|Ctrl )?[A-Z0-9?,]$/.test(k)) return undefined;
+  return k.replace('⌘', 'Meta+').replace('Ctrl ', 'Control+');
 }
 
 /** "⌘↵" (or "Ctrl ↵"): a shortcut's keys as text, for a hint written into a sentence or a placeholder. */

@@ -2,7 +2,6 @@
 .settings-main { flex: 1 1 auto; min-width: 0; overflow: auto; padding: 56px 48px 72px; }
 .settings-inner { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
 /* The settings nav: Back to tasks, then its groups. */
-.s-nav-group { display: flex; flex-direction: column; gap: 1px; }
 /* GitHub's title and what linking does. */
 .s-intro { display: flex; flex-direction: column; gap: 10px; }
 .s-lede { margin: 0; color: var(--text-3); line-height: var(--lh-prose); }
@@ -56,23 +55,12 @@
 /* A workspace's task prefix (General, New workspace, Setup): six letters at most, so a short field. */
 .field.prefix-input { flex: none; width: 120px; }
 
-/* Still used outside settings: ColorPicker (.swatch-*, .s-more), RowMenu and Activity (.s-more), Projects (.s-more-space). */
-.btn.swatch-btn { width: 36px; height: 36px; padding: 0; }
-.swatch-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px; }
-.swatch { height: 28px; border: 2px solid transparent; border-radius: var(--r); cursor: pointer; }
-.swatch[aria-pressed='true'] { border-color: var(--text); }
-.s-more {
-  flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--text-4);
-  cursor: pointer; display: flex; align-items: center; justify-content: center;
-}
-.s-more:hover, .s-more[aria-expanded='true'] { background: var(--bg-active); color: var(--text); }
-.s-more-space { flex: none; width: 32px; }
 
 /* Phones */
 @media (max-width: 760px) {
   /* The settings nav wraps above the content. */
   .sidebar.s-nav { width: 100%; gap: 8px; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; overflow: visible; }
-  .s-nav-group { flex-direction: row; flex-wrap: wrap; gap: 2px; }
+  .s-nav .nav-group { flex-direction: row; flex-wrap: wrap; gap: 2px; }
   .s-nav .nav-heading { width: 100%; }
   .settings-main { padding: 24px 16px 48px; overflow: visible; }
 }

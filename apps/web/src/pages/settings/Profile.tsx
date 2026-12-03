@@ -7,21 +7,19 @@ import { useSignOut } from '../../components/Shell';
 import { keys, useWs } from '../../data';
 import { useAsyncForm } from '../../hooks';
 import { NOTIFY_KINDS, notifyOn, useDesktopPermission, type DesktopPermission, type NotifyChannel } from '../../notifications';
-import { toast } from '../../toast';
 import { Button, Card, ErrorText, Field, ListRow, PageTitle, RowActions, RowText, Section, TextInput, useConfirm } from '../../ui';
-import { SaveSwitch, useSettle } from './ui';
+import { SaveSwitch } from './ui';
 
 export function Profile() {
   const { me, info } = useWs();
   const signOut = useSignOut();
   const [name, setName] = useState(me.user.name);
   const qc = useQueryClient();
-  const settle = useSettle();
   // Your name shows in every workspace you are in: yours, and this one's people.
   const form = useAsyncForm(async () => {
     await api.patch('/api/me', { name: name.trim() });
-    await Promise.all([qc.invalidateQueries({ queryKey: keys.me }), settle()]);
-  }, { fallback: 'Could not save', onDone: () => toast('Saved') });
+    await qc.invalidateQueries({ queryKey: keys.me });
+  }, { fallback: 'Could not save', settle: true, ok: 'Saved' });
   // Your photo shows in every workspace you are in, so all of them refetch.
   const photo = useImageUpload('/api/me/avatar', 'your photo', () => Promise.all([qc.invalidateQueries({ queryKey: keys.me }), qc.invalidateQueries({ queryKey: ['w'] })]));
   const [permission, askPermission] = useDesktopPermission();

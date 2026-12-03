@@ -69,8 +69,10 @@ function CriterionText({ text, clamp }: { text: string; clamp: boolean }) {
 export function CriterionRow({ text, met, onToggle, owner, onRemove, clamp = false, checkTitle }: {
   text: string; met: boolean; onToggle?: () => void; owner?: ReactNode; onRemove?: () => void; clamp?: boolean; checkTitle?: string;
 }) {
+  // Nothing to press: no hover fill (a shared page, a viewer).
+  const readOnly = !onToggle && !onRemove;
   return (
-    <div className={`cr-row reveal-host${met ? ' met' : ''}`}>
+    <div className={`cr-row reveal-host${met ? ' met' : ''}${readOnly ? ' ro' : ''}`}>
       <CriterionCheck met={met} text={text} onToggle={onToggle} title={checkTitle} />
       <CriterionText text={text} clamp={clamp} />
       {owner && <span className="cr-owner">{owner}</span>}
@@ -82,19 +84,22 @@ export function CriterionRow({ text, met, onToggle, owner, onRemove, clamp = fal
 /**
  * "Add criterion", then a field in its place. Enter adds and stays open for the next one; Escape or leaving it empty
  * closes it. A paste of several lines adds one each (`splitPaste`); Backspace in the empty field takes the last one
- * back to edit (`popLast`). `extra` sits at the end of the open row (who checks it).
+ * back to edit (`popLast`). `extra` sits at the end of the open row (who checks it); as a function it sees the text
+ * typed so far. `onDraft` hears every change to that text, so a form can count a half-typed one.
  */
-export function AddRow({ label = 'Add criterion', placeholder = 'Add a criterion', fieldLabel = 'New criterion', onAdd, splitPaste, popLast, extra, keepOpen, onCloseEmpty }: {
+export function AddRow({ label = 'Add criterion', placeholder = 'Add a criterion', fieldLabel = 'New criterion', onAdd, splitPaste, popLast, extra, keepOpen, onCloseEmpty, onDraft }: {
   label?: string; placeholder?: string; fieldLabel?: string;
   onAdd: (texts: string[]) => void; splitPaste?: boolean;
   /** Removes the last item and returns its text, or nothing when there is none. */
   popLast?: () => string | undefined;
-  extra?: ReactNode;
+  extra?: ReactNode | ((draft: string) => ReactNode);
   /** Something besides the text keeps the row open (an owner picked). */
   keepOpen?: boolean;
   onCloseEmpty?: () => void;
+  onDraft?: (text: string) => void;
 }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const [draft, hold] = useState<string | null>(null);
+  const setDraft = (v: string | null) => { hold(v); onDraft?.(v ?? ''); };
   const button = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const focusLater = useFocusLater();
@@ -131,7 +136,7 @@ export function AddRow({ label = 'Add criterion', placeholder = 'Add a criterion
           stopEscape: true,
           backspaceEmpty: popLast ? () => { const t = popLast(); if (t === undefined) return false; setDraft(t); } : undefined,
         })} />
-      {extra}
+      {typeof extra === 'function' ? extra(draft) : extra}
     </div>
   );
 }

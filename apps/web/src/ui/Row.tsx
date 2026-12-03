@@ -80,19 +80,21 @@ export function SectionHead({ title, count, countTone, action, icon, sub, as: H 
 }
 
 /** A titled run of content. */
-export function Section({ title, count, action, className, children }: {
-  title: ReactNode; count?: number | string; action?: ReactNode; className?: string; children: ReactNode;
+export function Section({ title, count, countTone, action, sub, id, className, children }: {
+  title: ReactNode; count?: number | string; countTone?: 'attn'; action?: ReactNode; sub?: ReactNode;
+  /** The heading's id, for a link to it or a label from it. */
+  id?: string; className?: string; children: ReactNode;
 }) {
   return (
-    <section className={cx('section', className)}>
-      <SectionHead title={title} count={count} action={action} />
+    <section className={cx('section', className)} aria-labelledby={id}>
+      <SectionHead title={title} count={count} countTone={countTone} action={action} sub={sub} id={id} />
       {children}
     </section>
   );
 }
 
 /** The small grey label over a group of fields or rows ("Who can see it", "Acceptance criteria"). */
-export function Caption({ children, as: T = 'span', id, className }: { children: ReactNode; as?: 'span' | 'h3' | 'div'; id?: string; className?: string }) {
+export function Caption({ children, as: T = 'span', id, className }: { children: ReactNode; as?: 'span' | 'h2' | 'h3' | 'div'; id?: string; className?: string }) {
   return <T id={id} className={cx('caption', className)}>{children}</T>;
 }
 

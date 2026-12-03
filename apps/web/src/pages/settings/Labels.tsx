@@ -3,9 +3,9 @@ import { api, wsPath } from '../../api';
 import { ColorPicker, SWATCHES } from '../../components/ColorPicker';
 import { LabelDot } from '../../components/Labels';
 import { useAllLabels, useWs } from '../../data';
-import { useOptimisticSave } from '../../hooks';
+import { useNamedEdits, useOptimisticSave } from '../../hooks';
 import { PageTitle } from '../../ui';
-import { AddNamed, NamedLists, NamedRow, useNamedEdits } from './ui';
+import { AddNamed, NamedLists, NamedRow } from './ui';
 
 export function Labels() {
   const { ws } = useWs();

@@ -189,7 +189,7 @@ export function useSmartTitle({ multiline = false }: { multiline?: boolean } = {
         <textarea ref={input} className="st-input" rows={1} value={text} spellCheck autoComplete="off"
           aria-label={label} placeholder={placeholder} data-autofocus={autoFocus ? '' : undefined}
           aria-autocomplete="list" aria-controls={suggestions.length ? listId : undefined}
-          aria-activedescendant={list.active ? `${listId}-${list.active.key}` : undefined}
+          aria-activedescendant={suggestions.length ? list.activeId : undefined}
           aria-keyshortcuts={keyshortcuts}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           onChange={onChange}
@@ -197,7 +197,7 @@ export function useSmartTitle({ multiline = false }: { multiline?: boolean } = {
           // The text sits on its highlighted copy, so it never scrolls on its own (a drag-select could).
           onScroll={(e) => { e.currentTarget.scrollTop = 0; }}
           onKeyDown={onKeyDown} />
-        <SuggestList id={listId} label="Suggestions" items={suggestions} active={list.activeIndex} onPick={pick} getKey={(x) => x.key}
+        <SuggestList id={listId} label="Suggestions" items={suggestions} option={list.optionProps} getKey={(x) => x.key}
           render={(x) => <>{x.icon}<span className="ellipsis grow">{x.label}</span>{x.hint && <span className="hint">{x.hint}</span>}</>} />
       </div>
     );

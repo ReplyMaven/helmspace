@@ -10,7 +10,7 @@ import { useQueryView, useSessionState, useWsAction } from '../hooks';
 import { useRowKeys } from '../shortcuts';
 import { actorName, fullTime, mentionsToNames, plainText, statusLabel, when } from '../lib';
 import { Button, Empty, LinkButton, ListRow, LoadError, RowText, Skel, SkeletonRows } from '../ui';
-import { DocTitle as TabTitle } from '../components/Meta';
+import { TabTitle } from '../components/Meta';
 
 const REASON: Record<string, string> = {
   assigned: 'assigned you',
@@ -183,8 +183,7 @@ const SKELETON = [58, 44, 66, 50];
 function InboxSkeleton() {
   return (
     <SkeletonRows label="Loading your inbox" className="list" widths={SKELETON}
-      row={(w) => {
-        const i = SKELETON.indexOf(w);
+      row={(w, i) => {
         return (
           <ListRow density="lg">
             <span className="ibx-icon"><Skel shape="circle" w={14} i={i} /></span>

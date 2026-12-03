@@ -32,12 +32,12 @@ export function MoreCount({ n, variant = 'inline' }: { n: number; variant?: 'pil
 
 /**
  * Labels, `max` of them and then "+n". `pill`: each its own pill (a list row, a property). `inline`: dot and name in
- * a run, for inside a chip.
+ * a run, for inside a chip. `wrap`: onto more lines when they do not fit (a property with room to grow).
  */
-export function LabelList({ labels, max = Infinity, variant = 'pill' }: { labels: Named[]; max?: number; variant?: 'pill' | 'inline' }) {
+export function LabelList({ labels, max = Infinity, variant = 'pill', wrap }: { labels: Named[]; max?: number; variant?: 'pill' | 'inline'; wrap?: boolean }) {
   const shown = labels.slice(0, max);
   return (
-    <span className={variant === 'pill' ? 'label-list' : 'label-list inline'}>
+    <span className={['label-list', variant === 'inline' && 'inline', wrap && 'wrap'].filter(Boolean).join(' ')}>
       {shown.map((l) => variant === 'pill'
         ? <LabelPill key={l.name} name={l.name} color={l.color} />
         : <span key={l.name} className="label-pill"><LabelDot color={l.color} />{l.name}</span>)}

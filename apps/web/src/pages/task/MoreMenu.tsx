@@ -9,7 +9,7 @@ import { MenuItem, MenuSep } from '../../ui';
 export function MoreMenu({ task, commands }: { task: TaskDetail; commands: TaskCommands }) {
   const shell = useShell();
   return (
-    <RowMenu label="More actions" title="More actions" className="icon-btn">
+    <RowMenu label="More actions">
       {(close) => (
         <>
           {task.status !== 'done'

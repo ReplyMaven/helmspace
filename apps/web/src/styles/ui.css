@@ -72,11 +72,12 @@ kbd {
 .fld-hint { margin: 0; color: var(--text-4); font-size: var(--fs-sm); line-height: 1.5; }
 .error-text { margin: 0; color: var(--blocked-text); font-size: var(--fs-sm); line-height: 1.5; }
 /* Grows with its text (AutoTextarea), up to the max-height its own class sets. */
-.auto-ta { resize: none; overflow-y: auto; }
+.auto-ta { resize: none; overflow-y: auto; font-size: var(--field-fs); }
 /* A title and a brief typed where they will show, with no box. */
 .doc-title { width: 100%; padding: 0; border: 0; background: transparent; color: var(--text); font-weight: 500; letter-spacing: -0.01em; }
 .doc-title.dialog { height: 32px; font-size: var(--fs-xl); }
 .doc-title.page { font-size: var(--fs-3xl); line-height: var(--lh-tight); }
+.doc-title.wrap { display: block; height: auto; margin: 0; resize: none; overflow: hidden; }
 .doc-body {
   width: 100%; min-height: 0; max-height: 40vh; padding: 0; border: 0; background: transparent; color: var(--text-2);
   font-size: max(var(--fs-md), var(--field-fs)); line-height: var(--lh-prose);
@@ -112,11 +113,10 @@ kbd {
 .menu-item.danger { color: var(--blocked-text); }
 .menu-item.nested { color: var(--text-2); }
 .menu-item .hint { margin-left: auto; color: var(--text-4); font-size: 12px; }
-.menu-heading { display: block; padding: 8px 8px 4px; color: var(--text-4); font-size: var(--fs-sm); }
+.menu-heading { display: block; padding: 8px 8px 4px; overflow: hidden; color: var(--text-4); font-size: var(--fs-sm); white-space: nowrap; text-overflow: ellipsis; }
 .menu-sep { display: block; margin: 6px 4px; border-top: 1px solid var(--line-card); }
 .menu-gap { display: block; height: 6px; }
 .menu-empty { display: block; padding: 8px 8px 10px; color: var(--text-4); font-size: var(--fs-sm); }
-.menu-dot { flex: none; width: 8px; height: 8px; margin: 0 3px; border-radius: 50%; }
 /* Multi-select menus mark picked rows with a check on the right; no checkbox column. */
 .menu-tick { flex: none; width: 14px; display: flex; justify-content: center; color: var(--text-2); }
 /* A menu row's leading dot or glyph, centred in a fixed column. */
@@ -124,23 +124,10 @@ kbd {
 /* The number that picks an option while the menu is open. */
 .menu-key { flex: none; width: 10px; color: var(--text-5); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
 
-/* Your agents sit under "You", joined by a thin line from your avatar. */
-.menu-rail { flex: none; width: 20px; align-self: stretch; display: flex; justify-content: center; }
-.menu-rail > span { width: 1px; height: 100%; background: var(--line-strong); }
-.menu-rail.last > span { height: 50%; }
 .check {
   flex: none; width: 14px; height: 14px; border-radius: var(--r-sm); display: flex; align-items: center; justify-content: center; border: 1px solid var(--line-focus);
 }
 .check.on { background: var(--text); border-color: var(--text); }
-/* Search field at the top of a menu */
-.menu-search {
-  display: flex; align-items: center; gap: 8px; height: 32px; margin: 2px 2px 4px; padding: 0 10px;
-  border: 1px solid var(--line-input); border-radius: var(--r); background: var(--bg); color: var(--text-4);
-}
-.menu-search:focus-within { border-color: var(--line-focus); }
-.menu-search input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; color: var(--text); }
-.menu-search input::placeholder { color: var(--text-4); }
-
 /* Dialogs */
 .overlay { position: fixed; inset: 0; z-index: 40; background: var(--scrim); display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px; }
 .dialog {
@@ -156,6 +143,8 @@ kbd {
 .dlg-head .crumbs { font-size: var(--fs-lg); font-weight: 500; }
 .dlg-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 12px 16px; background: var(--bg-foot); }
 .dlg-foot-start { margin-right: auto; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--text-3); font-size: var(--fs-sm); }
+/* The small type is for a note; a button there keeps a button's. */
+.dlg-foot-start .btn { font-size: var(--fs); }
 .cf-body { display: flex; flex-direction: column; gap: 8px; padding: 20px 20px 18px; }
 .cf-body p { margin: 0; color: var(--text-3); line-height: 1.6; }
 
@@ -232,22 +221,11 @@ kbd {
 [aria-checked='true'] > .track { background: var(--toggle-on); justify-content: flex-end; }
 [aria-checked='true'] > .track > .knob { background: var(--text); }
 
-/* Property chip, drawn without a picker (the landing page, a date in a form). Pickers use Chip's .chip. */
-.ctl-chip {
-  display: inline-flex; align-items: center; gap: 6px; height: var(--h-chip); max-width: 100%; padding: 0 10px; border: 0;
-  border-radius: var(--r); background: var(--bg-chip); color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; text-align: left;
-}
-.ctl-chip:hover:not(:disabled), .ctl-chip[aria-expanded='true'] { background: var(--bg-chip-hover); color: var(--text); }
-.ctl-chip:disabled { opacity: 0.5; cursor: default; }
-/* lg: the 36px size that lines up with Selects in a form. */
-.ctl-chip.lg { height: var(--h-lg); padding: 0 12px; font-size: var(--fs); color: var(--text); }
-.ctl-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ctl-chip .avatar-stack { overflow: visible; }
 /* An empty property's name, and its icon. */
 .ctl-ph { color: var(--text-4); }
 .ctl-glyph { flex: none; display: flex; color: var(--text-4); }
 .ctl-glyph.set { color: var(--text-3); }
-.ctl-chip:hover .ctl-ph, .ctl-select:hover .ctl-ph, .chip.btnlike:hover .ctl-ph { color: var(--text-3); }
+.ctl-select:hover .ctl-ph, .chip.btnlike:hover .ctl-ph { color: var(--text-3); }
 /* A row of chips that scrolls rather than wraps, its end fading when there is more. Its container leaves --fade of room
    past the last chip. Empty, a chip is just its icon (it keeps its name for screen readers). */
 .chip-row {
@@ -258,19 +236,12 @@ kbd {
 .chip-row > * { flex: none; }
 .chip-row .ctl-ph { display: none; }
 /* Square, just its icon: an empty chip in a row, or a chip that is an icon button. */
-.chip-row :is(.ctl-chip, .chip):has(> .ctl-ph) { aspect-ratio: 1; padding: 0; justify-content: center; }
+.chip-row .chip:has(> .ctl-ph) { aspect-ratio: 1; padding: 0; justify-content: center; }
 /* "+2": the labels a chip has no room to name. */
 .chip-count { color: var(--text-4); }
 /* A label on a chip: its colour's dot, then its name. */
 .label-pill { display: inline-flex; align-items: center; gap: 6px; }
 .label-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
-/* Old name for a picker's chip; looks as Chip's .chip.btnlike does. */
-.chip-btn {
-  display: inline-flex; align-items: center; gap: 6px; height: var(--h-chip); padding: 0 10px; border: 0;
-  border-radius: var(--r); background: var(--bg-chip); color: var(--text-2); cursor: pointer; font-size: var(--fs-sm);
-}
-.chip-btn:hover { background: var(--bg-chip-hover); color: var(--text); }
-
 /* Select trigger */
 .ctl-select {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: var(--h-lg); padding: 0 8px 0 12px; border: 0;
@@ -343,7 +314,7 @@ kbd {
 
 /* Text to copy and its Copy button: a link, or a one-line preview of a message. */
 .copy-field { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-lg); background: var(--bg-foot); }
-.copy-field-text { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text-3); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.copy-field-text { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text-3); font-size: var(--field-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 input.copy-field-text { color: var(--text); }
 .cn-wait { margin-top: auto; display: flex; align-items: center; gap: 10px; color: var(--text-3); }
 .cn-wake { display: flex; flex-direction: column; gap: 8px; }
@@ -412,10 +383,11 @@ a.lrow, button.lrow { cursor: pointer; }
 .chip.sm.removable { padding-left: 6px; }
 .chip.sm .x-btn { width: 16px; height: 16px; margin-left: -2px; }
 .chip-val { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.chip-icon { flex: none; display: inline-flex; align-items: center; }
 
 /* Controls revealed by their row: shown on its hover or keyboard focus, always on touch screens. */
 .reveal { opacity: 0; }
-.reveal:focus-visible, :is(.lrow, .reveal-host, .crit-row):is(:hover, :focus-within) .reveal { opacity: 1; }
+.reveal:focus-visible, .reveal[aria-expanded='true'], :is(.lrow, .reveal-host):is(:hover, :focus-within) .reveal { opacity: 1; }
 
 /* Crumbs: earlier steps muted, the last bright, one separator. */
 .crumbs { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--text-3); }
@@ -456,33 +428,11 @@ a.crumb:hover, button.crumb:hover { color: var(--text); cursor: pointer; }
 .empty p { margin: 0; color: var(--text-3); line-height: 1.6; }
 .empty-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Form fields and buttons (also used by dialogs) */
-.s-field { display: flex; flex-direction: column; gap: 6px; }
-.s-label { color: var(--text-3); font-size: 12px; }
-.s-input {
-  flex: 1 1 auto; min-width: 0; width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line-input); border-radius: var(--r);
-  background: var(--bg); color: var(--text); font-size: 13px;
-}
-.s-input:focus { border-color: var(--line-focus); }
-.s-input[aria-invalid='true'] { border-color: var(--blocked-line-strong); }
-.s-input.mono { font-size: 12.5px; }
-.s-input:disabled { color: var(--text-4); }
-.s-input::placeholder { color: var(--text-5); }
-.s-inline {
-  flex: 1 1 auto; min-width: 0; height: 32px; margin-left: -8px; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r);
-  background: transparent; color: var(--text);
-}
-.s-inline:hover { border-color: var(--line-input); }
-.s-inline:focus { border-color: var(--line-input); background: var(--bg); }
-
 .sheet-grip { display: none; }
 @keyframes sheet-in { from { transform: translateY(100%); } }
 
 /* Phones */
 @media (max-width: 760px) {
-  /* iOS zooms into any field under 16px when it gets focus. The titles are larger already. */
-  :where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], .sf-title), textarea:not(.td-title, .st-input), select) { font-size: 16px !important; }
-
   /* Dialogs become bottom sheets, resting on the keyboard when it is up. The width beats the Modal's inline width. */
   .overlay { top: var(--vv-top, 0); bottom: auto; height: var(--vv-h, 100%); align-items: flex-end; padding: 24px 0 0; }
   /* The backdrop also dims past what the browser calls visible: Safari's bar over the keyboard sits outside it, and

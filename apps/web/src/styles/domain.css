@@ -13,7 +13,7 @@
 .cr-list { display: flex; flex-direction: column; }
 .cr-head { margin: 0 0 4px; font-size: var(--fs-sm); font-weight: 400; color: var(--text-4); font-variant-numeric: tabular-nums; }
 .cr-row { position: relative; display: flex; align-items: flex-start; gap: 10px; min-height: var(--row-sm); margin: 0 -8px; padding: 0 8px; border-radius: var(--r); }
-.cr-row:hover { background: var(--hover); }
+.cr-row:not(.ro):hover { background: var(--hover); }
 .cr-row > .cr-check, .cr-row > .cr-owner, .cr-row > .x-btn { margin-top: 6px; }
 .cr-check {
   flex: none; width: var(--h-xs); height: var(--h-xs); margin: 6px -2px 0; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent;
@@ -46,6 +46,7 @@ button.cr-check:hover { background: var(--hover-raised); }
 /* Labels in a run. */
 .label-list { display: inline-flex; flex: none; align-items: center; gap: 4px; }
 .label-list.inline { gap: 8px; }
+.label-list.wrap { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; }
 
 /* A person in a short list. */
 .person-row { --row-inset: 8px; border-bottom: 0; border-radius: var(--r); }

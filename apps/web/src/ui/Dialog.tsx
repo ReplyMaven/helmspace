@@ -87,9 +87,11 @@ type FormState = { busy: boolean; onSubmit: (e?: FormEvent) => void };
  * A dialog that is one form: a title, the fields, then Cancel and the main action. Enter in a one-line field and ⌘↵
  * anywhere submit; the main action waits while it saves. Unsaved input is asked about before it closes.
  */
-export function FormDialog({ title, crumbs, label, width = 460, onClose, form, canSubmit = true, submitLabel, busyLabel, dirty = false, guard, start, bodyClassName, className, children }: {
+export function FormDialog({ title, crumbs, label, width = 460, onClose, form, canSubmit = true, submitLabel, busyLabel, cancelLabel, dirty = false, guard, start, bodyClassName, className, children }: {
   title?: string; crumbs?: Crumb[]; label?: string; width?: number; onClose: () => void;
   form: FormState; canSubmit?: boolean; submitLabel: string; busyLabel?: string;
+  /** "Done" once something already went through (a run started), so leaving loses nothing. */
+  cancelLabel?: string;
   dirty?: boolean; guard?: Omit<Guard, 'dirty'>;
   start?: ReactNode; bodyClassName?: string; className?: string; children: ReactNode;
 }) {
@@ -100,7 +102,7 @@ export function FormDialog({ title, crumbs, label, width = 460, onClose, form, c
         <Dialog.Head title={title} crumbs={crumbs} />
         <Dialog.Body className={bodyClassName}>{children}</Dialog.Body>
         <Dialog.Foot start={start}>
-          <Dialog.Cancel />
+          <Dialog.Cancel label={cancelLabel} />
           <Button type="submit" variant="primary" disabled={!canSubmit || form.busy}>{form.busy ? (busyLabel ?? submitLabel) : submitLabel}</Button>
         </Dialog.Foot>
       </form>

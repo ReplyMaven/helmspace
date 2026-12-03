@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react';
+import type { ComponentProps, ReactNode, Ref } from 'react';
 import { I, Icon } from '../components/icons';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -15,23 +15,28 @@ export function Chip({ size = 'md', round, className, children, onClick, ...rest
 }
 
 /** The × that takes something away: 20px, 16px inside a small chip. `reveal` hides it until its row is hovered. */
-export function RemoveButton({ label, onClick, reveal, disabled, className }: { label: string; onClick: () => void; reveal?: boolean; disabled?: boolean; className?: string }) {
+export function RemoveButton({ label, onClick, reveal, disabled, className, buttonRef }: {
+  label: string; onClick: () => void; reveal?: boolean; disabled?: boolean; className?: string; buttonRef?: Ref<HTMLButtonElement>;
+}) {
   return (
-    <button type="button" className={cx('x-btn', reveal && 'reveal', className)} aria-label={label} title={label} disabled={disabled} onClick={onClick}>
+    <button ref={buttonRef} type="button" className={cx('x-btn', reveal && 'reveal', className)} aria-label={label} title={label} disabled={disabled} onClick={onClick}>
       <Icon d={I.x} size={10} sw={1.6} />
     </button>
   );
 }
 
 /** A chip with an × (a filter, a domain, a person to add). */
-export function RemovableChip({ label, onRemove, removeLabel, size = 'md', icon, disabled, className }: {
-  label: ReactNode; onRemove: () => void; removeLabel: string; size?: 'sm' | 'md'; icon?: ReactNode; disabled?: boolean; className?: string;
+export function RemovableChip({ label, onRemove, removeLabel, size = 'md', icon, disabled, title, className, removeRef }: {
+  label: ReactNode; onRemove: () => void; removeLabel: string; size?: 'sm' | 'md';
+  /** A mark before the label (a dot, an avatar): a picture only, the label says it. */
+  icon?: ReactNode;
+  disabled?: boolean; title?: string; className?: string; removeRef?: Ref<HTMLButtonElement>;
 }) {
   return (
-    <span className={cx('chip', 'removable', size === 'sm' && 'sm', className)}>
-      {icon}
+    <span className={cx('chip', 'removable', size === 'sm' && 'sm', className)} title={title}>
+      {icon && <span className="chip-icon" aria-hidden="true">{icon}</span>}
       <span className="chip-val">{label}</span>
-      <RemoveButton label={removeLabel} onClick={onRemove} disabled={disabled} />
+      <RemoveButton label={removeLabel} onClick={onRemove} disabled={disabled} buttonRef={removeRef} />
     </span>
   );
 }

@@ -16,8 +16,8 @@
 .nav-item.active { background: var(--bg-active); color: var(--text); }
 .nav-heading { height: 26px; padding: 0 8px; display: flex; align-items: center; color: var(--text-4); font-size: var(--fs-sm); }
 .nav-item .nav-label { flex: 1 1 auto; }
-.nav-item .count, .nav-item .nav-count { color: var(--text-4); font-size: var(--fs-sm); font-weight: 400; }
-.nav-item .nav-count.attn { color: var(--attention-text); }
+.nav-item .count { color: var(--text-4); font-size: var(--fs-sm); font-weight: 400; }
+.nav-item .count.attn { color: var(--attention-text); }
 button.nav-item { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
 
 /* A logo or photo beside its Add, Change and Remove buttons */
@@ -38,7 +38,7 @@ button.nav-item { width: 100%; border: 0; background: none; font: inherit; text-
 /* New workspace */
 .sb-ws-name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 168px; }
 .sb-ws:hover, .sb-ws[aria-expanded='true'] { background: var(--bg-active); color: var(--text); }
-.sb-group { display: flex; flex-direction: column; gap: 1px; }
+.nav-group { display: flex; flex-direction: column; gap: 1px; }
 .nav-item.sb-project { color: var(--text-2); }
 .nav-item.sb-project.active { color: var(--text); }
 .sb-project .nav-label { width: 0; min-width: 0; display: flex; align-items: center; gap: 6px; }
@@ -50,14 +50,13 @@ button.nav-item { width: 100%; border: 0; background: none; font: inherit; text-
 .sb-logos { flex: none; display: flex; padding-left: 5px; }
 .sb-logos .avatar { margin-left: -5px; box-shadow: 0 0 0 2px var(--bg-side); }
 .sb-ws-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--attention); }
-.sb-heading-row { justify-content: space-between; padding-right: 4px; }
+.nav-heading.with-action { justify-content: space-between; padding-right: 4px; }
 /* The Projects heading opens the Projects page: brighter text and a chevron, never a background. */
 .sb-heading-link { flex: 1 1 auto; align-self: stretch; display: flex; align-items: center; gap: 4px; color: var(--text-4); }
 .sb-heading-link svg { visibility: hidden; }
 .sb-heading-link:hover, .sb-heading-link.active { color: var(--text); }
 .sb-heading-link:hover svg, .sb-heading-link.active svg, .sb-heading-link:focus-visible svg { visibility: visible; }
 /* The workspace menu: the email over the list fits on one line, the New workspace mark matches the others. */
-.ws-menu .menu-heading { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-menu .ws-mark.add { width: 18px; height: 18px; }
 
 /* Top bar */

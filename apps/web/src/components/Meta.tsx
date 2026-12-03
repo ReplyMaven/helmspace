@@ -14,7 +14,7 @@ export function SiteMeta() {
 }
 
 /** An app page's tab title: "Helmspace · Inbox". */
-export function DocTitle({ title }: { title: string | null | undefined }) {
+export function TabTitle({ title }: { title: string | null | undefined }) {
   return title ? <Helmet><title>{`Helmspace · ${title}`}</title></Helmet> : null;
 }
 

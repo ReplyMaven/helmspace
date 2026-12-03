@@ -181,21 +181,19 @@ export function NewTaskDialog({ open, onClose, defaults }: { open: boolean; onCl
               value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
           </div>
 
-          <div className="composer-criteria" ref={critList}
-            onInput={(e) => { if (e.target instanceof HTMLInputElement && e.target.classList.contains('cr-input')) setCritDraft(e.target.value); }}>
+          <div className="composer-criteria" ref={critList}>
             <CriteriaList id={critId} total={critCount}>
               {form.criteria.map((c, i) => <CriterionRow key={`${i}-${c}`} text={c} met={false} onRemove={() => removeCriterion(i)} />)}
               {form.review && <CriterionRow text={`Reviewed by ${info.you.name}`} met={false} owner="You" />}
               <AddRow fieldLabel="New acceptance criterion" splitPaste
-                onAdd={(lines) => { setForm((f) => ({ ...f, criteria: [...f.criteria, ...lines] })); setCritDraft(''); }}
+                onAdd={(lines) => setForm((f) => ({ ...f, criteria: [...f.criteria, ...lines] }))}
                 popLast={() => {
                   const last = form.criteria[form.criteria.length - 1];
                   if (last === undefined) return undefined;
                   setForm((f) => ({ ...f, criteria: f.criteria.slice(0, -1) }));
-                  setCritDraft(last);
                   return last;
                 }}
-                onCloseEmpty={() => setCritDraft('')} />
+                onDraft={setCritDraft} />
             </CriteriaList>
           </div>
 

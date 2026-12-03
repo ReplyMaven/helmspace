@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { AuthLayout } from '../components/AuthLayout';
-import { DocTitle } from '../components/Meta';
+import { TabTitle } from '../components/Meta';
 import { PrefixField } from '../components/Workspace';
 import { useMe, useSetup } from '../data';
 import { useAsyncForm, useFocusLater } from '../hooks';
@@ -66,7 +66,7 @@ export function Login() {
 
   return (
     <AuthLayout>
-      <DocTitle title="Sign in" />
+      <TabTitle title="Sign in" />
         {step === 'email' ? (
           <form onSubmit={send.onSubmit} className="au-stack">
             <div className="au-head">
@@ -127,7 +127,7 @@ export function Setup() {
 
   return (
     <AuthLayout wide>
-      <DocTitle title="Set up" />
+      <TabTitle title="Set up" />
       <form className="au-stack" onSubmit={create.onSubmit}>
         <div className="au-head">
           <PageTitle>Set up Helmspace</PageTitle>

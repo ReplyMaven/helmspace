@@ -94,10 +94,10 @@ export function MentionArea({ id, className, task, area, value, onChange, mentio
         onModEnter={onModEnter}
         onPaste={onPaste}
         aria-autocomplete="list" aria-controls={open ? listId : undefined}
-        aria-activedescendant={open && options.active ? `${listId}-${options.active.id}` : undefined}
+        aria-activedescendant={open ? options.activeId : undefined}
         aria-keyshortcuts="Meta+Enter Control+Enter"
       />
-      <SuggestList id={listId} label="Mention" items={candidates} active={options.activeIndex} onPick={pick} getKey={(a) => a.id} placement="above"
+      <SuggestList id={listId} label="Mention" items={candidates} option={options.optionProps} getKey={(a) => a.id} placement="above"
         render={(a) => (
           <>
             <Avatar actor={a} />

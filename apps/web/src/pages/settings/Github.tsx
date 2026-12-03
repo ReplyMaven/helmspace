@@ -5,9 +5,8 @@ import { CopyField } from '../../components/CopyField';
 import { useGithub, useWs } from '../../data';
 import { useAsyncForm, useQueryView, useWsAction } from '../../hooks';
 import { fullTime, isAdmin, when } from '../../lib';
-import { toast } from '../../toast';
 import { Button, Card, CardLoading, ListRow, LoadError, PageTitle, RowActions, RowText, Section, StatusDot, TextInput, useConfirm } from '../../ui';
-import { InlineForm, RowNote, SwitchRow, useSettle } from './ui';
+import { InlineForm, RowNote, SwitchRow } from './ui';
 
 /**
  * Settings › GitHub. Linking works without anything here (a pull request's link in a comment, or a task's ref in its
@@ -149,12 +148,8 @@ function WebhookSteps({ s }: { s: GithubSettings }) {
 /** A token is only for reading private repositories' links when they are pasted; the webhook needs none. */
 function TokenRow({ s, admin, save }: { s: GithubSettings; admin: boolean; save: (token: string | null) => Promise<unknown> }) {
   const [draft, setDraft] = useState('');
-  const settle = useSettle();
   const { run, pending } = useWsAction();
-  const form = useAsyncForm(async () => {
-    await save(draft.trim());
-    await settle();
-  }, { fallback: 'Could not save the token', onDone: () => { setDraft(''); toast('Token saved'); } });
+  const form = useAsyncForm(() => save(draft.trim()), { fallback: 'Could not save the token', settle: true, ok: 'Token saved', onDone: () => setDraft('') });
   const sub = 'Read-only access to Pull requests and Issues, so pasted private links from repositories connected here show their title.';
   if (s.hasToken || !admin) {
     return (

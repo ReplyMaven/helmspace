@@ -42,9 +42,16 @@ export function BriefView({ text, actors, className, ...rest }: { text: string; 
  * nothing moves. Focus alone does not start editing, so the keyboard can reach its links; Enter does. It saves when
  * you leave it (or ⌘↵); Escape drops the change. An empty brief is the text field itself. A task's brief, and a project's.
  */
-export function BriefEditor({ value, onSave, placeholder = 'Add a brief…' }: { value: string; onSave: (d: string) => Promise<unknown>; placeholder?: string }) {
+export function BriefEditor({ value, onSave, placeholder = 'Add a brief…', fail }: {
+  value: string;
+  /** Rejects when the save fails, so the brief goes back to what was saved. */
+  onSave: (d: string) => Promise<unknown>;
+  placeholder?: string;
+  /** What the toast says when the save fails. */
+  fail?: string;
+}) {
   const { actors } = useWs();
-  const edit = useInlineEdit({ value, onSave, multiline: true, allowEmpty: true, normalize: (s) => s.trimEnd() });
+  const edit = useInlineEdit({ value, onSave, fail, multiline: true, allowEmpty: true, normalize: (s) => s.trimEnd() });
   if (edit.editing || !edit.shown.trim()) {
     const { ref, ...field } = edit.fieldProps;
     return <DocBody textareaRef={ref} {...field} className="td-brief-input" aria-label="Brief" rows={1} placeholder={placeholder} />;

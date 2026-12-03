@@ -9,7 +9,7 @@ import { BriefEditor } from '../../components/BriefEditor';
 import { ErrorBoundary } from '../../components/ErrorBoundary';
 import { FileViewerHost } from '../../components/FileViewer';
 import { HandIcon, I, Icon } from '../../components/icons';
-import { DocTitle } from '../../components/Meta';
+import { TabTitle } from '../../components/Meta';
 import { subtaskOf } from '../../components/NewTask';
 import { Shell, useNewTaskHere, useShell } from '../../components/Shell';
 import { useTaskCommands, type TaskCommands } from '../../components/TaskCommands';
@@ -18,7 +18,7 @@ import { keys, prefetchTask, prefetchTaskOnHover, useProjects, useTask, useWs } 
 import { useInlineEdit, useQueryView } from '../../hooks';
 import { taskNav, useHotkeys, type ShortcutName } from '../../shortcuts';
 import { toast } from '../../toast';
-import { AutoTextarea, Chip, Crumbs, IconButton, LinkButton, PageError, shortcutHint } from '../../ui';
+import { Chip, Crumbs, DocTitle, IconButton, LinkButton, PageError, shortcutHint } from '../../ui';
 import { Aside, type TaskPatch } from './Aside';
 import { Criteria } from './Criteria';
 import { MoreMenu } from './MoreMenu';
@@ -55,7 +55,7 @@ function TaskView() {
   const qc = useQueryClient();
   useEffect(() => prefetchTask(qc, ws, ref), [qc, ws, ref]);
   const view = useQueryView(task, () => false);
-  const title = <DocTitle title={task.data ? `${task.data.ref} ${task.data.title}` : ref} />;
+  const title = <TabTitle title={task.data ? `${task.data.ref} ${task.data.title}` : ref} />;
   if (view === 'error') {
     const missing = task.error instanceof ApiError && task.error.status === 404;
     return (
@@ -182,8 +182,7 @@ function TitleEditor({ title, onSave }: { title: string; onSave: (t: string) => 
   const { fieldProps: { ref, ...field } } = useInlineEdit({ value: title, onSave });
   return (
     <h1 className="td-title-h">
-      {/* A textarea, not DocTitle's input: a long title wraps. `td-title` keeps the phone's 16px rule off it. */}
-      <AutoTextarea textareaRef={ref} {...field} className="doc-title page td-title" aria-label="Title" rows={1} spellCheck />
+      <DocTitle wrap size="page" textareaRef={ref} {...field} className="td-title" aria-label="Title" spellCheck />
     </h1>
   );
 }

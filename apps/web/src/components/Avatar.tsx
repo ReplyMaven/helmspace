@@ -139,16 +139,20 @@ export function AvatarStack(props: { actors: ActorRef[]; max?: number; size?: nu
 }
 
 /** The dashed circle where an assignee would be. */
-export function Unassigned({ size = 20 }: { size?: number }) {
-  return <span className="unassigned" style={size === 20 ? undefined : { width: size, height: size }}><span className="sr">Unassigned</span></span>;
+export function Unassigned({ size = 20, quiet }: { size?: number; /** The word beside it already says so: nothing for screen readers. */ quiet?: boolean }) {
+  return (
+    <span className="unassigned" aria-hidden={quiet || undefined} style={size === 20 ? undefined : { width: size, height: size }}>
+      {!quiet && <span className="sr">Unassigned</span>}
+    </span>
+  );
 }
 
 /** A person (or agent) in a short list: who can see a project, who was added. `note` is a quiet word on the right. */
-export function PersonRow({ actor, label, note, onRemove, removeLabel }: {
-  actor: Pick<ActorRef, 'id' | 'name' | 'kind' | 'app' | 'avatarUrl'>; label?: ReactNode; note?: ReactNode; onRemove?: () => void; removeLabel?: string;
+export function PersonRow({ actor, label, note, onRemove, removeLabel, className }: {
+  actor: Pick<ActorRef, 'id' | 'name' | 'kind' | 'app' | 'avatarUrl'>; label?: ReactNode; note?: ReactNode; onRemove?: () => void; removeLabel?: string; className?: string;
 }) {
   return (
-    <div className="lrow sm person-row">
+    <div className={className ? `lrow sm person-row ${className}` : 'lrow sm person-row'}>
       <Avatar actor={actor} />
       <span className="ellipsis grow">{label ?? actor.name}</span>
       {note && <span className="caption">{note}</span>}

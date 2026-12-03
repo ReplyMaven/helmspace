@@ -15,8 +15,7 @@
 /* Title, brief and parent */
 .td-intro { display: flex; flex-direction: column; gap: 14px; }
 .td-title-h { margin: 0; display: flex; }
-/* On the doc title's type: a textarea, so a long title wraps. */
-.td-title { display: block; margin: 0; resize: none; overflow: hidden; border-radius: var(--r-sm); }
+.td-title { border-radius: var(--r-sm); }
 /* The editing fill spreads past the text with a shadow, so the text never moves. */
 .td-title:focus-visible { box-shadow: 0 0 0 6px var(--bg-input); background: var(--bg-input); }
 .td-brief { position: relative; border-radius: var(--r); }
@@ -49,8 +48,6 @@
 .td-criteria .cr-row > .cr-owner { margin-top: 4px; }
 .td-criteria.read-only .cr-row:hover { background: none; }
 .td-owner-none { flex: none; width: 20px; }
-/* The add row asks who checks the new one once there is something to check (or someone was already picked). */
-.cr-new:has(> .cr-input:placeholder-shown) > .td-owner:not(.set) { display: none; }
 
 /* Activity: one continuous rail behind the avatars, from the first event down to the comment box */
 .td-activity { gap: 16px; }
@@ -83,7 +80,6 @@
 .td-edited { color: var(--text-4); font-size: var(--fs-sm); }
 /* A comment's ⋯ menu beside its name line (revealed by its row); it stays while its menu is open. */
 .td-more { margin-top: -4px; }
-.td-more[aria-expanded='true'] { opacity: 1; }
 /* A comment being edited: its words turn into the field, in the same type and place, with nothing around them. */
 .td-edit { position: relative; display: flex; flex-direction: column; gap: 10px; }
 .td-edit-input {

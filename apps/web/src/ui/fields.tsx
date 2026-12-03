@@ -1,4 +1,4 @@
-import { useId, useRef, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref, type RefObject } from 'react';
+import { useId, useRef, type ComponentProps, type KeyboardEvent, type ReactElement, type ReactNode, type Ref, type RefObject } from 'react';
 import { I, Icon } from '../components/icons';
 import { keyHandler } from '../hooks';
 import { useFitHeight } from '../lib';
@@ -56,7 +56,7 @@ export function Hint({ children, className }: { children: ReactNode; className?:
  * A search box. `menu`: at the top of a menu or picker. `bar`: a page's own search, filled. `bare`: the whole top of a
  * dialog (the command palette), with no box. Enter picks the first match; ↓ moves into the list (the Popover does that).
  */
-export function SearchField({ variant = 'menu', value, onChange, label, placeholder, icon = I.search, onEnter, onKeyDown, onClear, inputRef, autoFocus, className, ...rest }: {
+export function SearchField({ variant = 'menu', value, onChange, label, placeholder, icon = I.search, onEnter, onKeyDown, onClear, inputRef, autoFocus, end, className, ...rest }: {
   variant?: 'menu' | 'bare' | 'bar'; value: string; onChange: (v: string) => void; label: string; placeholder: string;
   icon?: string; onEnter?: () => void; onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
   /** Shows an × while there is text. */
@@ -64,6 +64,8 @@ export function SearchField({ variant = 'menu', value, onChange, label, placehol
   inputRef?: Ref<HTMLInputElement>;
   /** Takes focus when it appears (sets data-autofocus; dialogs and popovers honour it). */
   autoFocus?: boolean;
+  /** At the field's end, after the clear button (a key cap). */
+  end?: ReactNode;
   className?: string;
 } & Pick<ComponentProps<'input'>, 'id' | 'role' | 'aria-controls' | 'aria-activedescendant' | 'aria-expanded' | 'aria-autocomplete' | 'onFocus' | 'onBlur'>) {
   const enter = keyHandler({ enter: onEnter });
@@ -77,6 +79,7 @@ export function SearchField({ variant = 'menu', value, onChange, label, placehol
       {onClear && value && (
         <button type="button" className="x-btn" aria-label="Clear search" onClick={onClear}><Icon d={I.x} size={10} sw={1.6} /></button>
       )}
+      {end}
     </label>
   );
 }
@@ -98,12 +101,25 @@ export function AutoTextarea({ value, onModEnter, textareaRef, onKeyDown, classN
   );
 }
 
+type TitleSize = { size?: 'dialog' | 'page' };
+type LineTitle = Omit<ComponentProps<'input'>, 'size'> & TitleSize & { wrap?: false };
+type WrapTitle = Omit<Parameters<typeof AutoTextarea>[0], 'wrap'> & TitleSize & { wrap: true };
+
 /**
  * A title typed where it will show, with no box: `dialog` (18px, a new project or schedule) or `page` (26px, a task's
- * own title).
+ * own title). `wrap` makes it a textarea that grows, so a long title wraps instead of scrolling sideways (line breaks
+ * are the caller's to drop, as `useInlineEdit` does).
  */
-export function DocTitle({ size = 'dialog', className, ...rest }: Omit<ComponentProps<'input'>, 'size'> & { size?: 'dialog' | 'page' }) {
-  return <input type="text" autoComplete="off" {...rest} className={cx('doc-title', size, className)} />;
+export function DocTitle(props: LineTitle): ReactElement;
+export function DocTitle(props: WrapTitle): ReactElement;
+export function DocTitle(props: LineTitle | WrapTitle): ReactElement {
+  const cls = cx('doc-title', props.size ?? 'dialog', props.wrap && 'wrap', props.className);
+  if (props.wrap) {
+    const { size: _s, className: _c, wrap: _w, ...rest } = props;
+    return <AutoTextarea autoComplete="off" {...rest} className={cls} />;
+  }
+  const { size: _s, className: _c, wrap: _w, ...rest } = props;
+  return <input type="text" autoComplete="off" {...rest} className={cls} />;
 }
 
 /** A brief or description typed where it will show, with no box. It grows with its text; ⌘↵ submits. */

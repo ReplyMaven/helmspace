@@ -1,30 +1,13 @@
-import { useQueryClient, type UseQueryResult } from '@tanstack/react-query';
+import type { UseQueryResult } from '@tanstack/react-query';
 import { useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { api, ApiError, wsPath } from '../../api';
 import { RowMenu } from '../../components/RowMenu';
-import { keys, refreshActive, useWs } from '../../data';
-import { useAsyncForm, useInlineEdit, useOptimisticSave, useQueryView, useWsAction } from '../../hooks';
+import { useAsyncForm, useInlineEdit, useOptimisticSave, useQueryView } from '../../hooks';
 import { when } from '../../lib';
-import { toast } from '../../toast';
 import {
   Button, Card, CardEmpty, CardLoading, ErrorText, Field, ListRow, LoadError, MenuItem, MenuSep, RowText, Section, Switch, TextInput,
 } from '../../ui';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
-
-/**
- * Marks the workspace's data stale and waits for what is on screen to refetch, so a change is already there when the
- * toast about it appears. For forms (`useAsyncForm`), which do not refresh on their own; actions get this from
- * `useWsAction`'s `settle`.
- */
-export function useSettle() {
-  const { ws } = useWs();
-  const qc = useQueryClient();
-  return () => {
-    void qc.invalidateQueries({ queryKey: keys.ws(ws), refetchType: 'none' });
-    return refreshActive(qc, ws);
-  };
-}
 
 /** Quiet text at a row's end: a role, a state, who can change it. Amber when it `warn`s. */
 export function RowNote({ warn, className, children }: { warn?: boolean; className?: string; children: ReactNode }) {
@@ -84,27 +67,8 @@ export function InlineForm({ label, hideLabel, hint, error, onSubmit, className,
   );
 }
 
-type NamedKind = 'projects' | 'labels';
 type Named = { id: string; name: string; archived_at: number | null };
-
-/** Saves a project or label change. A clash with an existing name points at the archived one when that is the clash. */
-export function useNamedEdits(kind: NamedKind, rows: Named[]) {
-  const { ws } = useWs();
-  const { run: act } = useWsAction();
-  const one = kind === 'projects' ? 'project' : 'label';
-  /** What to say about a name clash; undefined for any other failure. */
-  const clash = (e: unknown, name: string) => {
-    if (!(e instanceof ApiError) || e.code !== 'conflict') return undefined;
-    const hidden = rows.some((r) => r.archived_at && r.name.toLowerCase() === name.toLowerCase());
-    return hidden ? `An archived ${one} is already named “${name}”. Restore it under Archived instead.` : `There is already a ${one} named “${name}”.`;
-  };
-  /** The change itself, for a hook that saves and reports on its own (an inline rename). */
-  const save = (id: string, patch: Record<string, unknown>) => api.patch(wsPath(ws, `/${kind}/${id}`), patch);
-  /** Saves and says how it went. Resolves true when it worked. */
-  const run = (id: string, patch: Record<string, unknown>, ok?: string) =>
-    act(() => save(id, patch), { ok, settle: true, key: id, error: (e) => clash(e, String(patch.name ?? '')) });
-  return { one, clash, save, run };
-}
+type NamedKind = 'projects' | 'labels';
 
 /** `picker` gets the name typed so far, so a project's glyph can follow it. `onAdd` throws when it fails. */
 export function AddNamed({ one, placeholder, picker, onAdd, clash }: {
@@ -112,16 +76,15 @@ export function AddNamed({ one, placeholder, picker, onAdd, clash }: {
   clash: (e: unknown, name: string) => string | undefined;
 }) {
   const [name, setName] = useState('');
-  const settle = useSettle();
   const typed = name.trim();
   const form = useAsyncForm(async () => {
     await onAdd(typed);
-    await settle();
     return typed;
   }, {
-    fallback: 'Could not add it',
+    fallback: 'Could not add it', settle: true,
     error: (e) => clash(e, typed),
-    onDone: (n) => { setName((cur) => (cur.trim() === n ? '' : cur)); toast(`Added ${n}`); },
+    ok: (n) => `Added ${n}`,
+    onDone: (n) => setName((cur) => (cur.trim() === n ? '' : cur)),
   });
   return (
     <Section title={`Add a ${one}`}>

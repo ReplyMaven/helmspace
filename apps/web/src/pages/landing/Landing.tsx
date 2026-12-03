@@ -348,12 +348,12 @@ function DeskVignette() {
       <Typed text={DESK} tokens={p.tokens} />
       <div className="lp-nt-desc">Add a description</div>
       <div className="lp-nt-props">
-        <span className="ctl-chip"><StatusIcon status="todo" /><span className="ctl-ph">Queued</span></span>
-        <span className="ctl-chip"><PriorityIcon priority={2} />High</span>
-        <span className="ctl-chip"><Avatar actor={CLAUDE} size={16} /><span>Claude</span></span>
-        <span className="ctl-chip"><ProjectMark project={LAUNCH} size={13} /><span>Launch</span></span>
-        <span className="ctl-chip"><span className="label-pill"><span className="label-dot" style={{ background: BLOG.color }} />blog</span></span>
-        {p.dueDate && <span className="ctl-chip"><Icon d={I.calendar} size={14} color="var(--text-3)" /><span>Due {shortDate(p.dueDate)}</span></span>}
+        <span className="chip"><StatusIcon status="todo" /><span className="ctl-ph">Queued</span></span>
+        <span className="chip"><PriorityIcon priority={2} />High</span>
+        <span className="chip"><Avatar actor={CLAUDE} size={16} /><span>Claude</span></span>
+        <span className="chip"><ProjectMark project={LAUNCH} size={13} /><span>Launch</span></span>
+        <span className="chip"><span className="label-pill"><span className="label-dot" style={{ background: BLOG.color }} />blog</span></span>
+        {p.dueDate && <span className="chip"><Icon d={I.calendar} size={14} color="var(--text-3)" /><span>Due {shortDate(p.dueDate)}</span></span>}
       </div>
       <div className="lp-nt-foot">
         <span className="lp-nt-check"><span className="ctl-box" /><span className="hide-sm">Needs my review before it’s done</span><span className="show-sm">Needs my review</span></span>
@@ -389,12 +389,12 @@ function PhoneVignette() {
         </div>
         <div className="lp-nt-desc">Add a description</div>
         <div className="lp-nt-props chip-row">
-          <span className="ctl-chip"><StatusIcon status="todo" /><span className="ctl-ph">Queued</span></span>
-          <span className="ctl-chip"><PriorityIcon priority={1} />Urgent</span>
-          <span className="ctl-chip"><Icon d={I.people} size={13} color="var(--text-4)" /><span className="ctl-ph">Assign</span></span>
-          <span className="ctl-chip"><ProjectIcon icon={null} color="var(--text-5)" size={13} /><span className="ctl-ph">Project</span></span>
-          <span className="ctl-chip"><Icon d={I.tag} size={13} color="var(--text-4)" /><span className="ctl-ph">Labels</span></span>
-          {p.dueDate && <span className="ctl-chip"><Icon d={I.calendar} size={14} color="var(--text-3)" /><span>Due {shortDate(p.dueDate)}</span></span>}
+          <span className="chip"><StatusIcon status="todo" /><span className="ctl-ph">Queued</span></span>
+          <span className="chip"><PriorityIcon priority={1} />Urgent</span>
+          <span className="chip"><Icon d={I.people} size={13} color="var(--text-4)" /><span className="ctl-ph">Assign</span></span>
+          <span className="chip"><ProjectIcon icon={null} color="var(--text-5)" size={13} /><span className="ctl-ph">Project</span></span>
+          <span className="chip"><Icon d={I.tag} size={13} color="var(--text-4)" /><span className="ctl-ph">Labels</span></span>
+          {p.dueDate && <span className="chip"><Icon d={I.calendar} size={14} color="var(--text-3)" /><span>Due {shortDate(p.dueDate)}</span></span>}
         </div>
         <div className="lp-nt-foot">
           <span className="lp-nt-check"><span className="ctl-box" />Needs my review</span>

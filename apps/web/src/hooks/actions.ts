@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { keys, refreshActive, useWs } from '../data';
+import { keys, refreshActive, useWs, useWsMaybe } from '../data';
 import { errorMessage, usePending } from '../lib';
 import { toast } from '../toast';
 
@@ -28,6 +28,8 @@ export interface WsActionOptions {
    * list passes the row's id, so two rows can save at once. Default: one at a time.
    */
   key?: string;
+  /** No toasts, either way: work the person did not ask for (marking a task seen). */
+  silent?: boolean;
 }
 
 /**
@@ -61,7 +63,8 @@ export function useWsAction() {
     if (opts.settle) await refreshActive(qc, ws);
     busy.current.delete(key);
     if (alive.current) setPending(busy.current.size > 0);
-    if (failure) toast(opts.error?.(failure.e) ?? errorMessage(failure.e, opts.fail ?? 'Could not save. Try again.'));
+    if (opts.silent) { /* nothing to say */ }
+    else if (failure) toast(opts.error?.(failure.e) ?? errorMessage(failure.e, opts.fail ?? 'Could not save. Try again.'));
     else if (opts.ok) toast(opts.ok);
     return !failure;
   }, [qc, ws, alive]);
@@ -104,22 +107,41 @@ export function useOptimisticSave<T>(server: T, save: (v: T) => Promise<unknown>
 }
 
 /**
+ * Marks the workspace's data stale and waits for what is on screen to refetch, so a change is already there when the
+ * toast about it appears. Outside a workspace (sign-in) it does nothing.
+ */
+export function useWsSettle() {
+  const ctx = useWsMaybe();
+  const qc = useQueryClient();
+  const ws = ctx?.ws;
+  return useCallback(async () => {
+    if (!ws) return;
+    void qc.invalidateQueries({ queryKey: keys.ws(ws), refetchType: 'none' });
+    await refreshActive(qc, ws);
+  }, [qc, ws]);
+}
+
+/**
  * A form's submit: one at a time, busy while it runs, and the failure as `error` to show under the form (a form says
- * what went wrong where you are looking, rather than in a toast). `onDone` gets the result; it runs even when the form
- * has gone by then, since the work went through. `submit` resolves true when it worked.
+ * what went wrong where you are looking, rather than in a toast). With `settle`, the workspace refetches before it
+ * counts as done, as `useWsAction`'s does. `ok` is the toast then; `onDone` gets the result, and runs even when the
+ * form has gone by then, since the work went through. `submit` resolves true when it worked.
  */
 export function useAsyncForm<T>(submit: () => Promise<T>, opts: {
   /** The message when the error carries none of its own. */
   fallback?: string;
   error?: (e: unknown) => string | undefined;
+  settle?: boolean;
+  ok?: string | ((r: T) => string);
   onDone?: (r: T) => void;
 } = {}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const running = useRef(false);
   const alive = useAlive();
-  const latest = useRef({ submit, opts });
-  latest.current = { submit, opts };
+  const settle = useWsSettle();
+  const latest = useRef({ submit, opts, settle });
+  latest.current = { submit, opts, settle };
 
   const run = useCallback(async (): Promise<boolean> => {
     if (running.current) return false;
@@ -129,6 +151,7 @@ export function useAsyncForm<T>(submit: () => Promise<T>, opts: {
     let r: T;
     try {
       r = await latest.current.submit();
+      if (latest.current.opts.settle) await latest.current.settle();
     } catch (e) {
       const o = latest.current.opts;
       if (alive.current) setError(o.error?.(e) ?? errorMessage(e, o.fallback));
@@ -137,7 +160,9 @@ export function useAsyncForm<T>(submit: () => Promise<T>, opts: {
       running.current = false;
       if (alive.current) setBusy(false);
     }
-    latest.current.opts.onDone?.(r);
+    const { ok, onDone } = latest.current.opts;
+    if (ok) toast(typeof ok === 'function' ? ok(r) : ok);
+    onDone?.(r);
     return true;
   }, [alive]);
 

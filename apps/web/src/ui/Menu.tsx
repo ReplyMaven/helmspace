@@ -1,8 +1,8 @@
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { HTMLAttributes, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { I, Icon } from '../components/icons';
 import type { ShortcutName } from '../shortcuts';
-import { Kbd } from './Button';
+import { ariaKeys, Kbd } from './Button';
 
 /** ↑ ↓ Home End move between a menu's items. */
 export function menuKeys(e: KeyboardEvent<HTMLElement>) {
@@ -43,10 +43,14 @@ type MenuItemProps = {
   digit?: string;
   id?: string;
   title?: string;
-};
+  /** The option `useActiveOption` has active (a listbox's `aria-selected`). */
+  selected?: boolean;
+  /** It opens a submenu or picker: whether that is open. */
+  expanded?: boolean;
+} & Omit<HTMLAttributes<HTMLElement>, 'role' | 'children' | 'className' | 'onSelect' | 'title' | 'id'>;
 
 /** One row of a menu or picker. Hover and keyboard focus give it the same raised fill. */
-export function MenuItem({ icon, label, hint, kbd, checked, danger, role, onSelect, to, href, disabled, after, className, digit, id, title }: MenuItemProps) {
+export function MenuItem({ icon, label, hint, kbd, checked, danger, role, onSelect, to, href, disabled, after, className, digit, id, title, selected, expanded, ...rest }: MenuItemProps) {
   const r = role ?? (checked === undefined ? 'menuitem' : 'menuitemcheckbox');
   const cls = ['menu-item', danger && 'danger', className].filter(Boolean).join(' ');
   const body = (
@@ -59,15 +63,21 @@ export function MenuItem({ icon, label, hint, kbd, checked, danger, role, onSele
       {digit && <span aria-hidden="true" className="menu-key">{digit}</span>}
     </>
   );
-  const state = { role: r, id, title, 'aria-checked': checked === undefined || r === 'menuitem' ? undefined : checked, 'aria-keyshortcuts': digit };
+  const state = {
+    ...rest, role: r, id, title,
+    'aria-checked': checked === undefined || r === 'menuitem' || r === 'option' ? undefined : checked,
+    'aria-selected': r === 'option' ? (selected ?? checked ?? false) : undefined,
+    'aria-expanded': expanded,
+    'aria-keyshortcuts': digit ?? ariaKeys(kbd),
+  };
   if (to && !disabled) return <Link to={to} className={cls} {...state} onClick={onSelect}>{body}</Link>;
   if (href && !disabled) return <a href={href} target="_blank" rel="noreferrer" className={cls} {...state} onClick={onSelect}>{body}</a>;
   return <button type="button" className={cls} disabled={disabled} {...state} onClick={onSelect}>{body}</button>;
 }
 
 /** Names the group of items under it. */
-export function MenuHeading({ children }: { children: ReactNode }) {
-  return <span className="menu-heading" role="presentation">{children}</span>;
+export function MenuHeading({ children, className, title }: { children: ReactNode; className?: string; title?: string }) {
+  return <span className={className ? `menu-heading ${className}` : 'menu-heading'} role="presentation" title={title}>{children}</span>;
 }
 
 /** What a menu says when nothing matches or there is nothing to pick. */

@@ -1,11 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { suggestProjectIcon } from '@helmspace/core/project-icons';
 import { api, ApiError, wsPath } from '../api';
-import { refreshActive, useWs } from '../data';
+import { useWs } from '../data';
 import { useAsyncForm } from '../hooks';
-import { toast } from '../toast';
 import { Caption, DocBody, DocTitle, ErrorText, FormDialog } from '../ui';
 import { SWATCHES } from './ColorPicker';
 import { AccessChoice, ProjectMembers } from './ProjectAccess';
@@ -14,7 +12,6 @@ import { ProjectIconPicker } from './ProjectIcon';
 /** Mounted only while open, so every project starts blank (with a random color). */
 export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const { ws, info } = useWs();
-  const qc = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [color, setColor] = useState(() => SWATCHES[Math.floor(Math.random() * SWATCHES.length)]!);
@@ -28,14 +25,12 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
 
   const form = useAsyncForm(async () => {
     const project = await api.post<{ id: string; name: string }>(wsPath(ws, '/projects'), { name: n, color, icon, ...(brief.trim() ? { description: brief } : {}), ...(isPrivate ? { private: true, memberIds } : {}) });
-    await refreshActive(qc, ws);
     return project;
   }, {
-    fallback: 'Could not create the project. Try again.',
+    fallback: 'Could not create the project. Try again.', settle: true, ok: (project) => `Created ${project.name}`,
     error: (e) => (e instanceof ApiError && e.code === 'conflict' ? `There is already a project named “${n}”. If it is archived, restore it from Projects.` : undefined),
     onDone: (project) => {
       onClose();
-      toast(`Created ${project.name}`);
       navigate(`/w/${ws}/projects/${project.id}`);
     },
   });

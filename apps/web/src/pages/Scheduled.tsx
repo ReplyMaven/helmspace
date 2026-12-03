@@ -1,22 +1,20 @@
-import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, wsPath, type Schedule } from '../api';
 import { AvatarStack, Unassigned } from '../components/Avatar';
 import { Group } from '../components/Group';
 import { I, Icon, RunningIcon, StatusIcon } from '../components/icons';
-import { AssigneePicker, PriorityPicker, ProjectPicker } from '../components/pickers';
+import { AssigneePicker, PriorityPicker, ProjectPicker, useInsiders } from '../components/pickers';
 import { RowMenu } from '../components/RowMenu';
 import { PageHeader } from '../components/Shell';
-import { keys, refreshActive, useProjects, useSchedules, useWs } from '../data';
+import { useSchedules, useWs } from '../data';
 import { useAsyncForm, useMenuSearch, useOptimisticSave, useQueryView, useWsAction } from '../hooks';
 import { assigneeUnits, browserTimezone, describeRule, joinNames, parseRule, unitLabel, wallParts, zonedTime } from '../lib';
-import { toast } from '../toast';
 import {
   Button, Caption, DatePicker, DocBody, DocTitle, Empty, ErrorText, Field, FormDialog, ListRow, LoadError, MenuEmpty, MenuItem, MenuList,
   Popover, RowText, SearchField, Select, Skel, SkeletonRows, Switch, TextInput, TimePicker, useConfirm, usePopover,
 } from '../ui';
-import { DocTitle as TabTitle } from '../components/Meta';
+import { TabTitle } from '../components/Meta';
 
 const PLAY = 'M5 3.5v9l7-4.5z';
 
@@ -68,8 +66,7 @@ const SKELETON = [62, 48, 70, 54];
 function ScheduledSkeleton() {
   return (
     <SkeletonRows label="Loading scheduled tasks" className="list" widths={SKELETON}
-      row={(w) => {
-        const i = SKELETON.indexOf(w);
+      row={(w, i) => {
         return (
           <ListRow density="lg" className="sched-row">
             <Skel shape="square" w={16} i={i} className="sched-skel-icon" />
@@ -104,7 +101,7 @@ function ScheduleRow({ schedule: s, onEdit }: { schedule: Schedule; onEdit: () =
         </span>
       </button>
       <span className="sched-who hide-sm">
-        {who.length > 0 ? <AvatarStack actors={who} /> : <span aria-hidden="true"><Unassigned /></span>}
+        {who.length > 0 ? <AvatarStack actors={who} /> : <Unassigned quiet />}
         <span className="ellipsis">{whoText}</span>
       </span>
       <span className={paused || !next ? 'sched-next dim hide-sm' : 'sched-next hide-sm'}>
@@ -182,15 +179,8 @@ const clock = (time: string) => `${Number(time.slice(0, 2))}:${time.slice(3)}`;
 
 function ScheduleDialog({ schedule: existing, onClose }: { schedule: Schedule | null; onClose: () => void }) {
   const { ws, actors, info } = useWs();
-  const qc = useQueryClient();
-  const projects = useProjects(ws).data ?? [];
   // Moving the schedule into a private project drops assignees who could not see its tasks (your own agents come with you).
-  const insiders = (projectId: string | null, ids: string[]) => {
-    const p = projects.find((x) => x.id === projectId);
-    if (!p?.private) return ids;
-    const members = p.memberIds ?? [];
-    return ids.filter((id) => { const a = actors.get(id); return members.includes(a?.kind === 'agent' ? a.ownerId ?? '' : id); });
-  };
+  const insiders = useInsiders();
   const [initial] = useState(() => ({
     title: existing?.title ?? '', description: existing?.template.description ?? '', assigneeIds: existing?.template.assigneeIds ?? [],
     projectId: existing?.template.projectId ?? null, priority: existing?.template.priority ?? 0, timezone: existing?.timezone ?? browserTimezone(),
@@ -218,15 +208,11 @@ function ScheduleDialog({ schedule: existing, onClose }: { schedule: Schedule | 
       : { rrule: toRule(form) };
     const body = { title: form.title.trim(), template, timezone: form.timezone, ...when };
     await (existing ? api.patch(wsPath(ws, `/schedules/${existing.id}`), body) : api.post(wsPath(ws, '/schedules'), body));
-    // The list shows the change before the dialog closes, so it never looks like nothing happened.
-    void qc.invalidateQueries({ queryKey: keys.ws(ws), refetchType: 'none' });
-    await refreshActive(qc, ws);
   }, {
-    fallback: 'Could not save',
-    onDone: () => {
-      if (!existing) toast(`Created “${form.title.trim()}”`);
-      onClose();
-    },
+    // The list shows the change before the dialog closes, so it never looks like nothing happened.
+    fallback: 'Could not save', settle: true,
+    ok: existing ? undefined : `Created “${form.title.trim()}”`,
+    onDone: onClose,
   });
   /** What stops the form from saving, said before it tries. */
   const invalid = (): string | null => {
@@ -276,7 +262,7 @@ function ScheduleDialog({ schedule: existing, onClose }: { schedule: Schedule | 
     <>
       <FormDialog title={heading} width={640} bodyClassName="sf-body" onClose={onClose}
         form={{ busy: save.busy, onSubmit }} canSubmit={!!form.title.trim() && (!existing || dirty)}
-        submitLabel={existing ? 'Save' : 'Create'} busyLabel="Saving…" dirty={dirty}
+        submitLabel={existing ? 'Save' : 'Create'} busyLabel="Saving…" cancelLabel={created !== null && !dirty ? 'Done' : undefined} dirty={dirty}
         guard={{
           confirm: existing
             ? { title: 'Discard your changes?', body: `Your edits to “${existing.title}” are not saved yet.`, action: 'Discard', cancel: 'Keep editing' }
@@ -284,7 +270,7 @@ function ScheduleDialog({ schedule: existing, onClose }: { schedule: Schedule | 
         }}
         start={existing && (
           <>
-            <Button icon={PLAY} className="sf-run" disabled={runNow.pending || dirty} onClick={() => void run()} title={dirty ? 'Save your changes first' : undefined}>
+            <Button icon={PLAY} disabled={runNow.pending || dirty} onClick={() => void run()} title={dirty ? 'Save your changes first' : undefined}>
               {runNow.pending ? 'Running…' : 'Run now'}
             </Button>
             <RowMenu label={`More options for ${existing.title}`} align="start">
@@ -325,7 +311,7 @@ function ScheduleDialog({ schedule: existing, onClose }: { schedule: Schedule | 
             )}
             {form.repeat === 'once' && (
               <Field layout="row" label="Date">
-                <DatePicker className="ctl-chip md" label="Date" placeholder="Pick a date" value={form.date || null} onChange={(v) => setWhen({ date: v ?? '' })} />
+                <DatePicker className="ctl-select" label="Date" placeholder="Pick a date" value={form.date || null} onChange={(v) => setWhen({ date: v ?? '' })} />
               </Field>
             )}
             {form.repeat === 'custom' && (
@@ -348,7 +334,7 @@ function ScheduleDialog({ schedule: existing, onClose }: { schedule: Schedule | 
         <div className="sf-section">
           <Caption>Each run creates a task</Caption>
           <div className="row-wrap">
-            <AssigneePicker value={form.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds })} className="chip-btn" align="start" projectId={form.projectId}>
+            <AssigneePicker value={form.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds })} align="start" projectId={form.projectId}>
               {who.length ? <><AvatarStack actors={who} size={16} />{whoText}</> : <><Icon d={I.plus} size={12} />Assign each run to</>}
             </AssigneePicker>
             <ProjectPicker value={form.projectId} onChange={(projectId) => set({ projectId, assigneeIds: insiders(projectId, form.assigneeIds) })} />

@@ -10,11 +10,10 @@ import { isClosed, isLate, PROJECT_STATUS, PROJECT_STATUS_ORDER, ProgressRing, P
 import { RowMenu } from '../components/RowMenu';
 import { PageHeader, useShell } from '../components/Shell';
 import { canOpen, useProjects, useWs } from '../data';
-import { useInlineEdit, useOptimisticSave, useQueryView, useSessionState, useWsAction } from '../hooks';
+import { useInlineEdit, useNamedEdits, useOptimisticSave, useQueryView, useSessionState, useWsAction } from '../hooks';
 import { shortDate } from '../lib';
 import { Button, Empty, ListRow, LoadError, MenuItem, MenuSep, Popover, PrivateMark, Skel, SkeletonRows, TextInput } from '../ui';
-import { useNamedEdits } from './settings/ui';
-import { DocTitle as TabTitle } from '../components/Meta';
+import { TabTitle } from '../components/Meta';
 
 type GroupKey = ProjectStatus | 'archived';
 type Named = ReturnType<typeof useNamedEdits>;
@@ -111,7 +110,7 @@ function ProjectRow({ project: p, named }: { project: Project; named: Named }) {
         {member
           ? <ProjectIconPicker icon={look.icon} color={look.color} progress={p.progress} name={name.shown}
             onChange={(v) => setLook({ icon: v.icon ?? look.icon, color: v.color ?? look.color })} />
-          : <span className="pi-trigger" aria-hidden="true"><ProjectMark project={p} size={16} /></span>}
+          : <span className="pi-static" aria-hidden="true"><ProjectMark project={p} size={16} /></span>}
         {name.editing ? (
           <TextInput variant="inline" className="pl-rename" aria-label={`Name of ${p.name}`} maxLength={100} {...name.fieldProps} />
         ) : member ? (
@@ -165,8 +164,7 @@ const SKELETON = [46, 58, 38, 52];
 function ProjectsSkeleton() {
   return (
     <SkeletonRows label="Loading projects" className="list" widths={SKELETON}
-      row={(w) => {
-        const i = SKELETON.indexOf(w);
+      row={(w, i) => {
         return (
           <ListRow className="pl-row">
             <span className="pl-name"><Skel shape="square" w={16} i={i} className="pl-skel-icon" /><Skel w={`${w}%`} i={i} /></span>

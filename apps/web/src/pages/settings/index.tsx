@@ -1,10 +1,10 @@
 import { Navigate, useParams } from 'react-router-dom';
 import { I } from '../../components/icons';
-import { DocTitle } from '../../components/Meta';
+import { TabTitle } from '../../components/Meta';
 import { Shell } from '../../components/Shell';
 import { useCounts, useWs } from '../../data';
 import { isAdmin } from '../../lib';
-import { Count, NavItem } from '../../ui';
+import { Count, NavGroup, NavItem } from '../../ui';
 import { Agents } from './Agents';
 import { General } from './General';
 import { Github } from './Github';
@@ -41,17 +41,11 @@ function SettingsFrame() {
   };
   return (
     <>
-      <DocTitle title={`Settings · ${label}`} />
+      <TabTitle title={`Settings · ${label}`} />
       <nav aria-label="Settings" className="sidebar s-nav">
         <NavItem to={`/w/${ws}/tasks`} icon={I.back} label="Back to tasks" />
-        <div className="s-nav-group">
-          <span className="nav-heading">Workspace</span>
-          {SECTIONS.map(([k, l]) => item(k, l))}
-        </div>
-        <div className="s-nav-group">
-          <span className="nav-heading">Account</span>
-          {item('profile', 'Profile')}
-        </div>
+        <NavGroup heading="Workspace">{SECTIONS.map(([k, l]) => item(k, l))}</NavGroup>
+        <NavGroup heading="Account">{item('profile', 'Profile')}</NavGroup>
       </nav>
       <main className="settings-main">
         <div className="settings-inner">

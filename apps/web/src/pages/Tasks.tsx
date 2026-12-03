@@ -22,7 +22,7 @@ import { ProjectBrief, ProjectProperties } from '../components/ProjectProperties
 import { HeaderActions, PageHeader, useNewTaskHere, useShell } from '../components/Shell';
 import { canOpen, prefetchTaskOnHover, useActiveActors, useLabels, useProjects, useTasks, useWs } from '../data';
 import { ago, APP_NAMES, fullTime, STATUS, STATUS_ORDER } from '../lib';
-import { DocTitle as TabTitle } from '../components/Meta';
+import { TabTitle } from '../components/Meta';
 
 type View = 'all' | 'attention' | 'project';
 type Patch = Record<string, string>;
@@ -289,8 +289,7 @@ const SKELETON = [62, 48, 70, 40, 56, 66, 44];
 function ListSkeleton() {
   return (
     <SkeletonRows label="Loading tasks" className="list" widths={SKELETON} head={<GroupHeadSkel />}
-      row={(w) => {
-        const i = SKELETON.indexOf(w);
+      row={(w, i) => {
         return (
           <ListRow>
             <Skel w={14} h={12} i={i} />
@@ -378,7 +377,7 @@ function FilterChips({ row = false, assignee, label, project, onChange, onClear 
   const n = (assignee ? 1 : 0) + (project ? 1 : 0) + (label ? 1 : 0);
   // The dashed seat means No assignee only; someone the app no longer knows still gets a face.
   const face = assignee === 'none'
-    ? <Unassigned size={12} />
+    ? <Unassigned size={12} quiet />
     : <Avatar actor={a ?? { id: assignee, name: names.assignee(assignee), kind: 'user' }} size={14} />;
   return (
     <div ref={box} className={row ? 'filterrow' : 'hdr-filters hide-sm'} role="group" aria-label="Active filters">
