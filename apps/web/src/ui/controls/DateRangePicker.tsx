@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { shortDate } from '../../lib';
+import { MenuSep } from '../Menu';
 import { Popover, usePopover } from '../Popover';
 import { Calendar } from './DatePicker';
+import { arrowOpens } from './Select';
 import { longDay, validIso } from './dates';
 
 export interface DateRange { start: string | null; target: string | null }
@@ -25,6 +27,7 @@ export function DateRangePicker({ value, onChange, className, children }: {
     pop.toggle();
   };
   const done = () => pop.close();
+  const arrows = arrowOpens(pop.open, open);
   const save = (next: DateRange) => { if (next.start !== start || next.target !== target) onChange(next); };
   const pick = (iso: string | null) => {
     if (edge === 'start') {
@@ -46,7 +49,7 @@ export function DateRangePicker({ value, onChange, className, children }: {
     <>
       <button ref={pop.anchor} type="button" className={className} aria-haspopup="dialog" aria-expanded={pop.open}
         aria-label={`${label}: start ${said(start)}, target ${said(target)}`} onClick={open}
-        onKeyDown={(e) => { if (!pop.open && e.key === 'ArrowDown') { e.preventDefault(); open(); } }}>
+        onKeyDown={arrows}>
         {children}
       </button>
       <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} label={label} tabCycle align="start">
@@ -54,7 +57,7 @@ export function DateRangePicker({ value, onChange, className, children }: {
           {tab('start', 'Start', start)}
           {tab('target', 'Target', target)}
         </div>
-        <span className="menu-sep" />
+        <MenuSep />
         <Calendar key={edge} value={edge === 'start' ? start : target} onPick={pick} onClear={() => pick(null)} />
       </Popover>
     </>

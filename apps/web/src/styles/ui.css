@@ -232,23 +232,22 @@ kbd {
 [aria-checked='true'] > .track { background: var(--toggle-on); justify-content: flex-end; }
 [aria-checked='true'] > .track > .knob { background: var(--text); }
 
-/* Property chip */
+/* Property chip, drawn without a picker (the landing page, a date in a form). Pickers use Chip's .chip. */
 .ctl-chip {
-  display: inline-flex; align-items: center; gap: 8px; height: 28px; max-width: 100%; padding: 0 10px; border: 0;
-  border-radius: var(--r); background: var(--bg-chip); color: var(--text-2); font-size: 12px; white-space: nowrap; cursor: pointer; text-align: left;
+  display: inline-flex; align-items: center; gap: 6px; height: var(--h-chip); max-width: 100%; padding: 0 10px; border: 0;
+  border-radius: var(--r); background: var(--bg-chip); color: var(--text-2); font-size: var(--fs-sm); white-space: nowrap; cursor: pointer; text-align: left;
 }
 .ctl-chip:hover:not(:disabled), .ctl-chip[aria-expanded='true'] { background: var(--bg-chip-hover); color: var(--text); }
 .ctl-chip:disabled { opacity: 0.5; cursor: default; }
-/* md: the 36px size that lines up with Selects in a form. */
-.ctl-chip.md { height: 36px; padding: 0 12px; font-size: 13px; color: var(--text); }
+/* lg: the 36px size that lines up with Selects in a form. */
+.ctl-chip.lg { height: var(--h-lg); padding: 0 12px; font-size: var(--fs); color: var(--text); }
 .ctl-chip > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ctl-chip .avatar-stack { overflow: visible; }
+/* An empty property's name, and its icon. */
 .ctl-ph { color: var(--text-4); }
-/* "Sub-task of ENC-7" in New task, with an × that makes it a task of its own. */
-.ctl-chip.parent-chip { gap: 6px; padding-right: 4px; cursor: default; }
-.parent-chip-x { display: flex; align-items: center; justify-content: center; width: 20px; height: 20px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-4); cursor: pointer; }
-.parent-chip-x:hover { background: var(--bg-chip-hover); color: var(--text); }
-.ctl-chip:hover .ctl-ph, .ctl-select:hover .ctl-ph { color: var(--text-3); }
+.ctl-glyph { flex: none; display: flex; color: var(--text-4); }
+.ctl-glyph.set { color: var(--text-3); }
+.ctl-chip:hover .ctl-ph, .ctl-select:hover .ctl-ph, .chip.btnlike:hover .ctl-ph { color: var(--text-3); }
 /* A row of chips that scrolls rather than wraps, its end fading when there is more. Its container leaves --fade of room
    past the last chip. Empty, a chip is just its icon (it keeps its name for screen readers). */
 .chip-row {
@@ -259,24 +258,26 @@ kbd {
 .chip-row > * { flex: none; }
 .chip-row .ctl-ph { display: none; }
 /* Square, just its icon: an empty chip in a row, or a chip that is an icon button. */
-.chip-row .ctl-chip:has(> .ctl-ph), .ctl-chip.sq { aspect-ratio: 1; padding: 0; justify-content: center; }
+.chip-row :is(.ctl-chip, .chip):has(> .ctl-ph) { aspect-ratio: 1; padding: 0; justify-content: center; }
 /* "+2": the labels a chip has no room to name. */
 .chip-count { color: var(--text-4); }
 /* A label on a chip: its colour's dot, then its name. */
 .label-pill { display: inline-flex; align-items: center; gap: 6px; }
 .label-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; }
+/* Old name for a picker's chip; looks as Chip's .chip.btnlike does. */
 .chip-btn {
-  display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 0;
-  border-radius: var(--r); background: var(--bg-chip); color: var(--text-2); cursor: pointer; font-size: 12px;
+  display: inline-flex; align-items: center; gap: 6px; height: var(--h-chip); padding: 0 10px; border: 0;
+  border-radius: var(--r); background: var(--bg-chip); color: var(--text-2); cursor: pointer; font-size: var(--fs-sm);
 }
 .chip-btn:hover { background: var(--bg-chip-hover); color: var(--text); }
 
 /* Select trigger */
 .ctl-select {
-  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: 36px; padding: 0 8px 0 12px; border: 0;
-  border-radius: var(--r); background: var(--bg-chip); color: var(--text); font-size: 13px; white-space: nowrap; cursor: pointer; text-align: left;
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; height: var(--h-lg); padding: 0 8px 0 12px; border: 0;
+  border-radius: var(--r); background: var(--bg-chip); color: var(--text); font-size: var(--fs); white-space: nowrap; cursor: pointer; text-align: left;
 }
-.ctl-select.sm { height: 28px; gap: 6px; padding: 0 6px 0 10px; font-size: 12px; color: var(--text-2); }
+.ctl-select.sm { height: var(--h-chip); gap: 6px; padding: 0 6px 0 10px; font-size: var(--fs-sm); color: var(--text-2); }
+.ctl-chev { flex: none; display: flex; color: var(--text-4); }
 .ctl-select:hover:not(:disabled), .ctl-select[aria-expanded='true'] { background: var(--bg-chip-hover); color: var(--text); }
 .ctl-select:disabled { opacity: 0.5; cursor: default; }
 .ctl-val { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -290,12 +291,14 @@ kbd {
 .ctl-opt:hover, .ctl-opt.active { background: var(--hover-raised); }
 .ctl-opt:focus-visible { outline: none; background: var(--hover-raised); }
 .ctl-opt-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ctl-hint { flex: none; color: var(--text-4); font-size: 12px; }
+.ctl-hint { flex: none; color: var(--text-4); font-size: var(--fs-sm); }
 /* Label and hint share a line when they fit; a long hint drops to a second line instead of being cut off. */
 .ctl-opt-text { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; column-gap: 10px; padding: 6px 0; }
 .ctl-opt-text .ctl-opt-label { flex: 0 1 auto; }
 .ctl-opt-text .ctl-hint { flex: 0 1 auto; min-width: 0; white-space: normal; line-height: 1.4; }
-.ctl-opt-check { flex: none; width: 14px; display: flex; }
+.ctl-opt-check { flex: none; width: 14px; display: flex; color: var(--text-3); }
+/* Under a search box, the list scrolls on its own. */
+.ctl-time-list { max-height: min(240px, calc(var(--pop-avail, 300px) - 52px)); overflow-y: auto; }
 
 /* Checkbox, label included */
 /* The box sits on the first line of the label, so a label that wraps keeps its second line beside the box, not under it. */
@@ -317,17 +320,12 @@ kbd {
 .ctl-cal { width: 252px; }
 .ctl-cal-head { display: flex; align-items: center; gap: 2px; height: 32px; padding: 0 0 0 8px; }
 .ctl-cal-title { flex: 1 1 auto; font-weight: 500; color: var(--text); }
-.ctl-cal-nav {
-  flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--text-3);
-  display: flex; align-items: center; justify-content: center; cursor: pointer;
-}
-.ctl-cal-nav:hover { background: var(--bg-active); color: var(--text); }
 .ctl-cal table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.ctl-cal th { height: 26px; padding: 0; font-size: 11px; font-weight: 400; color: var(--text-4); text-align: center; }
+.ctl-cal th { height: 26px; padding: 0; font-size: var(--fs-xs); font-weight: 400; color: var(--text-4); text-align: center; }
 .ctl-cal td { padding: 1px; text-align: center; }
 .ctl-day {
   position: relative; width: 100%; height: 30px; padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--text-2);
-  font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer;
+  font-size: var(--fs-sm); font-variant-numeric: tabular-nums; cursor: pointer;
 }
 .ctl-day:hover { background: var(--bg-active); color: var(--text); }
 .ctl-day.out { color: var(--text-6); }
@@ -345,16 +343,16 @@ kbd {
 
 /* Text to copy and its Copy button: a link, or a one-line preview of a message. */
 .copy-field { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; border-radius: var(--r-lg); background: var(--bg-foot); }
-.copy-field-text { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-input.copy-field-text { color: var(--text); font-size: 12.5px; }
+.copy-field-text { flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text-3); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+input.copy-field-text { color: var(--text); }
 .cn-wait { margin-top: auto; display: flex; align-items: center; gap: 10px; color: var(--text-3); }
 .cn-wake { display: flex; flex-direction: column; gap: 8px; }
-.cn-wake h3 { margin: 0; font-size: 12px; font-weight: 400; color: var(--text-4); }
+.cn-wake h3 { margin: 0; font-size: var(--fs-sm); font-weight: 400; color: var(--text-4); }
 .cn-wake-list { border-radius: var(--r-lg); background: var(--bg-foot); display: flex; flex-direction: column; }
 .cn-wake-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 8px 0 14px; }
 .cn-wake-row + .cn-wake-row { box-shadow: inset 0 1px 0 var(--line-row); }
 .cn-wake-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.cn-wake-sub { color: var(--text-4); font-size: 12px; }
+.cn-wake-sub { color: var(--text-4); font-size: var(--fs-sm); }
 .cn-wake-sub.warn { color: var(--attention-text); }
 
 /* ---------------------------------------------------------------- Rows, cards, sections */

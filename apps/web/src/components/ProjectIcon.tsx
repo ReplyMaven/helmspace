@@ -1,10 +1,8 @@
-import { useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import type { Project } from '../api';
-import { I, Icon } from './icons';
-import { Popover, usePopover } from '../ui/Popover';
-import { SWATCHES, SWATCH_NAMES } from './ColorPicker';
-import { Switch } from '../ui/controls';
+import { useRovingFocus } from '../hooks';
+import { IconButton, MenuEmpty, Popover, SearchField, Switch, usePopover } from '../ui';
+import { Swatches } from './ColorPicker';
 
 type Glyph = { name: string; d: string; words: string };
 
@@ -114,7 +112,7 @@ const WEDGE = ['', 'M8 8V3.5A4.5 4.5 0 0 1 12.5 8Z', 'M8 8V3.5A4.5 4.5 0 0 1 8 1
 /** A status circle: -1 dashed (backlog), 0–3 quarters filled in, 4 done. */
 function StatusCircle({ q, color, size }: { q: number; color: string; size: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" style={{ flex: 'none' }}>
+    <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden="true" className="pi-svg">
       {q >= 4 ? (
         <>
           <circle cx="8" cy="8" r="7" fill={color} />
@@ -139,7 +137,7 @@ export function ProjectIcon({ icon, color, progress, size = 14 }: { icon: string
   if (icon && STATUS_Q[icon] !== undefined) return <StatusCircle q={STATUS_Q[icon]!} color={color} size={size} />;
   const g = icon ? GLYPHS[icon] : undefined;
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ flex: 'none' }}>
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true" className="pi-svg">
       {g ? <path d={g.d} stroke={color} strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
         : <circle cx="8" cy="8" r="5.75" stroke={color} strokeWidth="1.4" strokeDasharray="2.2 2.2" />}
     </svg>
@@ -152,15 +150,15 @@ export function ProjectMark({ project, size }: { project: Pick<Project, 'icon' |
 
 type Change = { icon?: string; color?: string };
 
-export function ProjectIconPicker({ icon, color, progress, onChange, name }: {
-  icon: string; color: string; progress?: { done: number; total: number }; onChange: (v: Change) => void; name?: string;
+/** `className` sizes the button where it sits (New project's, above the name). */
+export function ProjectIconPicker({ icon, color, progress, onChange, name, className }: {
+  icon: string; color: string; progress?: { done: number; total: number }; onChange: (v: Change) => void; name?: string; className?: string;
 }) {
   const pop = usePopover();
   return (
     <>
-      <button ref={pop.anchor} type="button" className="pi-trigger" aria-label={name ? `Icon of ${name}` : 'Project icon'} aria-haspopup="dialog" aria-expanded={pop.open} onClick={pop.toggle}>
-        <ProjectIcon icon={icon} color={color} progress={progress} size={16} />
-      </button>
+      <IconButton ref={pop.anchor} size="md" className={className ? `pi-trigger ${className}` : 'pi-trigger'} label={name ? `Icon of ${name}` : 'Project icon'}
+        aria-haspopup="dialog" aria-expanded={pop.open} onClick={pop.toggle} icon={<ProjectIcon icon={icon} color={color} progress={progress} size={16} />} />
       <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} label="Project icon" width={344} maxWidth={344} tabCycle>
         <IconGrid icon={icon} color={color} progress={progress} onChange={onChange} />
       </Popover>
@@ -172,6 +170,11 @@ type Cell = { id: string; name: string; words: string };
 const STATUS_CELLS: Cell[] = STATUSES.map(({ id, name, words }) => ({ id, name, words }));
 const GLYPH_ROWS: [string, Cell[]][] = GROUPS.map(([title, g]) => [title, Object.entries(g).map(([id, { name, words }]) => ({ id, name, words }))]);
 const ALL_CELLS = [...STATUS_CELLS, ...GLYPH_ROWS.flatMap(([, cells]) => cells)];
+const COLS = 10;
+
+const cellsIn = (ref: RefObject<HTMLElement | null>) => Array.from(ref.current?.querySelectorAll<HTMLElement>('.pi-cell') ?? []);
+/** The column focus is in, among `ref`'s cells. */
+const columnIn = (ref: RefObject<HTMLElement | null>) => Math.max(0, cellsIn(ref).indexOf(document.activeElement as HTMLElement)) % COLS;
 
 /** Search, colors, the status row (with "Follow tasks"), and the glyphs in rows of ten. Arrow keys move around the grid. */
 function IconGrid({ icon, color, progress, onChange }: { icon: string; color: string; progress?: { done: number; total: number }; onChange: (v: Change) => void }) {
@@ -187,6 +190,27 @@ function IconGrid({ icon, color, progress, onChange }: { icon: string; color: st
   // On a touch screen, opening the picker starts on the chosen icon rather than raising the keyboard for search.
   const [touch] = useState(() => matchMedia('(pointer: coarse)').matches);
 
+  const search = useRef<HTMLInputElement>(null);
+  const statusRow = useRef<HTMLDivElement>(null);
+  const glyphs = useRef<HTMLDivElement>(null);
+  const toSearch = () => search.current?.focus();
+  const statusKeys = useRovingFocus(statusRow, '.pi-cell', { cols: COLS, onExitUp: toSearch });
+  // The status row is shorter than the glyph rows: ↑ from the glyphs lands on the status in that column, or the last one.
+  const glyphKeys = useRovingFocus(glyphs, '.pi-cell', {
+    cols: COLS,
+    onExitUp: needle ? toSearch : () => { const s = cellsIn(statusRow); s[Math.min(columnIn(glyphs), s.length - 1)]?.focus(); },
+  });
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const t = e.target as Node;
+    if (statusRow.current?.contains(t)) {
+      if (e.key !== 'ArrowDown') { statusKeys(e); return; }
+      e.preventDefault();
+      cellsIn(glyphs)[columnIn(statusRow)]?.focus();
+    } else if (glyphs.current?.contains(t)) glyphKeys(e);
+    // ↓ in the search goes to the first cell.
+    else if (t === search.current) (needle ? glyphKeys : statusKeys)(e);
+  };
+
   const cell = (c: Cell) => (
     <button key={c.id} type="button" className="pi-cell" aria-label={c.name} title={c.name} aria-pressed={c.id === current}
       tabIndex={c.id === tabStop ? 0 : -1} data-autofocus={touch && !needle && c.id === tabStop ? '' : undefined} onClick={() => onChange({ icon: c.id })}>
@@ -194,53 +218,18 @@ function IconGrid({ icon, color, progress, onChange }: { icon: string; color: st
     </button>
   );
 
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const box = e.currentTarget;
-    const cells = Array.from(box.querySelectorAll<HTMLElement>('.pi-cell'));
-    const at = cells.indexOf(document.activeElement as HTMLElement);
-    const inSearch = document.activeElement === box.querySelector('input');
-    if (e.key === 'Enter' && inSearch) {
-      e.preventDefault();
-      if (hits[0]) onChange({ icon: hits[0].id });
-      return;
-    }
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
-    if (inSearch && e.key === 'ArrowDown') { e.preventDefault(); cells[0]?.focus(); return; }
-    if (at < 0) return;
-    e.preventDefault();
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { cells[at + (e.key === 'ArrowLeft' ? -1 : 1)]?.focus(); return; }
-    // Up and down go to the nearest cell in the row above or below (the status row is shorter than the others).
-    const top = (el: HTMLElement) => el.getBoundingClientRect().top;
-    const mid = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; };
-    const from = cells[at]!;
-    const down = e.key === 'ArrowDown';
-    const other = cells.filter((c) => (down ? top(c) > top(from) + 4 : top(c) < top(from) - 4));
-    if (!other.length) { if (!down) box.querySelector('input')?.focus(); return; }
-    const rowTop = down ? Math.min(...other.map(top)) : Math.max(...other.map(top));
-    const row = other.filter((c) => Math.abs(top(c) - rowTop) < 4);
-    row.sort((a, b) => Math.abs(mid(a) - mid(from)) - Math.abs(mid(b) - mid(from)))[0]?.focus();
-  };
-
   return (
     <div className="pi-pop" onKeyDown={onKeyDown}>
       {/* Search and colors stay put when a short window makes the grid scroll. */}
       <div className="pi-top">
-        <label className="pi-search">
-          <Icon d={I.search} size={14} sw={1.4} />
-          <span className="sr">Search icons</span>
-          <input type="text" autoComplete="off" spellCheck={false} placeholder="Search icons" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <div className="pi-swatches" role="group" aria-label="Color">
-          {SWATCHES.map((c) => (
-            <button key={c} type="button" className="pi-swatch" aria-label={SWATCH_NAMES[c] ?? c} aria-pressed={c === color} title={SWATCH_NAMES[c]}
-              style={{ background: c, boxShadow: c === color ? `0 0 0 2px var(--bg-raised), 0 0 0 4px ${c}` : 'none' }} onClick={() => onChange({ color: c })} />
-          ))}
-        </div>
+        <SearchField inputRef={search} value={query} onChange={setQuery} label="Search icons" placeholder="Search icons"
+          onEnter={() => { if (hits[0]) onChange({ icon: hits[0].id }); }} />
+        <Swatches value={color} onPick={(c) => onChange({ color: c })} />
       </div>
       {needle ? (
         hits.length
-          ? <div className="pi-grid" role="group" aria-label="Matching icons">{hits.map(cell)}</div>
-          : <p className="pi-empty">No icons match “{query.trim()}”</p>
+          ? <div ref={glyphs} className="pi-grid" role="group" aria-label="Matching icons">{hits.map(cell)}</div>
+          : <MenuEmpty>No icons match “{query.trim()}”</MenuEmpty>
       ) : (
         <>
           <div className="pi-section">
@@ -249,14 +238,16 @@ function IconGrid({ icon, color, progress, onChange }: { icon: string; color: st
               <Switch label="Follow tasks" showLabel className="pi-follow" on={follow}
                 onChange={() => onChange({ icon: follow ? STATUS_AT[quarters(progress)] : 'progress' })} />
             </div>
-            <div className="pi-grid" role="group" aria-label="Status">{STATUS_CELLS.map(cell)}</div>
+            <div ref={statusRow} className="pi-grid" role="group" aria-label="Status">{STATUS_CELLS.map(cell)}</div>
           </div>
-          {GLYPH_ROWS.map(([title, cells]) => (
-            <div key={title} className="pi-section">
-              <div className="pi-head">{title}</div>
-              <div className="pi-grid" role="group" aria-label={title}>{cells.map(cell)}</div>
-            </div>
-          ))}
+          <div ref={glyphs} className="pi-glyphs">
+            {GLYPH_ROWS.map(([title, cells]) => (
+              <div key={title} className="pi-section">
+                <div className="pi-head">{title}</div>
+                <div className="pi-grid" role="group" aria-label={title}>{cells.map(cell)}</div>
+              </div>
+            ))}
+          </div>
         </>
       )}
     </div>
