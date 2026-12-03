@@ -1492,8 +1492,11 @@ input.copy-field-text { color: var(--text); font-size: 12.5px; }
 .pa-member:hover .pa-remove, .pa-remove:focus-visible { color: var(--text); }
 .pa-access { color: var(--text-3); }
 .pa-icon { width: 20px; flex: none; display: flex; justify-content: center; }
-.np-access { display: flex; flex-direction: column; gap: 2px; }
-.np-label { padding: 0 8px 4px; color: var(--text-4); font-size: 12px; }
+/* Set off from the name and brief by a rule, as the schedule form's sections are. Its rows' fills reach 8px past the
+   text column, so the label, the icons and the name above all start on one line. */
+.np-access { display: flex; flex-direction: column; gap: 2px; padding-top: 14px; border-top: 1px solid var(--line); }
+.np-label { padding: 0 0 4px; color: var(--text-4); font-size: 12px; }
+.np-opt, .np-people { margin: 0 -8px; }
 .np-opt { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 8px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-2); text-align: left; cursor: pointer; }
 .np-opt svg { color: var(--text-4); }
 .np-opt:hover { background: var(--bg-hover-2); }
@@ -1533,9 +1536,10 @@ input.copy-field-text { color: var(--text); font-size: 12.5px; }
 .pb-body.clamped:not(:focus-within) { max-height: calc(6 * 23px); overflow: hidden; mask-image: linear-gradient(#000 50%, transparent); }
 .pb-more { margin: 6px 0 0 -6px; padding: 2px 6px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-3); font-size: 12px; cursor: pointer; }
 .pb-more:hover { background: var(--bg-active); color: var(--text); }
-/* The New project dialog's brief: an s-input that grows with what is typed, up to about ten lines. Its line height follows
-   the font size, which phones raise to 16px. */
-.np-brief { height: auto; min-height: 84px; max-height: 236px; padding: 8px 12px; line-height: 1.5; resize: none; overflow-y: auto; }
+/* The New project dialog: the icon sits above the name, flush with it, and the brief grows with what is typed. */
+.np-icon { width: 32px; height: 32px; margin-bottom: 4px; }
+.np-icon .pi-trigger { width: 32px; min-height: 32px; }
+.np-brief { min-height: 0; max-height: 40vh; resize: none; overflow-y: auto; }
 /* The Projects page */
 .pl-head { display: flex; flex: none; align-items: center; gap: 14px; height: 34px; padding: 0 8px 0 32px; color: var(--text-4); font-size: 12px; border-bottom: 1px solid var(--line-soft); }
 .pl-list { padding-top: 0; }

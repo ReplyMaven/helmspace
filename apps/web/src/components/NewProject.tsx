@@ -53,18 +53,19 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
     <Modal open onClose={onClose} label="New project" width={460}>
       <form onSubmit={(e) => { e.preventDefault(); void create(); }}>
         <DialogHead title="New project" onClose={onClose} />
-        <div className="dlg-body">
-          <div className="row">
-            <span className="pi-field"><ProjectIconPicker icon={icon} color={color} onChange={(v) => { if (v.icon) setPickedIcon(v.icon); if (v.color) setColor(v.color); }} /></span>
-            <input className="s-input" data-autofocus aria-label="Project name" maxLength={80} placeholder="Spring launch" value={name}
+        <div className="dlg-body sf-body">
+          {/* Written like the page it becomes: the icon, the name and the brief, with no boxes, as the schedule form does. */}
+          <div className="stack-sm">
+            <span className="pi-field np-icon"><ProjectIconPicker icon={icon} color={color} onChange={(v) => { if (v.icon) setPickedIcon(v.icon); if (v.color) setColor(v.color); }} /></span>
+            <input className="sf-title" data-autofocus aria-label="Project name" maxLength={80} placeholder="Project name" value={name}
               aria-invalid={!!error || undefined} aria-describedby={error ? 'np-error' : undefined}
               onChange={(e) => { setName(e.target.value); setError(''); }} />
+            {error && <p id="np-error" className="error-text" role="alert">{error}</p>}
+            <textarea ref={briefField} className="sf-brief np-brief" aria-label="Brief" rows={2} maxLength={20_000} spellCheck
+              placeholder="Add a brief: goals and context for this project" value={brief}
+              onChange={(e) => setBrief(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
           </div>
-          {error && <p id="np-error" className="error-text" role="alert">{error}</p>}
-          <textarea ref={briefField} className="s-input np-brief" aria-label="Brief" rows={3} maxLength={20_000} spellCheck
-            placeholder="Add a brief: goals and context for this project" value={brief}
-            onChange={(e) => setBrief(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
           <WhoCanSee isPrivate={isPrivate} onPrivate={setPrivate} memberIds={memberIds} onMembers={setMemberIds} />
         </div>
         <div className="dlg-foot">
