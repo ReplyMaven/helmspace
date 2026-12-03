@@ -11,7 +11,7 @@ const AGENT_FIELD = {
 
 const INSTRUCTIONS = `Helmspace is the team's task list. You are an assignee like any teammate.
 Start with get_my_work: it lists open tasks assigned to you and unread inbox items (mentions, feedback from people, answered reviews). Tasks in the backlog are parked: they are not in get_my_work, and you start them only when someone queues them.
-Work a task: get_task for the brief and acceptance criteria, then start_task before you begin, so people see it Running. Keep a one-line statusNote current with update_task as you go (e.g. "Drafting slide 3 of 7"), add_comment to post progress and results with files attached, set_criterion as you meet criteria.
+Work a task: get_task for the brief, its project's brief and acceptance criteria, then start_task before you begin, so people see it Running. Keep a one-line statusNote current with update_task as you go (e.g. "Drafting slide 3 of 7"), add_comment to post progress and results with files attached, set_criterion as you meet criteria.
 When you need a person (approval, a decision, review), call request_review: the task moves to Needs attention and people are notified. When finished, complete_task.
 Several agents can share one connection. If your instructions say "In Helmspace you are <name>", pass agent: "<name>" on every call, so the work is yours and shows under your name.
 Mention someone in a comment with @[actor:<actorId>] (ids from list_actors). Mark inbox items you handled with mark_read.
@@ -82,7 +82,7 @@ export function buildMcpServer(core: Core, p: Principal): McpServer {
   tool('get_my_work', 'Open tasks assigned to you plus unread inbox items. Start here.', s.getMyWorkInput, (c, pr, i) => inbox.getMyWork(c, pr, i), { readOnly: true });
   tool('mark_read', 'Mark inbox items as handled.', s.markReadInput, (c, pr, i) => inbox.markRead(c, pr, i), { idempotent: true });
   tool('list_tasks', 'List tasks with filters (status, assignee, project, label, parent).', s.listTasksInput, (c, pr, i) => tasks.listTasks(c, pr, i), { readOnly: true });
-  tool('get_task', 'Full task: description, acceptance criteria, sub-tasks, assignees, files, linked GitHub pull requests and issues.', taskOnly, (c, pr, i) => tasks.getTask(c, pr, i.taskId), { readOnly: true });
+  tool('get_task', "Full task: description, its project's brief, acceptance criteria, sub-tasks, assignees, files, linked GitHub pull requests and issues.", taskOnly, (c, pr, i) => tasks.getTask(c, pr, i.taskId), { readOnly: true });
   tool('search_tasks', 'Full-text search over task titles and descriptions.', s.searchInput, (c, pr, i) => tasks.searchTasks(c, pr, i), { readOnly: true });
   tool('list_activity', "A task's activity thread: comments, files and changes, oldest first.", s.listActivityInput, (c, pr, i) => comments.listActivity(c, pr, i), { readOnly: true });
   tool('get_updates', 'Everything that changed in the workspace after a cursor (0 for the start).', s.changesInput, (c, pr, i) => inbox.changesSince(c, pr, i), { readOnly: true });
@@ -117,8 +117,9 @@ export function buildMcpServer(core: Core, p: Principal): McpServer {
   }, { readOnly: true });
   tool('list_actors', 'People, and the agents you can assign (those that work for the same person as you), with their actor ids. An agent\'s ownerId is the person it works for.', empty, (c, pr) => people.listActors(c, pr), { readOnly: true });
   tool('list_projects', 'Projects you can see, completed and canceled ones included, with status, start and target dates, lead, and progress (done and total top-level tasks; canceled ones not counted). A private project shows only to its members, and its tasks only to them and their agents; you see what your person sees.', empty, (c, pr) => projects.listProjects(c, pr), { readOnly: true });
-  tool('create_project', 'Create a project, open to everyone in the workspace, optionally with a status, start and target dates and a lead. Only people can make a private one.', s.createProjectInput, (c, pr, i) => projects.createProject(c, pr, i));
-  tool('update_project', "Change a project's status, start or target date, or lead; only the fields you give change. Renaming, archiving and who can see it are for people.", s.updateProjectPlanInput, (c, pr, { projectId, ...i }) => projects.updateProject(c, pr, projectId, i), { idempotent: true });
+  tool('get_project', "A project with its brief (goals and context for the work in it), status, dates, lead and progress.", s.projectIdInput, (c, pr, i) => projects.getProject(c, pr, i.projectId), { readOnly: true });
+  tool('create_project', 'Create a project, open to everyone in the workspace, optionally with a brief, a status, start and target dates and a lead. Only people can make a private one.', s.createProjectInput, (c, pr, i) => projects.createProject(c, pr, i));
+  tool('update_project', "Change a project's status, start or target date, or lead; only the fields you give change. Renaming, the brief, archiving and who can see it are for people.", s.updateProjectPlanInput, (c, pr, { projectId, ...i }) => projects.updateProject(c, pr, projectId, i), { idempotent: true });
   tool('list_labels', 'Labels in the workspace.', empty, (c, pr) => labels.listLabels(c, pr), { readOnly: true });
   tool('create_label', 'Create a label.', s.createLabelInput, (c, pr, i) => labels.createLabel(c, pr, i));
   tool('list_schedules', 'Scheduled tasks (repeating and one-time).', empty, (c, pr) => schedules.listSchedules(c, pr), { readOnly: true });

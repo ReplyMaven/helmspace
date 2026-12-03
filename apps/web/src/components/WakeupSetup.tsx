@@ -5,7 +5,7 @@ import { keys, useAgents, useWs } from '../data';
 import { APP_NAMES, errorMessage, webUrl, when } from '../lib';
 import { CopyField } from './CopyField';
 import { I, Icon, RunningIcon } from './icons';
-import { Modal } from './Popover';
+import { Button, Dialog, ErrorText, LinkButton, RemoveButton, StatusDot } from '../ui';
 
 /** Apps whose agents Helmspace can start with a wake-up link. ChatGPT subscribes over MCP Events instead. */
 export const WAKE_APPS = new Set(['claude', 'grokbot', 'other']);
@@ -163,7 +163,7 @@ export function WakeupPanel({ agent, connected, onSkip, onDone, doneLabel, skipL
             <Icon d={I.check} size={16} sw={1.8} color="var(--done)" />
             <span className="spacer">{phase.sessionUrl ? `${app ?? name} started a test session` : `${name}’s routine started a test run`}</span>
             {session && (
-              <a className="btn btn-secondary wk-open" href={session} target="_blank" rel="noreferrer">Open session<Icon d={I.external} size={11} sw={1.6} /></a>
+              <LinkButton className="wk-open" href={session}>Open session<Icon d={I.external} size={12} sw={1.5} /></LinkButton>
             )}
           </div>
           <div className="wk-done-row" role="status">
@@ -173,7 +173,7 @@ export function WakeupPanel({ agent, connected, onSkip, onDone, doneLabel, skipL
           </div>
         </div>
         <div className="wk-foot end">
-          <button type="button" className="btn btn-primary lg" onClick={onDone} data-autofocus>{doneLabel}</button>
+          <Button variant="primary" size="lg" onClick={onDone} data-autofocus>{doneLabel}</Button>
         </div>
       </>
     );
@@ -194,7 +194,7 @@ export function WakeupPanel({ agent, connected, onSkip, onDone, doneLabel, skipL
                 <CopyField text={text.copy.text} preview={text.copy.preview} beforeCopy={beforeCopy} />
               )}
               {i === 1 && text.open && (
-                <a className="btn btn-secondary wk-open" href={text.open.href} target="_blank" rel="noreferrer">{text.open.label}<Icon d={I.external} size={12} sw={1.5} /></a>
+                <LinkButton className="wk-open" href={text.open.href}>{text.open.label}<Icon d={I.external} size={12} sw={1.5} /></LinkButton>
               )}
               {i === 1 && text.shots && (
                 <div className="wk-shots">
@@ -212,10 +212,10 @@ export function WakeupPanel({ agent, connected, onSkip, onDone, doneLabel, skipL
                     <Slot id="wk-key" label={text.key} value={key} onChange={setKey} disabled={phase.at === 'testing'} secret />
                   </div>
                   {phase.at === 'paste' && phase.error && (
-                    <p className="wk-error" role="alert">
+                    <ErrorText>
                       {phase.error}{' '}
-                      <button type="button" className="wk-retry" onClick={() => { tried.current = ''; setAttempt((n) => n + 1); }}>Try again</button>
-                    </p>
+                      <Button variant="link" onClick={() => { tried.current = ''; setAttempt((n) => n + 1); }}>Try again</Button>
+                    </ErrorText>
                   )}
                 </>
               )}
@@ -228,7 +228,7 @@ export function WakeupPanel({ agent, connected, onSkip, onDone, doneLabel, skipL
         {phase.at === 'testing' ? (
           <span className="wk-status" role="status"><RunningIcon small /><span>Starting a test run{app ? ` in ${app}` : ''}…</span></span>
         ) : (
-          <button type="button" className="btn btn-ghost wk-skip" onClick={onSkip}>{skipLabel}</button>
+          <Button variant="ghost" className="wk-skip" onClick={onSkip}>{skipLabel}</Button>
         )}
       </div>
     </>
@@ -238,7 +238,7 @@ export function WakeupPanel({ agent, connected, onSkip, onDone, doneLabel, skipL
 function WakeHead({ name, connected, title }: { name: string; connected?: boolean; title: string }) {
   return (
     <div className="wk-head">
-      {connected && <span className="wk-connected"><i aria-hidden="true" />{name} is connected</span>}
+      {connected && <StatusDot tone="done" label={`${name} is connected`} />}
       <h2>{title}</h2>
     </div>
   );
@@ -254,7 +254,7 @@ function Slot({ id, label, value, onChange, disabled, secret }: { id: string; la
       />
       {value && <Icon d={I.check} size={14} sw={1.8} color="var(--done)" />}
       {value && !disabled && (
-        <button type="button" className="wk-clear" aria-label={`Clear ${label}`} onClick={() => onChange('')}><Icon d={I.x} size={12} sw={1.6} /></button>
+        <RemoveButton label={`Clear ${label}`} onClick={() => onChange('')} />
       )}
     </div>
   );
@@ -263,11 +263,11 @@ function Slot({ id, label, value, onChange, disabled, secret }: { id: string; la
 /** The same setup on its own, from Settings › Agents. */
 export function WakeupDialog({ agent, onClose }: { agent: Agent; onClose: () => void }) {
   return (
-    <Modal open onClose={onClose} label={`Start ${agent.display_name} when it gets work`} width={620} className="cn">
+    <Dialog onClose={onClose} label={`Start ${agent.display_name} when it gets work`} width={620} className="cn">
       <div className="cn-main wk-solo">
-        <button type="button" className="cn-close" aria-label="Close" onClick={onClose}><Icon d={I.x} size={14} sw={1.6} /></button>
+        <Dialog.Close className="cn-close" />
         <WakeupPanel agent={agent} onSkip={onClose} onDone={onClose} doneLabel="Done" skipLabel="Cancel" />
       </div>
-    </Modal>
+    </Dialog>
   );
 }

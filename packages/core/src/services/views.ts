@@ -63,6 +63,8 @@ export interface AttachmentView {
 
 export interface TaskDetail extends TaskSummary {
   description: string;
+  /** Its project and the project's brief, when you can see the project. */
+  project: { id: string; name: string; description: string } | null;
   statusBeforeAttention: TaskStatus | null;
   createdBy: ActorRef | null;
   criteria: Criterion[];

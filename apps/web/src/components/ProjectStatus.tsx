@@ -1,5 +1,5 @@
 import type { Project, ProjectStatus } from '../api';
-import { todayIso } from './controls/dates';
+import { todayIso } from '../ui/controls/dates';
 
 /** Grouping order on the Projects page. */
 export const PROJECT_STATUS_ORDER: ProjectStatus[] = ['in_progress', 'on_hold', 'planned', 'completed', 'canceled'];
@@ -22,7 +22,7 @@ export const isLate = (p: Pick<Project, 'status' | 'targetDate'>) => !!p.targetD
 export function ProjectStatusIcon({ status }: { status: ProjectStatus }) {
   const s = PROJECT_STATUS[status];
   return (
-    <svg width={14} height={14} viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ flex: 'none' }}>
+    <svg width={14} height={14} viewBox="0 0 16 16" fill="none" aria-hidden="true" className="ps-icon">
       <path d={s.d} stroke={s.color} strokeWidth={s.sw ?? 1.5} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={s.dash} />
     </svg>
   );
@@ -31,7 +31,7 @@ export function ProjectStatusIcon({ status }: { status: ProjectStatus }) {
 /** The small pause mark beside an on-hold project in the sidebar. */
 export function OnHoldMark() {
   return (
-    <svg role="img" aria-label="On hold" width="11" height="11" viewBox="0 0 16 16" fill="none" style={{ flex: 'none' }}>
+    <svg role="img" aria-label="On hold" width="11" height="11" viewBox="0 0 16 16" fill="none" className="ps-icon">
       <path d="M6 4v8M10 4v8" stroke="var(--attention-text)" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
@@ -44,7 +44,7 @@ const LEN = 2 * Math.PI * R;
 export function ProgressRing({ progress, size = 14 }: { progress?: { done: number; total: number }; size?: number }) {
   const frac = progress && progress.total > 0 ? Math.min(1, progress.done / progress.total) : 0;
   return (
-    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true" style={{ flex: 'none' }}>
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true" className="ps-icon">
       <circle cx="8" cy="8" r={R} stroke="var(--line-strong)" strokeWidth="2" />
       {frac > 0 && (
         <circle cx="8" cy="8" r={R} stroke="var(--done)" strokeWidth="2" strokeLinecap={frac < 1 ? 'round' : undefined}

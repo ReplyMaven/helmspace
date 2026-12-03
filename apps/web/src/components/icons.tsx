@@ -1,4 +1,4 @@
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { useId, type CSSProperties } from 'react';
 import type { ActorRef, GithubLink, GithubState, TaskStatus } from '../api';
 import { agentOn, priorityMeta, STATUS } from '../lib';
 
@@ -191,11 +191,4 @@ export function BrandMark({ size = 20 }: { size?: number }) {
   );
 }
 
-export function LabelPill({ name, color }: { name: string; color: string }): ReactNode {
-  return (
-    <span className="pill">
-      <span className="dot" style={{ background: color }} />
-      <span className="cap">{name}</span>
-    </span>
-  );
-}
+export { LabelPill } from './Labels';

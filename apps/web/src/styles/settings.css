@@ -1,0 +1,66 @@
+/* ---------------------------------------------------------------- Settings */
+.settings-main { flex: 1 1 auto; min-width: 0; overflow: auto; padding: 56px 48px 72px; }
+.settings-inner { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
+/* The settings nav: Back to tasks, then its groups. */
+/* GitHub's title and what linking does. */
+.s-intro { display: flex; flex-direction: column; gap: 10px; }
+.s-lede { margin: 0; color: var(--text-3); line-height: var(--lh-prose); }
+
+/* Inside a card: a form's fields, or a row that holds a form (its text wraps rather than being cut off). */
+.s-body { display: flex; flex-direction: column; gap: 18px; padding: 20px; }
+.lrow.s-stack { flex-direction: column; align-items: stretch; gap: 12px; padding: 14px 16px; }
+.lrow.s-stack .row-text > .row-title, .lrow.s-stack .row-sub { white-space: normal; }
+/* A field and its button on one line, the error under them. */
+.s-inline-form { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.s-inline-row { display: flex; gap: 6px; min-width: 0; }
+/* Quiet text at a row's end, and the place a row's ⋯ menu sits (as wide with none, so the columns line up). */
+.s-row-note { flex: none; color: var(--text-4); font-size: var(--fs-sm); }
+.s-row-note.warn { color: var(--attention-text); }
+.s-menu-slot { flex: none; width: 32px; display: flex; justify-content: flex-end; }
+/* A label's colour beside its name; both dim once it is archived. */
+.s-mark { flex: none; display: flex; }
+.s-dim { opacity: 0.5; }
+
+/* Profile › Notifications: switches in columns (Email, Desktop), named once in a quiet row above them. */
+.s-cols { flex: none; display: flex; }
+.s-cols > span { width: 72px; display: flex; justify-content: center; }
+.lrow.s-cols-head { min-height: 0; padding-top: 12px; padding-bottom: 4px; border-bottom: 0; color: var(--text-4); font-size: var(--fs-sm); }
+.lrow.s-cols-head:hover { background: none; }
+
+/* Settings › Agents: one group per app sign-in, its agents under it. */
+.s-conn { display: flex; flex-direction: column; gap: 10px; }
+.s-conn-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.s-conn-head [role='heading'] { font-size: var(--fs-md); font-weight: 500; }
+/* An agent's name (a field while it is renamed) and its wake-up line, which wraps. */
+.s-agent-text > .ellipsis:has(> .field) { overflow: visible; }
+.s-agent-text > .row-sub { white-space: normal; }
+.s-wake { display: flex; align-items: flex-start; gap: 6px; line-height: 1.45; }
+.s-wake-hand { flex: none; margin-top: 2px; display: inline-flex; }
+.s-agent-state { width: 120px; text-align: right; }
+
+/* Settings › Members: roles, invites. */
+.s-role { flex: none; display: flex; justify-content: flex-end; min-width: 96px; }
+.s-invite-tile {
+  flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px dashed var(--line-strong); color: var(--text-4);
+  display: flex; align-items: center; justify-content: center;
+}
+.s-invite-role { flex: none; display: flex; }
+.s-invite-role .ctl-select { min-width: 108px; }
+@media (max-width: 560px) { .s-invite { flex-wrap: wrap; } .s-invite > .field { flex-basis: 100%; } }
+
+/* Settings › General: email domains. */
+.s-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.s-domain-form { max-width: 420px; }
+
+/* A workspace's task prefix (General, New workspace, Setup): six letters at most, so a short field. */
+.field.prefix-input { flex: none; width: 120px; }
+
+
+/* Phones */
+@media (max-width: 760px) {
+  /* The settings nav wraps above the content. */
+  .sidebar.s-nav { width: 100%; gap: 8px; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; overflow: visible; }
+  .s-nav .nav-group { flex-direction: row; flex-wrap: wrap; gap: 2px; }
+  .s-nav .nav-heading { width: 100%; }
+  .settings-main { padding: 24px 16px 48px; overflow: visible; }
+}

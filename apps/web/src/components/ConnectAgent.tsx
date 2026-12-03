@@ -7,7 +7,8 @@ import { toast } from '../toast';
 import { AppTile, Avatar, OwnedAgent } from './Avatar';
 import { CopyField } from './CopyField';
 import { I, Icon, RunningIcon } from './icons';
-import { Modal } from './Popover';
+import { keyHandler, useFocusLater } from '../hooks';
+import { Button, Crumbs, Dialog, ErrorText, StatusDot, TextInput } from '../ui';
 import { identityLine, WAKE_APPS, WakeupPanel } from './WakeupSetup';
 
 /** Where the dialog opens: an app's page, or straight into adding an agent to a connection. */
@@ -90,12 +91,10 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
     return { text: 'Doesn’t start on its own yet', warn: false };
   };
 
-  const close = (
-    <button type="button" className="cn-close" aria-label="Close" onClick={onClose}><Icon d={I.x} size={14} sw={1.6} /></button>
-  );
+  const close = <Dialog.Close className="cn-close" />;
 
   return (
-    <Modal open onClose={onClose} label="Connect an agent" width={current ? 780 : 600} className="cn">
+    <Dialog onClose={onClose} label="Connect an agent" width={current ? 780 : 600} className="cn">
       {!current ? (
         <div className="cn-pick">
           {close}
@@ -108,7 +107,7 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
               const who = names(a.id, on);
               return (
                 <button key={a.id} type="button" className="cn-tile" onClick={() => setApp(a.id)} data-autofocus={a.id === 'claude' ? true : undefined}>
-                  {on.length > 0 && <span className="cn-on"><i aria-hidden="true" />{on.length === 1 ? 'Connected' : `${on.length} connected`}</span>}
+                  {on.length > 0 && <StatusDot tone="done" className="cn-on" label={on.length === 1 ? 'Connected' : `${on.length} connected`} />}
                   <AppMark app={a.id} size={40} />
                   <span className="cn-tile-text">
                     <span className="cn-tile-name">{nameOf(a.id)}</span>
@@ -167,9 +166,7 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
                               <span className="ellipsis">{a.display_name}</span>
                               <span className={st.warn ? 'cn-wake-sub warn' : 'cn-wake-sub'}>{st.text}</span>
                             </span>
-                            <button type="button" className="btn btn-secondary" onClick={() => setWaking({ agent: a, fresh: false })}>
-                              {a.wakeup ? (a.wakeup.failedSince ? 'Fix' : 'Change') : 'Set up'}
-                            </button>
+                            <Button onClick={() => setWaking({ agent: a, fresh: false })}>{a.wakeup ? (a.wakeup.failedSince ? 'Fix' : 'Change') : 'Set up'}</Button>
                           </div>
                         );
                       })}
@@ -185,7 +182,7 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
           </div>
         </div>
       )}
-    </Modal>
+    </Dialog>
   );
 }
 
@@ -202,7 +199,7 @@ function ConnectedApp({ app, root, agents, wakeState, onWake, onAdd, onSignIn }:
     <>
       <div className="cn-title">
         <h2>{name}</h2>
-        <span className="cn-state"><i aria-hidden="true" />Connected by you · {new Date(root.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+        <StatusDot tone="done" label={`Connected by you · ${new Date(root.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`} />
       </div>
       <section className="cn-wake" aria-labelledby="cn-agents-h">
         <h3 id="cn-agents-h">Agents</h3>
@@ -217,7 +214,7 @@ function ConnectedApp({ app, root, agents, wakeState, onWake, onAdd, onSignIn }:
                   <span className={st.warn ? 'cn-wake-sub warn' : 'cn-wake-sub'}>{canWake ? st.text : a.last_seen_at ? `Active ${when(a.last_seen_at)}` : 'Not active yet'}</span>
                 </span>
                 {canWake && (
-                  <button type="button" className="btn btn-secondary" onClick={() => onWake(a)}>{a.wakeup ? (a.wakeup.failedSince ? 'Fix' : 'Change') : 'Set up'}</button>
+                  <Button onClick={() => onWake(a)}>{a.wakeup ? (a.wakeup.failedSince ? 'Fix' : 'Change') : 'Set up'}</Button>
                 )}
               </div>
             );
@@ -229,21 +226,15 @@ function ConnectedApp({ app, root, agents, wakeState, onWake, onAdd, onSignIn }:
         </div>
       </section>
       <div className="cn-foot">
-        <button type="button" className="btn btn-ghost cn-quiet" onClick={onSignIn}>Sign in to {name} again</button>
+        <Button variant="ghost" className="cn-quiet" onClick={onSignIn}>Sign in to {name} again</Button>
       </div>
     </>
   );
 }
 
 /** "Grok Bot / Add an agent": the app goes back, the step you are on stays bright. */
-function Crumbs({ app, onBack, children }: { app: string; onBack: () => void; children: ReactNode }) {
-  return (
-    <nav className="cn-crumbs" aria-label="Breadcrumb">
-      <button type="button" onClick={onBack}>{APP_NAMES[app] ?? 'Another app'}</button>
-      <span aria-hidden="true">/</span>
-      <h2>{children}</h2>
-    </nav>
-  );
+function Steps({ app, onBack, children }: { app: string; onBack: () => void; children: ReactNode }) {
+  return <Crumbs size="lg" heading="h2" className="cn-crumbs" items={[{ label: APP_NAMES[app] ?? 'Another app', onClick: onBack }, { label: children }]} />;
 }
 
 /**
@@ -258,6 +249,7 @@ function AddAgent({ connection, onBack, onTask, onAnother }: { connection: Agent
   const [madeId, setMadeId] = useState<string | null>(null);
   const made = useRef<{ id: string; name: string } | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const focusLater = useFocusLater();
   const wakes = WAKE_APPS.has(connection.app);
   const agents = useAgents(ws, { staleTime: 2_000, refetchInterval: madeId ? 3_000 : false });
   const created = agents.data?.find((a) => a.id === madeId) ?? null;
@@ -267,10 +259,7 @@ function AddAgent({ connection, onBack, onTask, onAnother }: { connection: Agent
   const app = APP_NAMES[connection.app] ?? 'the app';
   const routine = connection.app === 'claude';
   // A fresh form ("Add another agent") starts in the name field, as the dialog does when it opens.
-  useEffect(() => {
-    const raf = requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
-    return () => cancelAnimationFrame(raf);
-  }, []);
+  useEffect(() => focusLater(input, { preventScroll: true }), [focusLater]);
 
   /** Makes the agent (or renames it to what the field says now). Null when there is no name yet or it was refused. */
   const save = useCallback(async (): Promise<{ id: string } | null> => {
@@ -310,18 +299,18 @@ function AddAgent({ connection, onBack, onTask, onAnother }: { connection: Agent
     void commit();
     return true;
   };
-  const head = <Crumbs app={connection.app} onBack={onBack}>{routine ? 'Add a routine as an agent' : 'Add an agent'}</Crumbs>;
+  const head = <Steps app={connection.app} onBack={onBack}>{routine ? 'Add a routine as an agent' : 'Add an agent'}</Steps>;
   const nameStep = {
     label: <label htmlFor="cn-add-name">Name it</label>,
     body: (
       <div className="cn-name">
         <OwnedAgent agent={{ id: madeId ?? 'new', name: clean || '?', kind: 'agent', app: connection.app }} owner={me} size={36} ring="var(--bg-dialog)" />
-        <input id="cn-add-name" ref={input} className="cn-name-input" value={name} maxLength={80} autoComplete="off" data-autofocus
+        <TextInput id="cn-add-name" ref={input} variant="filled" className="cn-name-input" value={name} maxLength={80} autoComplete="off" data-autofocus
           placeholder={routine ? 'What the routine does, like SEO digest' : 'Like Researcher'}
-          aria-invalid={!!error} aria-describedby={error ? 'cn-add-error' : undefined}
+          invalid={!!error} aria-describedby={error ? 'cn-add-error' : undefined}
           onChange={(e) => { setName(e.target.value); setError(''); }} onBlur={() => { if (clean || made.current) void commit(); }}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void commit(); } }} />
-        {error && <p id="cn-add-error" className="wk-error" role="alert">{error}</p>}
+          onKeyDown={keyHandler({ enter: () => void commit() })} />
+        {error && <ErrorText id="cn-add-error" className="cn-name-error">{error}</ErrorText>}
       </div>
     ),
   };
@@ -370,7 +359,7 @@ function AddedReady({ agent, wakes, checkedIn, checkedInAt, onBack, onTask, onAn
   const tick = <Icon d={I.check} size={14} sw={1.8} color="var(--done)" />;
   return (
     <>
-      <Crumbs app={agent.app} onBack={onBack}>{agent.display_name}</Crumbs>
+      <Steps app={agent.app} onBack={onBack}>{agent.display_name}</Steps>
       <div className="cn-wake-list">
         <div className="cn-wake-row tall">
           <OwnedAgent agent={{ id: agent.actorId, name: agent.display_name, kind: 'agent', app: agent.app }} owner={me} size={32} ring="var(--bg-foot)" />
@@ -378,8 +367,8 @@ function AddedReady({ agent, wakes, checkedIn, checkedInAt, onBack, onTask, onAn
             <span className="ellipsis">{agent.display_name}</span>
             <span className="cn-wake-sub">Your agent in {APP_NAMES[agent.app] ?? 'its app'}</span>
           </span>
-          <span className="cn-state" role="status">
-            {seen ? <><i aria-hidden="true" />Checked in {when(seen)}</> : <><RunningIcon small />Waiting for its first run…</>}
+          <span role="status">
+            {seen ? <StatusDot tone="done" label={`Checked in ${when(seen)}`} /> : <span className="cn-waiting"><RunningIcon small />Waiting for its first run…</span>}
           </span>
         </div>
         <div className="cn-wake-row">
@@ -400,8 +389,8 @@ function AddedReady({ agent, wakes, checkedIn, checkedInAt, onBack, onTask, onAn
         )}
       </div>
       <div className="cn-actions">
-        <button type="button" className="btn btn-primary lg" onClick={onTask} data-autofocus>Give {agent.display_name} a task</button>
-        <button type="button" className="btn btn-secondary lg" onClick={onAnother}>Add another agent</button>
+        <Button variant="primary" size="lg" onClick={onTask} data-autofocus>Give {agent.display_name} a task</Button>
+        <Button size="lg" onClick={onAnother}>Add another agent</Button>
       </div>
     </>
   );

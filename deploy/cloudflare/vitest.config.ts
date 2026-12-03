@@ -5,8 +5,8 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig(async () => {
   const migrations = await readD1Migrations(path.join(import.meta.dirname, '../../packages/db/migrations/sqlite'));
-  // The app's stylesheet, so a test can hold the emails' copied tokens to it.
-  const appCss = await readFile(path.join(import.meta.dirname, '../../apps/web/src/styles.css'), 'utf8');
+  // The app's tokens, so a test can hold the emails' copied tokens to them.
+  const appCss = await readFile(path.join(import.meta.dirname, '../../apps/web/src/styles/tokens.css'), 'utf8');
   return {
     plugins: [
       cloudflareTest({

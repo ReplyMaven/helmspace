@@ -1,7 +1,9 @@
 import { useMemo, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from 'react';
 import type { ActorRef, TaskDetail } from '../api';
 import { useActiveActors, useProjects, useWs } from '../data';
+import { keyHandler, useActiveOption, useFocusLater } from '../hooks';
 import { MENTION } from '../lib';
+import { AutoTextarea, SuggestList } from '../ui';
 import { Avatar } from './Avatar';
 
 /** Names typed as @Name, by the actor each stands for. Stored comments say @[actor:id] instead. */
@@ -26,18 +28,20 @@ export function toTyped(body: string, actors: Map<string, ActorRef>): { text: st
 }
 
 /**
- * A comment's text box: typing @ suggests the people and agents who can see the task, assignees first. ↑↓ move,
- * Enter or Tab picks, Escape closes the list. Other keys go to `onKeyDown`.
+ * A comment's text box: it grows with its text, and typing @ suggests the people and agents who can see the task,
+ * assignees first. ↑↓ move, Enter or Tab picks, Escape closes the list. Other keys go to `onKeyDown`; ⌘↵ goes to
+ * `onModEnter`, or submits the form the box is in.
  */
-export function MentionArea({ id, className, task, area, value, onChange, mentions, onMentionsChange, placeholder, rows = 3, onKeyDown, onPaste }: {
+export function MentionArea({ id, className, task, area, value, onChange, mentions, onMentionsChange, placeholder, rows = 3, onKeyDown, onModEnter, onPaste }: {
   id: string; className?: string; task: TaskDetail; area: RefObject<HTMLTextAreaElement | null>; value: string; onChange: (text: string) => void;
   mentions: Mentions; onMentionsChange: (m: Mentions) => void; placeholder?: string; rows?: number;
-  onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void; onPaste?: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
+  onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void; onModEnter?: () => void; onPaste?: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
 }) {
   const { ws, info } = useWs();
   const active = useActiveActors(ws).data ?? [];
   const projects = useProjects(ws).data ?? [];
-  const [suggest, setSuggest] = useState<{ query: string; start: number; index: number } | null>(null);
+  const focusLater = useFocusLater();
+  const [suggest, setSuggest] = useState<{ query: string; start: number } | null>(null);
   const candidates = useMemo(() => {
     if (!suggest) return [];
     const q = suggest.query.toLowerCase();
@@ -50,62 +54,57 @@ export function MentionArea({ id, className, task, area, value, onChange, mentio
     return active.filter((a) => a.id !== info.you.actorId && sees(a) && a.name.toLowerCase().includes(q))
       .sort((a, b) => Number(assigned.has(b.id)) - Number(assigned.has(a.id))).slice(0, 6);
   }, [suggest, info, active, task.assignees, projects, task.projectId, task.openToWorkspace, task.openThrough]);
-  // The list can shrink under the selection (someone left, a refetch): keep it on a row that is there.
-  const index = Math.min(suggest?.index ?? 0, Math.max(candidates.length - 1, 0));
   const listId = `${id}-mentions`;
 
-  const change = (text: string) => {
-    onChange(text);
-    const caret = area.current?.selectionStart ?? text.length;
-    const m = /(^|\s)@([^\s@]{0,30})$/.exec(text.slice(0, caret));
-    setSuggest(m ? { query: m[2]!, start: caret - m[2]!.length - 1, index: 0 } : null);
-  };
   const pick = (a: ActorRef) => {
     if (!suggest) return;
     const caret = area.current?.selectionStart ?? value.length;
     onChange(`${value.slice(0, suggest.start)}@${a.name} ${value.slice(caret)}`);
     onMentionsChange(new Map(mentions).set(a.name, a.id));
     setSuggest(null);
-    requestAnimationFrame(() => {
-      const pos = suggest.start + a.name.length + 2;
-      area.current?.focus();
-      area.current?.setSelectionRange(pos, pos);
-    });
+    focusLater(area, { caret: suggest.start + a.name.length + 2 });
+  };
+  const options = useActiveOption({ items: candidates, getKey: (a) => a.id, wrap: true, pickOnTab: true, onPick: pick });
+  const open = candidates.length > 0;
+  const closeList = keyHandler<HTMLTextAreaElement>({ escape: () => setSuggest(null), stopEscape: true });
+
+  const change = (text: string) => {
+    onChange(text);
+    const caret = area.current?.selectionStart ?? text.length;
+    const m = /(^|\s)@([^\s@]{0,30})$/.exec(text.slice(0, caret));
+    setSuggest(m ? { query: m[2]!, start: caret - m[2]!.length - 1 } : null);
+    // Each new query starts on its best match.
+    options.setActiveKey(undefined);
   };
 
   return (
     <>
-      <textarea
-        id={id} ref={area} className={className} rows={rows} value={value} placeholder={placeholder}
+      <AutoTextarea
+        id={id} textareaRef={area} className={className} rows={rows} value={value} placeholder={placeholder}
         onChange={(e) => change(e.target.value)}
         onBlur={() => setSuggest(null)}
         onKeyDown={(e) => {
-          if (suggest && candidates.length) {
-            if (e.key === 'ArrowDown') { e.preventDefault(); setSuggest({ ...suggest, index: (index + 1) % candidates.length }); return; }
-            if (e.key === 'ArrowUp') { e.preventDefault(); setSuggest({ ...suggest, index: (index - 1 + candidates.length) % candidates.length }); return; }
-            if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(candidates[index]!); return; }
-            if (e.key === 'Escape') { e.preventDefault(); setSuggest(null); return; }
+          if (open) {
+            if (options.onKeyDown(e)) return;
+            closeList(e);
+            if (e.defaultPrevented) return;
           }
           onKeyDown?.(e);
         }}
+        onModEnter={onModEnter}
         onPaste={onPaste}
-        aria-autocomplete="list" aria-controls={suggest && candidates.length ? listId : undefined}
-        aria-activedescendant={suggest && candidates.length ? `${listId}-${candidates[index]!.id}` : undefined}
+        aria-autocomplete="list" aria-controls={open ? listId : undefined}
+        aria-activedescendant={open ? options.activeId : undefined}
         aria-keyshortcuts="Meta+Enter Control+Enter"
       />
-      {suggest && candidates.length > 0 && (
-        <div id={listId} role="listbox" aria-label="Mention" className="popover td-mentions">
-          {candidates.map((a, i) => (
-            <button key={a.id} id={`${listId}-${a.id}`} type="button" role="option" aria-selected={i === index} tabIndex={-1}
-              className={`menu-item${i === index ? ' focus' : ''}`}
-              onMouseDown={(e) => { e.preventDefault(); pick(a); }}>
-              <Avatar actor={a} />
-              <span className="ellipsis grow">{a.name}</span>
-              {task.assignees.some((x) => x.id === a.id) && <span className="muted small">Assignee</span>}
-            </button>
-          ))}
-        </div>
-      )}
+      <SuggestList id={listId} label="Mention" items={candidates} option={options.optionProps} getKey={(a) => a.id} placement="above"
+        render={(a) => (
+          <>
+            <Avatar actor={a} />
+            <span className="ellipsis grow">{a.name}</span>
+            {task.assignees.some((x) => x.id === a.id) && <span className="hint">Assignee</span>}
+          </>
+        )} />
     </>
   );
 }

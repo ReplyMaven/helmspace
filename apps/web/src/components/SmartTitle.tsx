@@ -1,10 +1,13 @@
 import { useId, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { canOpen, useActiveActors, useLabels, useProjects, useWs } from '../data';
+import { isComposing, keyHandler, useActiveOption, useFocusLater } from '../hooks';
 import { PRIORITIES } from '../lib';
 import { parseQuick, typingDetail, withoutTokens, type QuickKind, type QuickToken } from '../quickadd';
-import { todayIso } from './controls/dates';
+import { SuggestList } from '../ui';
+import { todayIso } from '../ui/controls/dates';
 import { Avatar } from './Avatar';
 import { PriorityIcon } from './icons';
+import { LabelDot } from './Labels';
 
 /** The longest title a task takes (core's schemas). */
 export const TITLE_MAX = 300;
@@ -42,10 +45,10 @@ export function useSmartTitle({ multiline = false }: { multiline?: boolean } = {
   const [ignored, setIgnored] = useState<Set<string>>(new Set());
   const [focused, setFocused] = useState(false);
   const [caret, setCaret] = useState(0);
-  const [index, setIndex] = useState(0);
   const [dismissed, setDismissed] = useState<number | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
+  const focusLater = useFocusLater();
 
   // Read again on focus, so a field left open past midnight takes "tomorrow" from the new day.
   const today = useMemo(todayIso, [focused]);
@@ -100,9 +103,8 @@ export function useSmartTitle({ multiline = false }: { multiline?: boolean } = {
     }
     if (finished(labels.map((l) => l.name))) return [];
     return labels.filter((l) => fits(l.name)).slice(0, 7)
-      .map((l) => ({ key: l.id, insert: `+${l.name}`, label: l.name, icon: <span className="label-dot" style={{ background: l.color }} aria-hidden="true" /> }));
+      .map((l) => ({ key: l.id, insert: `+${l.name}`, label: l.name, icon: <LabelDot color={l.color} /> }));
   }
-  const active = Math.min(index, Math.max(suggestions.length - 1, 0));
 
   const pick = (s: Suggestion) => {
     if (!typing) return;
@@ -114,10 +116,13 @@ export function useSmartTitle({ multiline = false }: { multiline?: boolean } = {
     // Chosen from the list, it is a detail, even if a chip's × once let the same words go.
     const key = s.insert.toLowerCase();
     setIgnored((set) => { if (!set.has(key)) return set; const n = new Set(set); n.delete(key); return n; });
-    setIndex(0);
+    list.setActiveKey(undefined);
     const pos = before.length + s.insert.length + glue.length;
-    requestAnimationFrame(() => { input.current?.setSelectionRange(pos, pos); setCaret(pos); });
+    setCaret(pos);
+    focusLater(input, { caret: pos });
   };
+  // Up and down move through the suggestions (round from the last to the first); Enter and Tab pick.
+  const list = useActiveOption({ items: suggestions, getKey: (s) => s.key, wrap: true, pickOnTab: true, onPick: pick });
 
   // ---------------------------------------------------------------- for the form's own controls
   const tokensOf = (kind: QuickKind) => parsed.tokens.filter((t) => t.kind === kind);
@@ -136,7 +141,7 @@ export function useSmartTitle({ multiline = false }: { multiline?: boolean } = {
     setText(next);
     setIgnored(new Set(plain ? parseQuick(next.slice(0, titleEnd(next, multiline)), context(new Set())).tokens.map((t) => t.key) : keep));
     setDismissed(null);
-    setIndex(0);
+    list.setActiveKey(undefined);
   };
 
   function field({ className = '', placeholder, label, onEnter, keyshortcuts, autoFocus, onEdit }: {
@@ -147,25 +152,22 @@ export function useSmartTitle({ multiline = false }: { multiline?: boolean } = {
     const onChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
       const next = multiline ? e.target.value : e.target.value.replace(/\n/g, ' ');
       const pos = e.target.selectionStart;
-      setText(next); setCaret(pos); setIndex(0); onEdit?.();
+      setText(next); setCaret(pos); list.setActiveKey(undefined); onEdit?.();
       // Escape closed the list for the detail being typed: it stays closed while that one is typed.
       if (typingDetail(next, pos)?.start !== dismissed) setDismissed(null);
       prune(next);
     };
+    // Enter sends. Escape closes the suggestions, and only them; with none open it goes on to the dialog around.
+    const keys = keyHandler<HTMLTextAreaElement>({
+      enter: () => onEnter(),
+      escape: () => { if (!typing || !suggestions.length) return false; setDismissed(typing.start); },
+      stopEscape: true,
+    });
     const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-      // The Enter that ends an input method's composition (Japanese, Chinese, Korean…) is still typing.
-      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-      if (suggestions.length) {
-        if (e.key === 'ArrowDown') { e.preventDefault(); setIndex((active + 1) % suggestions.length); return; }
-        if (e.key === 'ArrowUp') { e.preventDefault(); setIndex((active - 1 + suggestions.length) % suggestions.length); return; }
-        if ((e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.shiftKey) || e.key === 'Tab') { e.preventDefault(); pick(suggestions[active]!); return; }
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDismissed(typing!.start); return; }
-      }
-      if (e.key !== 'Enter' || e.metaKey || e.ctrlKey) return;
-      // Shift Enter starts the description, where there is one; Enter alone sends.
-      if (e.shiftKey && multiline) return;
-      e.preventDefault();
-      onEnter();
+      if (list.onKeyDown(e)) return;
+      // Shift Enter starts the description, where there is one; a title alone sends with it too.
+      if (e.key === 'Enter' && e.shiftKey && !multiline && !isComposing(e)) { e.preventDefault(); onEnter(); return; }
+      keys(e);
     };
 
     // The highlighted copy behind the textarea: the same text, each detail tinted by kind, the description dimmed.
@@ -187,7 +189,7 @@ export function useSmartTitle({ multiline = false }: { multiline?: boolean } = {
         <textarea ref={input} className="st-input" rows={1} value={text} spellCheck autoComplete="off"
           aria-label={label} placeholder={placeholder} data-autofocus={autoFocus ? '' : undefined}
           aria-autocomplete="list" aria-controls={suggestions.length ? listId : undefined}
-          aria-activedescendant={suggestions.length ? `${listId}-${suggestions[active]!.key}` : undefined}
+          aria-activedescendant={suggestions.length ? list.activeId : undefined}
           aria-keyshortcuts={keyshortcuts}
           onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
           onChange={onChange}
@@ -195,19 +197,8 @@ export function useSmartTitle({ multiline = false }: { multiline?: boolean } = {
           // The text sits on its highlighted copy, so it never scrolls on its own (a drag-select could).
           onScroll={(e) => { e.currentTarget.scrollTop = 0; }}
           onKeyDown={onKeyDown} />
-        {suggestions.length > 0 && (
-          // data-popover: Escape here closes the list, not the dialog the field is in.
-          <div id={listId} role="listbox" aria-label="Suggestions" className="popover st-suggest" data-popover="">
-            {suggestions.map((s, i) => (
-              <button key={s.key} id={`${listId}-${s.key}`} type="button" role="option" aria-selected={i === active} tabIndex={-1}
-                className={`menu-item${i === active ? ' focus' : ''}`}
-                // Pressing keeps focus in the field; the click (a screen reader sends only that) picks.
-                onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s)}>
-                {s.icon}<span className="ellipsis grow">{s.label}</span>{s.hint && <span className="hint">{s.hint}</span>}
-              </button>
-            ))}
-          </div>
-        )}
+        <SuggestList id={listId} label="Suggestions" items={suggestions} option={list.optionProps} getKey={(x) => x.key}
+          render={(x) => <>{x.icon}<span className="ellipsis grow">{x.label}</span>{x.hint && <span className="hint">{x.hint}</span>}</>} />
       </div>
     );
   }

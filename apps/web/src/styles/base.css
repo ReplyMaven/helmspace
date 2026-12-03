@@ -1,0 +1,35 @@
+/* ---------------------------------------------------------------- Base */
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; }
+/* The app is a fixed frame with its own scroll areas: the window itself never rubber-bands or swipes sideways. */
+html, body { overscroll-behavior: none; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: var(--fs)/var(--lh) var(--font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+a { color: var(--text-3); text-decoration: none; }
+a:hover { color: var(--text); }
+button, input, textarea, select { font: inherit; color: inherit; }
+::placeholder { color: var(--text-placeholder); opacity: 1; }
+:focus-visible { outline: 2px solid var(--running); outline-offset: 1px; }
+/* Text fields show focus with their border or fill, not the ring. */
+:where(input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), textarea):focus-visible { outline: none; }
+
+/* Utilities */
+.mono { font-family: var(--mono); }
+/* A task's ref (ENC-30), wherever it shows: one piece, never broken at its hyphen. */
+.ref { flex: none; font-family: var(--mono); font-size: 12px; white-space: nowrap; }
+.muted { color: var(--text-4); }
+.flush { margin: 0; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.spacer { flex: 1 1 auto; }
+.ellipsis { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.grow { flex: 1 1 auto; min-width: 0; }
+.stack-sm { display: flex; flex-direction: column; gap: 6px; }
+.row { display: flex; gap: 6px; }
+.row-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+.small { font-size: 12px; }

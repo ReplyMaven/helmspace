@@ -1,12 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { api, ApiError, wsPath, type ActorRef, type TaskDetail } from '../api';
 import { keys, useWs } from '../data';
+import { keyHandler, useFocusAfterRemove, useWsAction } from '../hooks';
 import { errorMessage, newKey } from '../lib';
 import { toast } from '../toast';
+import { Button, IconButton, RemovableChip, RemoveButton, shortcutHint } from '../ui';
 import { isPdf, type PageSelection } from './Attachments';
 import { ActorAvatar } from './Avatar';
-import { HandIcon, I, Icon } from './icons';
+import { HandIcon, I } from './icons';
 import { MentionArea, toStored, type Mentions } from './MentionArea';
 
 export interface ReplyTo { cursor: number; actor: ActorRef | null; name: string; mine: boolean; snippet: string }
@@ -23,7 +25,7 @@ export function Composer({ task, selection, onClearSelection, area, replyTo, onC
   // Unused uploads expire on their own.
   const [files, setFiles] = useState<{ id: string; filename: string }[]>([]);
   const [uploading, setUploading] = useState(0);
-  const [busy, setBusy] = useState(false);
+  const { run, pending: busy } = useWsAction();
   const [dragging, setDragging] = useState(false);
   // One key per draft: a retried post never creates a second comment.
   const draftKey = useRef(newKey());
@@ -32,6 +34,8 @@ export function Composer({ task, selection, onClearSelection, area, replyTo, onC
   // Name the file only when the task has more than one PDF to point at.
   const manyPdfs = task.attachments.filter(isPdf).length > 1;
 
+  // Files upload on their own, each saying if it failed: one bad file never stops the rest, and a second drop while
+  // the first uploads still goes. Nothing on the task changes until the comment is posted.
   const upload = async (list: FileList | File[]) => {
     for (const f of Array.from(list)) {
       setUploading((n) => n + 1);
@@ -51,13 +55,18 @@ export function Composer({ task, selection, onClearSelection, area, replyTo, onC
   };
 
   const form = useRef<HTMLFormElement>(null);
+  // A chip's × hands focus to the next chip, else the box.
+  const focusAfterRemove = useFocusAfterRemove(form, '.td-composer-chips .x-btn, textarea');
+  // Holding the box in place ends when the page goes.
+  const unpin = useRef<(() => void) | null>(null);
+  useEffect(() => () => unpin.current?.(), []);
   const empty = !text.trim() && files.length === 0;
   const submit = async () => {
     if (empty) { area.current?.focus(); return; }
-    if (busy || uploading) return;
-    setBusy(true);
+    if (uploading) return;
     const body = toStored(text.trim(), mentions) || (files.length === 1 ? `Attached ${files[0]!.filename}` : `Attached ${files.length} files`);
-    try {
+    // A failure keeps the draft and its key, so trying again never posts it twice.
+    await run(async () => {
       const { commentId } = await api.post<{ commentId: string }>(wsPath(ws, `/tasks/${task.ref}/comments`), {
         body,
         ...(selection ? { anchor: { attachmentId: selection.attachmentId, page: selection.page } } : {}),
@@ -67,7 +76,7 @@ export function Composer({ task, selection, onClearSelection, area, replyTo, onC
       // The box keeps its place on screen while the thread above it changes (the new comment, a raised hand that
       // closes); the thread moves up instead. The thread and the task load before the box empties, so the words move
       // from one to the other at once.
-      if (form.current) pinOnScreen(form.current);
+      if (form.current) { unpin.current?.(); unpin.current = pinOnScreen(form.current); }
       await Promise.all([
         qc.refetchQueries({ queryKey: keys.activity(ws, task.ref), exact: true }),
         qc.refetchQueries({ queryKey: keys.task(ws, task.ref), exact: true }),
@@ -78,12 +87,7 @@ export function Composer({ task, selection, onClearSelection, area, replyTo, onC
       setMentions(new Map());
       onClearSelection();
       onCancelReply();
-      void qc.invalidateQueries({ queryKey: keys.ws(ws) });
-    } catch (e) {
-      toast(errorMessage(e, 'Could not post the comment'));
-    } finally {
-      setBusy(false);
-    }
+    }, { fail: 'Could not post the comment' });
   };
 
   const replyName = replyTo ? (replyTo.mine ? 'your' : `${replyTo.name}'s`) : '';
@@ -100,24 +104,19 @@ export function Composer({ task, selection, onClearSelection, area, replyTo, onC
             Replying to <span className="td-replyto-who">{replyName} raised hand</span><HandIcon size={12} />
           </a>
           {replyTo.snippet && <span className="td-replyto-quote">“{replyTo.snippet}”</span>}
-          <button type="button" className="icon-btn td-replyto-x" aria-label={`Stop replying to ${replyName} raised hand`} onClick={onCancelReply}>
-            <Icon d={I.x} size={10} sw={1.8} />
-          </button>
+          <RemoveButton label={`Stop replying to ${replyName} raised hand`} onClick={onCancelReply} className="td-replyto-x" />
         </div>
       )}
       {(selection || files.length > 0 || uploading > 0) && (
         <div className="td-composer-chips">
           {selection && (
-            <span className="td-chip" title={selFile ? `Page ${selection.page} of ${selFile.filename}` : undefined}>
-              <span className="td-chip-label">On page {selection.page}{manyPdfs && selFile ? ` of ${selFile.filename}` : ''}</span>
-              <button type="button" aria-label="Remove page from comment" onClick={onClearSelection}><Icon d={I.x} size={10} sw={1.8} /></button>
-            </span>
+            <RemovableChip size="sm" removeLabel="Remove page from comment" onRemove={() => { focusAfterRemove(0); onClearSelection(); }}
+              label={<span title={selFile ? `Page ${selection.page} of ${selFile.filename}` : undefined}>On page {selection.page}{manyPdfs && selFile ? ` of ${selFile.filename}` : ''}</span>} />
           )}
-          {files.map((f) => (
-            <span key={f.id} className="td-chip file" title={f.filename}>
-              <span className="td-chip-label">{f.filename}</span>
-              <button type="button" aria-label={`Remove ${f.filename}`} onClick={() => setFiles(files.filter((x) => x.id !== f.id))}><Icon d={I.x} size={10} sw={1.8} /></button>
-            </span>
+          {files.map((f, i) => (
+            <RemovableChip key={f.id} size="sm" className="td-chip-file" removeLabel={`Remove ${f.filename}`}
+              onRemove={() => { focusAfterRemove(i + (selection ? 1 : 0)); setFiles(files.filter((x) => x.id !== f.id)); }}
+              label={<span title={f.filename}>{f.filename}</span>} />
           ))}
           {uploading > 0 && <span className="td-uploading" aria-live="polite">Uploading…</span>}
         </div>
@@ -127,21 +126,17 @@ export function Composer({ task, selection, onClearSelection, area, replyTo, onC
         placeholder={replyTo && !replyTo.mine ? `What should ${replyTo.name} change?` : task.status === 'needs_attention'
           ? 'Answer the raised hand. Your reply sends the task back to work.'
           : 'Leave a comment. @mention an assignee to ask for a change.'}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit(); }
-          // Like the title and description: Escape leaves the box (the draft stays), so the page's keys work again.
-          if (e.key === 'Escape') { e.preventDefault(); e.currentTarget.blur(); }
-        }}
+        // ⌘↵ sends (the box submits its form). Like the title and brief, Escape leaves the box (the draft stays), so the
+        // page's keys work again.
+        onKeyDown={keyHandler({ escape: (e) => e.currentTarget.blur() })}
         onPaste={(e) => { if (e.clipboardData.files.length) { e.preventDefault(); void upload(e.clipboardData.files); } }} />
       <div className="td-composer-foot">
-        <button type="button" className="icon-btn td-attach" aria-label="Attach a file" title="Attach a file" onClick={() => fileInput.current?.click()}>
-          <Icon d={I.clip} sw={1.3} />
-        </button>
+        <IconButton label="Attach a file" icon={I.clip} iconSize={16} sw={1.3} onClick={() => fileInput.current?.click()} />
         <input ref={fileInput} type="file" multiple hidden onChange={(e) => { if (e.target.files) void upload(e.target.files); e.target.value = ''; }} />
         <span className="spacer" />
-        <button type="submit" className="btn btn-primary" disabled={busy || uploading > 0} title="Comment (⌘↵)">
+        <Button type="submit" variant="primary" disabled={busy || uploading > 0} title={`Comment (${shortcutHint('send')})`}>
           {busy ? 'Sending…' : replyTo && !replyTo.mine ? `Send to ${replyTo.name}` : 'Comment'}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -150,11 +145,11 @@ export function Composer({ task, selection, onClearSelection, area, replyTo, onC
 /**
  * Holds `el` at its place on screen for a few seconds while content above it changes size, by scrolling its scroller
  * by the same amount. ResizeObserver runs after layout and before paint, so nothing visibly jumps. The reader
- * scrolling or typing ends it.
+ * scrolling or typing ends it, and so does the function it returns.
  */
-function pinOnScreen(el: HTMLElement, ms = 3000) {
+function pinOnScreen(el: HTMLElement, ms = 3000): () => void {
   const scroller = scrollParent(el);
-  if (!scroller) return;
+  if (!scroller) return () => undefined;
   const top = el.getBoundingClientRect().top;
   // The browser's scroll anchoring does it within the frame once nothing above `el` can be the anchor.
   const above: HTMLElement[] = [];
@@ -178,6 +173,7 @@ function pinOnScreen(el: HTMLElement, ms = 3000) {
   };
   const timer = setTimeout(stop, ms);
   for (const type of ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const) target.addEventListener(type, stop, { passive: true });
+  return stop;
 }
 
 /** The nearest ancestor that scrolls, or the page. */

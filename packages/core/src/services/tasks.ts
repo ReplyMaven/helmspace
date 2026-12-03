@@ -12,7 +12,7 @@ import type { z } from 'zod';
 import { opKey, sortKeyBetween, sortKeyForTime, uuid7 } from '../util';
 import { actorMap, attachmentView, taskSummaries, type TaskDetail, type TaskSummary } from './views';
 import { signedFileUrl } from './files';
-import { agentOwnerFor, ANY_OWNER, canSee, outsiders, outsiderSentence, projectAccess, taskProject, viewerOf, visibleProject, type ProjectAccess } from './access';
+import { agentOwnerFor, ANY_OWNER, canSee, EVERYONE, outsiders, outsiderSentence, projectAccess, taskProject, viewerOf, visibleProject, type ProjectAccess } from './access';
 import { answerReviewIfNeeded, assignedAgents, insertComment, linkAttachments, notifyReviewAnswered } from './comments';
 import { linkFromText, linksForTask, syncAfterCommit } from './github';
 import { openThrough, shareOf, sharedThrough } from './shares';
@@ -190,6 +190,15 @@ function criterionView(c: Selectable<CriteriaTable>, actors: Awaited<ReturnType<
   };
 }
 
+/** A task's project and its brief. A task opened to the workspace can sit in a private project the viewer is not in: then none. */
+async function projectOf(core: Core, p: Principal, projectId: string | null): Promise<TaskDetail['project']> {
+  const project = projectId ? await projectAccess(core, p.workspaceId, projectId) : null;
+  const viewer = viewerOf(p);
+  if (!project || (project.private && viewer !== EVERYONE && !project.members.has(viewer))) return null;
+  const row = await core.k.selectFrom('projects').select('description_md').where('id', '=', project.id).executeTakeFirstOrThrow();
+  return { id: project.id, name: project.name, description: row.description_md };
+}
+
 export async function getTask(core: Core, p: Principal, taskId: string): Promise<TaskDetail> {
   requireScope(p, 'tasks:read');
   const task = await core.task(p, taskId);
@@ -203,6 +212,7 @@ export async function getTask(core: Core, p: Principal, taskId: string): Promise
   return {
     ...summary!,
     description: task.description_md,
+    project: await projectOf(core, p, task.project_id),
     statusBeforeAttention: task.status_before_attention,
     createdBy: actors.get(task.created_by_actor_id) ?? null,
     scheduleId: task.schedule_id,

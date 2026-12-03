@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { api, wsPath, type ActorRef, type Project } from '../api';
-import { useActiveActors, useWs, useWsMutation } from '../data';
-import { errorMessage, joinNames } from '../lib';
-import { toast } from '../toast';
-import { AssigneeGroup, Avatar } from './Avatar';
+import { useActiveActors, useWs } from '../data';
+import { useWsAction } from '../hooks';
+import { joinNames } from '../lib';
+import { MenuEmpty, MenuItem, MenuList, MenuSep, Popover, SearchField, usePopover } from '../ui';
+import { Avatar, AvatarStack, PersonRow } from './Avatar';
 import { I, Icon } from './icons';
-import { MenuList, MenuSearch } from './pickers';
-import { Popover, usePopover } from './Popover';
 
 /** A person's agents that are still connected: they come with their person into a private project. */
 const agentsOf = (all: ActorRef[], personId: string) => all.filter((a) => a.kind === 'agent' && a.ownerId === personId && !a.inactive);
@@ -16,20 +15,14 @@ export function ProjectAccessButton({ project }: { project: Project }) {
   const { actors, info } = useWs();
   const pop = usePopover();
   const members = (project.memberIds ?? []).flatMap((id) => actors.get(id) ?? []);
-  const shown = members.slice(0, 4);
   const label = project.private
     ? `Members: ${members.map((m) => (m.id === info.you.actorId ? 'you' : m.name)).join(', ')}`
     : `Everyone can see ${project.name}`;
   return (
     <>
-      <button ref={pop.anchor} type="button" className={`pa-btn${pop.open ? ' open' : ''}`} aria-haspopup="dialog" aria-expanded={pop.open} aria-label={label} title={label} onClick={pop.toggle}>
+      <button ref={pop.anchor} type="button" className="pa-btn" aria-haspopup="dialog" aria-expanded={pop.open} aria-label={label} title={label} onClick={pop.toggle}>
         <Icon d={project.private ? I.lock : I.globe} size={12} sw={1.5} />
-        {project.private && (
-          <span className="pa-faces" aria-hidden="true">
-            {shown.map((m) => <Avatar key={m.id} actor={m} size={18} />)}
-            {members.length > shown.length && <span className="pa-more">+{members.length - shown.length}</span>}
-          </span>
-        )}
+        {project.private && <AvatarStack actors={members} max={4} size={18} />}
       </button>
       <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} label={`Who can see ${project.name}`} width={380} maxWidth={380}>
         <ProjectAccessMenu project={project} />
@@ -38,86 +31,99 @@ export function ProjectAccessButton({ project }: { project: Project }) {
   );
 }
 
-/** Who can see a project: its members (add and remove), and open or private. */
-export function ProjectAccessMenu({ project }: { project: Project }) {
+/**
+ * The people of a private project: a field to add someone, who matches, then the members, you first. A person's
+ * agents come with them. New project and a project's access menu both use it.
+ */
+export function ProjectMembers({ name, memberIds, onAdd, onRemove }: {
+  /** The project's name, for screen readers; none yet in New project. */
+  name?: string;
+  memberIds: string[]; onAdd: (id: string) => void; onRemove: (id: string) => void;
+}) {
   const { ws, info, actors } = useWs();
   const me = info.you.actorId;
   const people = (useActiveActors(ws).data ?? []).filter((a) => a.kind === 'user');
   const [q, setQ] = useState('');
-  const [choosing, setChoosing] = useState(false);
-  const memberIds = project.memberIds ?? [];
-  const fail = (e: unknown) => toast(errorMessage(e, 'Could not change who can see it'));
-  const add = useWsMutation(ws, (actorId: string) => api.post(wsPath(ws, `/projects/${project.id}/members`), { actorIds: [actorId] }));
-  const remove = useWsMutation(ws, (actorId: string) => api.del(wsPath(ws, `/projects/${project.id}/members/${actorId}`)));
-  const setPrivate = useWsMutation(ws, (v: boolean) => api.patch(wsPath(ws, `/projects/${project.id}`), { private: v }));
-
   const needle = q.trim().toLowerCase();
-  const candidates = needle ? people.filter((p) => !memberIds.includes(p.id) && p.name.toLowerCase().includes(needle)) : [];
+  const candidates = needle ? people.filter((p) => !memberIds.includes(p.id) && p.name.toLowerCase().includes(needle)).slice(0, 5) : [];
   const members = [...memberIds].sort((a, b) => (a === me ? -1 : b === me ? 1 : 0)).flatMap((id) => actors.get(id) ?? []);
-  const addPerson = (id: string) => { setQ(''); add.mutateAsync(id).catch(fail); };
+  const add = (id: string) => { setQ(''); onAdd(id); };
+  return (
+    <div className="pa-people">
+      <SearchField icon={I.plus} value={q} onChange={setQ} placeholder="Add people…" label={name ? `Add people to ${name}` : 'Add people'}
+        onEnter={() => { if (candidates[0]) add(candidates[0].id); }} />
+      {needle && (
+        <MenuList label="People to add">
+          {candidates.map((p) => (
+            <MenuItem key={p.id} icon={<Avatar actor={p} />}
+              label={<span className="ellipsis">{p.name}</span>} hint="Add" onSelect={() => add(p.id)} />
+          ))}
+          {!candidates.length && <MenuEmpty>Nobody else matches “{q}”.</MenuEmpty>}
+        </MenuList>
+      )}
+      {candidates.length > 0 && <MenuSep />}
+      {members.map((m) => {
+        const agents = agentsOf(info.actors, m.id);
+        return (
+          <PersonRow key={m.id} actor={m} label={m.id === me ? 'You' : m.name}
+            note={agents.length > 0 ? `with ${joinNames(agents.map((a) => a.name))}` : undefined}
+            {...(m.id === me ? {} : { onRemove: () => onRemove(m.id), removeLabel: name ? `Remove ${m.name} from ${name}` : `Remove ${m.name}` })} />
+        );
+      })}
+    </div>
+  );
+}
+
+/** Open to everyone, or only its members: one of two, as a menu's radio items. */
+export function AccessChoice({ isPrivate, onChange, privateLabel, label }: {
+  isPrivate: boolean; onChange: (isPrivate: boolean) => void; privateLabel: string; label: string;
+}) {
+  const { info } = useWs();
   const options = [
-    { value: true, label: 'Only members can see it', icon: I.lock },
     { value: false, label: `Everyone in ${info.name}`, icon: I.globe },
+    { value: true, label: privateLabel, icon: I.lock },
   ];
-  const current = options.find((o) => o.value === !!project.private)!;
-  const open = !project.private || choosing;
+  return (
+    <MenuList label={label} className="pa-choice">
+      {options.map((o) => (
+        <MenuItem key={String(o.value)} role="menuitemradio" icon={o.icon} label={o.label} checked={o.value === isPrivate} onSelect={() => onChange(o.value)} />
+      ))}
+    </MenuList>
+  );
+}
+
+/** Who can see a project: its members (add and remove), and open or private. */
+export function ProjectAccessMenu({ project }: { project: Project }) {
+  const { ws } = useWs();
+  const { run } = useWsAction();
+  const [choosing, setChoosing] = useState(false);
+  // One change per person (and one for open or private) at a time; adding two people quickly sends both.
+  const change = (key: string, work: () => Promise<unknown>) => void run(work, { key, fail: 'Could not change who can see it' });
+  const path = (p = '') => wsPath(ws, `/projects/${project.id}${p}`);
+  const isPrivate = !!project.private;
+  const label = `Who can see ${project.name}`;
 
   return (
     <div className="pa-menu">
-      {project.private && (
+      {isPrivate && (
         <>
-          <MenuSearch value={q} onChange={setQ} placeholder="Add people…" label={`Add people to ${project.name}`} onEnter={() => candidates[0] && addPerson(candidates[0].id)} />
-          <MenuList>
-            {candidates.map((p) => {
-              const unit = { key: p.id, person: p, agents: agentsOf(info.actors, p.id).slice(0, 2), personAssigned: true };
-              return (
-                <button key={p.id} type="button" className="menu-item pa-row" onClick={() => addPerson(p.id)}>
-                  <span className="pa-group"><AssigneeGroup unit={unit} ring="var(--bg-raised)" /></span>
-                  <span className="ellipsis grow">{p.name}</span>
-                  <span className="hint">Add</span>
-                </button>
-              );
-            })}
-            {needle && !candidates.length && <span className="menu-heading">Nobody else matches “{q}”.</span>}
-            {candidates.length > 0 && <span className="menu-sep" />}
-            {members.map((m) => {
-              const agents = agentsOf(info.actors, m.id);
-              const unit = { key: m.id, person: m, agents: agents.slice(0, 2), personAssigned: true };
-              const name = m.id === me ? 'You' : m.name;
-              return (
-                <div key={m.id} className="pa-row pa-member">
-                  <span className="pa-group"><AssigneeGroup unit={unit} ring="var(--bg-raised)" /></span>
-                  <span className="ellipsis grow">{name}{agents.length > 0 && <span className="pa-with"> with {joinNames(agents.map((a) => a.name))}</span>}</span>
-                  {m.id !== me && (
-                    <button type="button" className="pa-remove" aria-label={`Remove ${m.name} from ${project.name}`} title={`Remove ${m.name}`}
-                      onClick={() => remove.mutateAsync(m.id).catch(fail)}><Icon d={I.x} size={11} sw={1.6} /></button>
-                  )}
-                </div>
-              );
-            })}
-          </MenuList>
-          <span className="menu-sep" />
+          <ProjectMembers name={project.name} memberIds={project.memberIds ?? []}
+            onAdd={(id) => change(id, () => api.post(path('/members'), { actorIds: [id] }))}
+            onRemove={(id) => change(id, () => api.del(path(`/members/${id}`)))} />
+          <MenuSep />
         </>
       )}
-      {!open && (
-        <button type="button" className="menu-item pa-access" aria-expanded={false} onClick={() => setChoosing(true)}>
-          <span className="pa-icon"><Icon d={current.icon} size={13} sw={1.4} /></span>
-          <span className="grow">{current.label}</span>
-          <Icon d={I.chevDown} size={12} sw={1.5} />
-        </button>
-      )}
-      {open && (
-        <div role="radiogroup" aria-label={`Who can see ${project.name}`}>
-          {options.map((o) => (
-            <button key={String(o.value)} type="button" role="radio" aria-checked={o.value === !!project.private} className="menu-item pa-access"
-              onClick={() => { setChoosing(false); if (o.value !== !!project.private) setPrivate.mutateAsync(o.value).catch(fail); }}>
-              <span className="pa-icon"><Icon d={o.icon} size={13} sw={1.4} /></span>
-              <span className="grow">{o.label}</span>
-              <span aria-hidden="true" className="menu-tick">{o.value === !!project.private && <Icon d={I.check} size={12} sw={1.8} />}</span>
-            </button>
-          ))}
-        </div>
-      )}
+      {isPrivate && !choosing
+        ? (
+          <MenuList label={label}>
+            <MenuItem className="pa-quiet" icon={I.lock} label="Only members can see it" hint={<Icon d={I.chevDown} size={12} sw={1.5} />}
+              onSelect={() => setChoosing(true)} />
+          </MenuList>
+        )
+        : (
+          <AccessChoice label={label} isPrivate={isPrivate} privateLabel="Only members can see it"
+            onChange={(v) => { setChoosing(false); if (v !== isPrivate) change('private', () => api.patch(path(), { private: v })); }} />
+        )}
     </div>
   );
 }

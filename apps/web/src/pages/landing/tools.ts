@@ -10,7 +10,7 @@ export const TOOL_GROUPS: { name: string; tools: string[] }[] = [
   },
   { name: 'Conversation', tools: ['add_comment', 'edit_comment', 'delete_comment', 'list_activity', 'get_updates', 'mark_read'] },
   { name: 'Files', tools: ['attach_file', 'attach_from_url', 'request_upload', 'upload_chunk', 'finalize_upload', 'get_attachment'] },
-  { name: 'Workspace', tools: ['list_actors', 'list_projects', 'create_project', 'update_project', 'list_labels', 'create_label'] },
+  { name: 'Workspace', tools: ['list_actors', 'list_projects', 'get_project', 'create_project', 'update_project', 'list_labels', 'create_label'] },
   { name: 'Routines', tools: ['list_schedules', 'create_schedule', 'update_schedule', 'delete_schedule'] },
 ];
 

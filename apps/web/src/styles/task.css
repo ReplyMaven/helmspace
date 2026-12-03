@@ -1,0 +1,336 @@
+/* ---------------------------------------------------------------- Task detail */
+.td-head { gap: 8px 10px; padding: 8px 20px; }
+/* "All tasks" leads the crumbs with a ghost button's look: it is the way back. */
+.td-crumbs > .crumb:first-child { flex: none; height: var(--h); padding: 0 10px 0 6px; border-radius: var(--r); }
+.td-crumbs > .crumb:first-child:hover { background: var(--hover-raised); }
+.td-state { gap: 8px; color: var(--text-3); }
+.td-state.attention { background: color-mix(in srgb, var(--attention) 10%, transparent); color: var(--attention-text); }
+.td-state.done { background: color-mix(in srgb, var(--done) 8%, transparent); color: var(--done-text); }
+/* The properties wrap under the task when the two no longer fit side by side (560 + 320). */
+.td-layout { display: flex; flex-wrap: wrap; flex: 1 1 auto; container: td-layout / inline-size; }
+.td-main { flex: 999 1 560px; min-width: 0; padding: 40px clamp(16px, 4vw, 56px) 64px; }
+.td-col { max-width: 820px; margin: 0 auto; display: flex; flex-direction: column; gap: 36px; }
+.td-skel-title { margin: 5px 0; }
+
+/* Title, brief and parent */
+.td-intro { display: flex; flex-direction: column; gap: 14px; }
+.td-title-h { margin: 0; display: flex; }
+.td-title { border-radius: var(--r-sm); }
+/* The editing fill spreads past the text with a shadow, so the text never moves. */
+.td-title:focus-visible { box-shadow: 0 0 0 6px var(--bg-input); background: var(--bg-input); }
+.td-brief { position: relative; border-radius: var(--r); }
+.td-brief.editable { cursor: text; }
+.td-brief:focus-visible { outline: none; }
+/*
+ * Reading and typing share one grid, so clicking in moves nothing: every source line is one --lh-brief line, and a
+ * blank line between blocks is one line's gap. Headings stay body-sized, lists and quotes have no extra spacing, a code
+ * block's padding stands in for its ``` lines and a rule fills its "---" line. The size is the field's (DocBody).
+ */
+.td-brief .md { color: var(--text-2); font-size: max(var(--fs-md), var(--field-fs)); line-height: var(--lh-brief); }
+.td-brief .md :is(p, h1, h2, h3, h4, h5, h6, ul, ol, pre, blockquote, table) { margin: 0 0 var(--lh-brief); }
+.td-brief .md > :last-child { margin-bottom: 0; }
+.td-brief .md :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; line-height: var(--lh-brief); }
+.td-brief .md li + li { margin-top: 0; }
+.td-brief .md :is(ul, ol) :is(ul, ol) { margin-bottom: 0; }
+.td-brief .md pre { padding: var(--lh-brief) 12px; border: 0; line-height: var(--lh-brief); }
+.td-brief .md pre code { display: block; line-height: var(--lh-brief); }
+.td-brief .md hr { height: var(--lh-brief); margin: 0 0 var(--lh-brief); border: 0; background: linear-gradient(var(--line-card), var(--line-card)) center / 100% 1px no-repeat; }
+/* DocBody on the brief's grid: as tall as its text, however long. */
+.td-brief-input { display: block; margin: 0; max-height: none; border-radius: var(--r); line-height: var(--lh-brief); overflow: hidden; overflow-wrap: anywhere; cursor: text; }
+
+/* Linked tasks (the parent, sub-tasks): a light list, no rules between, the text lined up with the page's. */
+.td-refs { display: flex; flex-direction: column; margin: 0 -8px; }
+.td-refs > .lrow { --row-inset: 8px; border-bottom: 0; border-radius: var(--r); }
+.td-ref-lead { flex: none; color: var(--text-4); }
+
+/* Acceptance criteria under the brief. The owner menu lines up with the text's first line. */
+.td-criteria { margin-top: 4px; }
+.td-criteria .cr-row > .cr-owner { margin-top: 4px; }
+.td-criteria.read-only .cr-row:hover { background: none; }
+.td-owner-none { flex: none; width: 20px; }
+
+/* Activity: one continuous rail behind the avatars, from the first event down to the comment box */
+.td-activity { gap: 16px; }
+.td-thread { position: relative; display: flex; flex-direction: column; }
+.td-thread::before {
+  content: ''; position: absolute; left: 9.5px; top: 10px; bottom: -16px; width: 1px; background: var(--line-strong); pointer-events: none;
+}
+.td-thread-note { padding: 0 0 20px 32px; }
+.td-row { display: flex; gap: 12px; border-radius: var(--r-md); transition: background-color var(--dur-emph), box-shadow var(--dur-emph); }
+/* The row an inbox link pointed at, for a moment after landing on it. */
+.td-row.hl { background-color: var(--hover-raised); box-shadow: 0 0 0 8px var(--hover-raised); }
+@media (prefers-reduced-motion: reduce) { .td-row { transition: none; } }
+/* Wide enough for a person with their agent; everything else sits on the left edge, over the rail. */
+.td-rail { position: relative; z-index: 1; flex: none; width: 37px; display: flex; flex-direction: column; align-items: flex-start; }
+.td-rail-dot { flex: none; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; }
+.td-rail-dot > span { width: 6px; height: 6px; border-radius: 50%; background: var(--line-focus); box-shadow: 0 0 0 3px var(--bg); }
+.td-row-body { flex: 1 1 auto; min-width: 0; padding-bottom: 20px; display: flex; flex-direction: column; gap: 8px; }
+.td-row-body.files { gap: 10px; }
+.td-row:last-child .td-row-body { padding-bottom: 24px; }
+.td-line { margin: 0; color: var(--text-3); line-height: 1.5; overflow-wrap: anywhere; }
+.td-line .who { color: var(--text); }
+.td-line .when { color: var(--text-4); }
+.td-line.hand { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.td-line.deleted { font-style: italic; color: var(--text-4); }
+.td-says { color: var(--text-2); }
+.td-says .md { color: var(--text-2); line-height: var(--lh-prose); }
+/* Comments read as text under the name line, no box. */
+.td-card { color: var(--text-2); display: flex; flex-direction: column; gap: 8px; }
+.td-card .md { line-height: var(--lh-prose); }
+.td-edited { color: var(--text-4); font-size: var(--fs-sm); }
+/* A comment's ⋯ menu beside its name line (revealed by its row); it stays while its menu is open. */
+.td-more { margin-top: -4px; }
+/* A comment being edited: its words turn into the field, in the same type and place, with nothing around them. */
+.td-edit { position: relative; display: flex; flex-direction: column; gap: 10px; }
+.td-edit-input {
+  display: block; width: 100%; margin: 0; padding: 0; border: 0; outline: none; background: transparent; color: var(--text-2);
+  line-height: var(--lh-prose); overflow-wrap: anywhere; overflow: hidden;
+}
+/* Save first, its edge on the text's edge. */
+.td-edit-foot { display: flex; gap: 4px; }
+.td-older { position: relative; z-index: 1; align-self: flex-start; margin: 0 0 14px 32px; }
+
+/* Comment box: it grows with its text, up to half the screen. */
+.td-composer { position: relative; border: 1px solid var(--field-line); border-radius: var(--r-lg); background: var(--bg-input); }
+.td-composer:focus-within { border-color: var(--field-line-focus); }
+.td-composer.dragging { border-color: var(--field-line-focus); background: var(--hover); }
+.td-composer textarea {
+  display: block; width: 100%; max-height: 50vh; padding: 12px 14px; border: 0; background: transparent; color: var(--text);
+  font-size: var(--field-fs); line-height: 1.5;
+}
+.td-composer .suggest { left: 12px; }
+.td-composer-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; }
+.td-chip-file .chip-val { font-family: var(--mono); }
+.td-uploading { align-self: center; color: var(--text-4); font-size: var(--fs-sm); }
+.td-composer-foot { display: flex; align-items: center; gap: 4px; padding: 2px 8px 8px; }
+
+/* Attachments */
+.td-files { display: flex; flex-direction: column; gap: 10px; }
+.td-thumbs { display: flex; flex-wrap: wrap; gap: 10px; }
+.td-thumb { display: flex; flex-direction: column; gap: 6px; width: 96px; color: var(--text-4); }
+.td-thumb img {
+  display: block; width: 96px; height: 120px; object-fit: cover; border-radius: var(--r); background: var(--bg-raised);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.td-thumb:hover img { transform: translateY(-2px); }
+.td-thumb span { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .td-thumb img { transition: none; } }
+.td-media { display: flex; flex-direction: column; gap: 6px; }
+.td-media video { display: block; width: min(480px, 100%); aspect-ratio: 16 / 9; object-fit: contain; border-radius: var(--r-md); background: black; }
+.td-media audio { width: min(420px, 100%); }
+.td-media .td-media-name { align-self: flex-start; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-4); }
+.td-media .td-media-name:hover { color: var(--text-2); }
+.td-file-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.td-file-chip { gap: 8px; color: var(--text-3); font-family: var(--mono); }
+.td-pdf { border-radius: var(--r-lg); background: var(--bg-raised); overflow: hidden; }
+.td-pdf-pages { display: flex; gap: 14px; overflow-x: auto; padding: 12px; }
+.td-pdf-msg { margin: 0; padding: 14px; color: var(--text-4); }
+.td-page {
+  flex: none; padding: 0; border: 0; background: transparent; border-radius: var(--r); cursor: pointer;
+  outline: 2px solid transparent; outline-offset: 3px; transition: transform var(--dur-fast) var(--ease-out);
+}
+.td-page:hover:not(:disabled) { transform: translateY(-2px); }
+.td-page:disabled { cursor: default; }
+.td-page[aria-pressed='true'] { outline-color: var(--attention-text); }
+.td-page:focus-visible { outline: 2px solid var(--running); outline-offset: 3px; }
+.td-page canvas { display: block; border-radius: var(--r); background: white; }
+@media (prefers-reduced-motion: reduce) { .td-page { transition: none; } }
+.td-pdf-foot {
+  display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border-top: 1px solid var(--line);
+  font-size: var(--fs-sm); color: var(--text-4); white-space: nowrap;
+}
+.td-pdf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); color: var(--text-2); }
+
+/* File viewer: a task's files over the page, one at a time. On a phone it is a full-height sheet. */
+.overlay:has(> .fv) { background: var(--scrim-strong); }
+.dialog.fv {
+  position: fixed; inset: 24px 48px; width: auto; max-height: none; display: flex; flex-direction: column; overflow: hidden;
+  border: 0; border-radius: var(--r-dialog); background: var(--bg-field); box-shadow: var(--shadow-dialog);
+}
+.dialog.fv.compact { position: relative; inset: auto; width: min(456px, 100%); }
+.fv-head { flex: none; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 10px 0 18px; box-shadow: inset 0 -1px 0 var(--line); }
+.fv-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-sm); color: var(--text); }
+.fv-meta { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--text-4); font-size: var(--fs-sm); white-space: nowrap; }
+.fv-count { flex: none; margin-right: 4px; color: var(--text-4); font-size: var(--fs-sm); white-space: nowrap; }
+.fv-body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.fv-body:focus { outline: none; }
+.fv-body:is([data-kind='html'], [data-kind='pdf'], [data-kind='image'], [data-kind='video'], [data-kind='audio']) { overflow: hidden; background: var(--bg); }
+.fv-body[data-kind='download'] { display: flex; flex-direction: column; justify-content: center; }
+.fv-frame { display: block; width: 100%; height: 100%; border: 0; }
+/* Pages that set no background of their own render as they would in a tab. */
+.fv-frame.html { background: white; }
+.fv-stage { height: 100%; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.fv-stage img, .fv-stage video { display: block; max-width: 100%; max-height: 100%; object-fit: contain; }
+.fv-stage audio { width: min(480px, 100%); }
+.fv-doc { width: min(680px, 100%); margin: 0 auto; padding: 48px 24px 64px; }
+.fv-md { font-size: var(--fs-lg); line-height: 26px; }
+.fv-md :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 14px; }
+.fv-md li + li { margin-top: 6px; }
+.fv-md h1 { margin: 0 0 18px; font-size: var(--fs-2xl); line-height: 32px; font-weight: 500; letter-spacing: -0.01em; }
+.fv-md :is(h2, h3) { margin: 30px 0 10px; font-size: var(--fs-xl); line-height: 26px; }
+.fv-md h3 { font-size: var(--fs-lg); }
+.fv-md h4 { margin: 22px 0 8px; font-size: var(--fs-lg); line-height: 26px; }
+.fv-md code { padding: 1px 5px; font-size: var(--fs); color: var(--text); }
+.fv-md pre { padding: 14px 16px; border: 0; line-height: 21px; }
+.fv-md pre code { font-size: var(--fs-sm); color: var(--text-2); }
+.fv-md :is(th, td) { padding: 8px 16px 8px 0; border: 0; box-shadow: inset 0 -1px 0 var(--line); }
+.fv-md th { background: none; }
+.fv-md hr { margin: 24px 0; }
+.fv-pre {
+  margin: 0; padding: 24px 28px 48px; font-family: var(--mono); font-size: var(--fs-sm); line-height: 20px; color: var(--text-2);
+  white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4;
+}
+.fv-table-wrap { width: max-content; min-width: 100%; padding-bottom: 32px; }
+.fv-table { border-collapse: collapse; font-size: var(--fs-sm); color: var(--text-2); font-variant-numeric: tabular-nums; }
+.fv-table :is(th, td) {
+  max-width: 360px; padding: 8px 16px; box-shadow: inset 0 -1px 0 var(--line); text-align: left; vertical-align: top;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.fv-table :is(th, td):first-child { padding-left: 24px; }
+.fv-table th { position: sticky; top: 0; background: var(--bg-field); color: var(--text); font-weight: 500; }
+.fv-table .num { text-align: right; }
+.fv-table-more { margin: 0; padding: 14px 24px; color: var(--text-4); font-size: var(--fs-sm); }
+.fv-dl { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 64px 24px 56px; text-align: center; }
+.fv-dl-icon { width: 56px; height: 56px; border-radius: var(--r-dialog); background: var(--bg-chip); display: flex; align-items: center; justify-content: center; }
+.fv-dl-text { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 100%; }
+.fv-dl-name { font-size: var(--fs-md); color: var(--text); overflow-wrap: anywhere; }
+.fv-dl-meta { font-size: var(--fs-sm); color: var(--text-4); }
+@media (max-width: 760px) {
+  .dialog.fv { position: relative; inset: auto; height: 100%; border-radius: var(--r-dialog) var(--r-dialog) 0 0; }
+  .dialog.fv.compact { height: auto; }
+  .fv-head { gap: 2px; padding: 0 6px 0 14px; }
+  .fv-head > svg, .fv-meta { display: none; }
+  .fv-count { margin: 0 4px 0 8px; }
+  .fv-doc { padding: 28px 16px 48px; }
+}
+
+/* Properties panel */
+.td-aside {
+  /* The same width on every task: long names wrap instead of widening the panel. */
+  flex: 1 1 320px; min-width: 0; border-left: 1px solid var(--line); background: var(--bg-side);
+}
+/* The panel's background runs the full height; its contents stay in view under the top bar while the task scrolls. */
+.td-aside-inner {
+  position: sticky; top: 49px; display: flex; flex-direction: column; gap: 28px; padding: 20px 20px 48px;
+  max-height: calc(100dvh - 49px); overflow-y: auto; overscroll-behavior: contain;
+}
+/* When the panel wraps under the task, a top rule separates it instead of a stray left one, and it scrolls with the page. */
+@container td-layout (width < 880px) {
+  .td-aside { border-left: 0; border-top: 1px solid var(--line); }
+  .td-aside-inner { position: static; max-height: none; overflow: visible; }
+}
+.td-aside-sec { display: flex; flex-direction: column; gap: 2px; }
+.td-aside-sec > .caption { margin-bottom: 6px; }
+.td-aside-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.td-prop { display: flex; align-items: center; min-height: 34px; }
+.td-prop-label { flex: none; width: 92px; color: var(--text-4); }
+.td-prop-value { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
+.td-prop-text { color: var(--text); padding: 7px 0; line-height: 1.45; overflow-wrap: anywhere; }
+.td-prop.top { align-items: flex-start; }
+.td-prop.top .td-prop-label { padding-top: 7px; line-height: 1.45; }
+/* A property shown, not picked (a shared page): its icon and its words where the task page has a menu. */
+.td-prop-static { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 34px; color: var(--text); }
+.td-prop-static.wrap { flex-wrap: wrap; gap: 6px; padding: 6px 0; }
+.td-pbtn {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 30px; margin-left: -8px; padding: 0 8px; border: 0;
+  border-radius: var(--r); background: transparent; color: var(--text); cursor: pointer; text-align: left; flex-wrap: wrap;
+}
+.td-pbtn:hover, .td-pbtn[aria-expanded='true'] { background: var(--hover-raised); color: var(--text); }
+.td-pbtn.labels { padding-top: 4px; padding-bottom: 4px; gap: 4px; }
+.td-pbtn.single { flex-wrap: nowrap; min-width: 0; }
+.td-pbtn.date > svg { display: none; }
+.td-pbtn.status::after {
+  content: ''; flex: none; width: 12px; height: 12px; background: var(--text-4);
+  mask: no-repeat center / 12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 16 16' fill='none'%3E%3Cpath d='M4 6l4 4 4-4' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.td-placeholder { color: var(--text-4); }
+.td-assignee { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.td-assignee-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-sub-note { font-size: var(--fs-sm); color: var(--text-4); white-space: nowrap; }
+.td-assignee-with { color: var(--text-4); }
+.td-sub-note.attention { color: var(--attention-text); }
+.td-sub-note.done { color: var(--done-text); }
+.td-empty { color: var(--text-4); min-height: 40px; display: flex; align-items: center; }
+/* A task's link button: a click copies; the popover says who can open the link, with a switch for each step outward. */
+.lk-btn { position: relative; }
+.lk-dot { position: absolute; top: 6px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--running); box-shadow: 0 0 0 2px var(--bg); }
+.lk-btn:hover .lk-dot, .lk-btn[aria-expanded='true'] .lk-dot { box-shadow: 0 0 0 2px var(--hover-raised); }
+.popover.lk-pop { padding: 0; }
+.lk-menu { display: flex; flex-direction: column; }
+.lk-head { display: flex; align-items: center; gap: 10px; padding: 14px; }
+.lk-tick { flex: none; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--bg-chip); color: var(--text-3); }
+.lk-tick.on { background: color-mix(in srgb, var(--done) 14%, transparent); color: var(--done); }
+.lk-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.lk-title { color: var(--text); font-weight: 500; }
+.lk-sub { display: flex; align-items: center; gap: 4px; min-width: 0; color: var(--text-4); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lk-sub svg { flex: none; }
+.lk-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 0 14px; border: 0; border-top: 1px solid var(--line-card); background: transparent; color: var(--text-2); text-align: left; cursor: pointer; }
+.lk-row svg { flex: none; color: var(--text-3); }
+.lk-row:hover:not(:disabled) { background: var(--hover-raised); }
+.lk-row:focus-visible { outline: none; background: var(--hover-raised); }
+.lk-row:disabled { cursor: default; }
+.lk-row.on svg { color: var(--running); }
+.lk-row.implied { color: var(--text-4); }
+.lk-row.implied svg { color: var(--text-4); }
+.lk-row:last-child { border-bottom-left-radius: var(--r-lg); border-bottom-right-radius: var(--r-lg); }
+.lk-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The switch is the primitive's; on because a wider one is, or out of reach, it fades. */
+.lk-row.implied .track { opacity: 0.45; }
+.lk-row:disabled:not(.implied):not([aria-checked='true']) .track { opacity: 0.5; }
+
+/* A shared task's public page: the task page's own pieces, the workspace on top, nothing that changes it. */
+.sh-page { min-height: 100vh; display: flex; flex-direction: column; background: var(--bg); }
+.sh-page > .empty { flex: 1 1 auto; }
+.sh-top { flex-wrap: nowrap; }
+.sh-thread::before { bottom: 24px; }
+.sh-foot { display: flex; justify-content: center; padding: 20px 16px 28px; border-top: 1px solid var(--line); }
+.sh-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--text-4); font-size: var(--fs-sm); }
+.sh-brand:hover { color: var(--text-2); }
+
+/* Linked pull requests and issues: what it is, then where. */
+.td-gh-ref { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; vertical-align: bottom; color: var(--text-2); }
+.td-gh-ref:hover { color: var(--text); }
+.td-gh-ref-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-gh { display: flex; align-items: center; gap: 4px; min-height: 40px; }
+.td-gh-link { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; color: var(--text); }
+.td-gh-link:hover { color: var(--text); }
+.td-gh-link > svg { margin-top: 2px; }
+.td-gh-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.td-gh-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-gh-link:hover .td-gh-title { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line-focus); }
+.td-gh-sub { font-size: var(--fs-sm); color: var(--text-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-file { display: flex; align-items: center; gap: 10px; min-height: 36px; color: var(--text); }
+.td-file:hover { color: var(--text); }
+.td-file:hover .td-file-name { text-decoration: underline; text-underline-offset: 2px; text-decoration-color: var(--line-focus); }
+.td-file-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-sm); }
+.td-file-by { font-size: var(--fs-sm); color: var(--text-4); white-space: nowrap; }
+
+/* ---------------------------------------------------------------- Answering a raised hand in place */
+.td-hand-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+.td-hand-done { display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 4px 0 0; color: var(--text-3); }
+.td-hand-done .when { color: var(--text-5); }
+.td-replyto { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 10px 10px 0 14px; color: var(--text-4); font-size: var(--fs-sm); }
+.td-replyto-link { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--text-4); }
+.td-replyto-link:hover { color: var(--text-2); }
+.td-replyto-who { color: var(--text-2); }
+.td-replyto-quote { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-5); }
+.td-replyto-x { margin-left: auto; }
+
+/* Phones */
+@media (max-width: 760px) {
+  /* Task: properties come right after the brief, before the conversation. */
+  .td-head { gap: 4px; padding: 8px 10px 8px 4px; }
+  /* The way back is an icon, the size of the bar's other buttons. */
+  .td-crumbs > .crumb:first-child { min-width: 36px; height: 36px; padding: 0 10px; justify-content: center; }
+  .td-crumbs > .crumb:first-child > .ellipsis, .td-state-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .td-crumbs > .crumb:first-child + .crumb-sep { display: none; }
+  .td-state:has(> .td-state-text) { width: 28px; padding: 0; justify-content: center; }
+  .td-layout { flex-direction: column; flex-wrap: nowrap; gap: 32px; padding: 20px 16px 40px; }
+  .td-layout > .td-main, .td-layout .td-col { display: contents; }
+  .td-layout .td-col > * { order: 3; }
+  .td-layout .td-col > .td-intro { order: 1; }
+  .td-layout > .td-aside { order: 2; flex: none; gap: 24px; padding: 0; border: 0; background: none; }
+  .td-layout > .td-aside:empty { display: none; }
+  .td-title.page { font-size: var(--fs-2xl); }
+  .td-brief, .td-brief-input { --lh-brief: 26px; }
+}

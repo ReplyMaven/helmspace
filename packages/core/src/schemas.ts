@@ -159,11 +159,13 @@ export const updateScheduleInput = z.object({
   paused: z.boolean().optional(),
 });
 export const scheduleIdInput = z.object({ scheduleId: id });
+export const projectIdInput = z.object({ projectId: id.describe('Project id from list_projects') });
 
 /** Colors end up in CSS: only plain hex, never url(...) or other values. */
 const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Use a hex color like #7DD3FC');
 export const DEFAULT_LABEL_COLOR = '#94A3B8';
 const projectIcon = z.enum(PROJECT_ICONS).describe("A glyph, a status circle (backlog, todo, progress-25, progress-50, progress-75, done), or 'progress' to fill in as the project's tasks get done");
+const projectBrief = z.string().max(20_000).describe("The project's brief in markdown: its goals and the context anyone working on its tasks needs");
 const projectPlan = {
   status: z.enum(PROJECT_STATUSES as [ProjectStatus, ...ProjectStatus[]]).optional().describe("planned, in_progress (the default), on_hold, completed or canceled. Completed and canceled projects leave the sidebar; their tasks stay"),
   startDate: isoDate.nullable().optional().describe('YYYY-MM-DD. null clears it'),
@@ -174,11 +176,14 @@ export const createProjectInput = z.object({
   name: text(100), color: color.optional(), icon: projectIcon.optional(),
   private: z.boolean().optional().describe('Only its members (and their agents) can see it. People only'),
   memberIds: z.array(id).max(100).optional().describe('Actor ids of people to add to a private project; you are always in it'),
+  description: projectBrief.optional(),
   ...projectPlan,
 });
 export const projectMembersInput = z.object({ actorIds: z.array(id).min(1).max(100) });
 export const createLabelInput = z.object({ name: labelName, color: color.optional() });
-export const updateProjectInput = z.object({ name: text(100).optional(), color: color.optional(), icon: projectIcon.optional(), archived: z.boolean().optional(), private: z.boolean().optional(), ...projectPlan });
+export const updateProjectInput = z.object({
+  name: text(100).optional(), color: color.optional(), icon: projectIcon.optional(), description: projectBrief.optional(), archived: z.boolean().optional(), private: z.boolean().optional(), ...projectPlan,
+});
 export const updateProjectPlanInput = z.object({ projectId: id.describe('Project id from list_projects'), ...projectPlan });
 export const updateLabelInput = z.object({ name: labelName.optional(), color: color.optional(), archived: z.boolean().optional() });
 /** What a person hears about outside the inbox, and where. Each pair ("email.assigned") can be turned off. */

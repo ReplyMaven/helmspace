@@ -10,7 +10,7 @@
  * opening bracket or quote: "me@example.com" and "C#" stay as they are, "(@Claude)" counts.
  */
 
-import { addDays, isoOf, toDate } from './components/controls/dates';
+import { addDays, isoOf, toDate } from './ui/controls/dates';
 
 export type QuickKind = 'assignee' | 'project' | 'priority' | 'label' | 'due';
 

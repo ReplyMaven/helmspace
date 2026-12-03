@@ -65,17 +65,19 @@ export function keyName(e: KeyboardEvent): string | null {
 }
 
 /**
- * Page shortcuts, by key name. They stay quiet while you type in a field or while a dialog or menu is open.
- * A handler returning false lets the key through (it did not apply).
+ * Page shortcuts, by key name. They stay quiet while you type in a field or while a dialog or menu is open, unless
+ * `anywhere` (the ⌘ chords: ⌘K works while typing and over the palette it opened). A handler returning false lets the
+ * key through (it did not apply).
  */
-export function useHotkeys(handlers: Record<string, (e: KeyboardEvent) => boolean | void>) {
+export function useHotkeys(handlers: Record<string, (e: KeyboardEvent) => boolean | void>, opts: { anywhere?: boolean } = {}) {
   const ref = useRef(handlers);
   ref.current = handlers;
+  const anywhere = !!opts.anywhere;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // Holding a key repeats only movement, never an action.
       if (e.defaultPrevented || (e.repeat && !/^(arrow|[jk]$)/.test(e.key.toLowerCase()))) return;
-      if (isTyping(e.target) || overlayOpen()) return;
+      if (!anywhere && (isTyping(e.target) || overlayOpen())) return;
       const name = keyName(e);
       const fn = name ? ref.current[name] : undefined;
       if (!fn) return;
@@ -84,7 +86,7 @@ export function useHotkeys(handlers: Record<string, (e: KeyboardEvent) => boolea
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, []);
+  }, [anywhere]);
 }
 
 /**

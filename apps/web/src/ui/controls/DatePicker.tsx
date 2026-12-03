@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { shortDate } from '../../lib';
 import { shortcutAttrs, type ShortcutName } from '../../shortcuts';
-import { I, Icon } from '../icons';
+import { I, Icon } from '../../components/icons';
+import { IconButton } from '../Button';
+import { MenuSep } from '../Menu';
 import { Popover, usePopover } from '../Popover';
+import { arrowOpens } from './Select';
 import { addDays, addMonths, isoOf, longDay, toDate, todayIso, validIso, weekStartDay } from './dates';
 
 export function Calendar({ value, onPick, onClear }: { value: string | null; onPick: (iso: string) => void; onClear: () => void }) {
@@ -74,15 +77,15 @@ export function Calendar({ value, onPick, onClear }: { value: string | null; onP
         {value && (
           <button type="button" className="ctl-opt" onClick={onClear}>
             <span className="ctl-opt-label">Clear</span>
-            <Icon d={I.x} size={12} color="var(--text-4)" />
+            <span className="ctl-opt-check" aria-hidden="true"><Icon d={I.x} size={12} /></span>
           </button>
         )}
       </div>
-      <span className="menu-sep" />
+      <MenuSep />
       <div className="ctl-cal-head">
         <span className="ctl-cal-title" aria-live="polite">{title}</span>
-        <button type="button" className="ctl-cal-nav" aria-label="Previous month" onClick={() => setFocused(addMonths(focused, -1))}><Icon d={I.back} size={14} sw={1.5} /></button>
-        <button type="button" className="ctl-cal-nav" aria-label="Next month" onClick={() => setFocused(addMonths(focused, 1))}><Icon d={I.chevRight} size={14} sw={1.5} /></button>
+        <IconButton label="Previous month" icon={I.back} size="md" iconSize={14} onClick={() => setFocused(addMonths(focused, -1))} />
+        <IconButton label="Next month" icon={I.chevRight} size="md" iconSize={14} onClick={() => setFocused(addMonths(focused, 1))} />
       </div>
       <table ref={gridRef} role="grid" aria-label={title} onKeyDown={onGridKey}>
         <thead>
@@ -132,20 +135,21 @@ export function DateMenu({ value, onChange, label, anchor, returnFocus, open, on
 }
 
 /** A YYYY-MM-DD value, or null. `prefix` reads as "Due Mar 30". */
-export function DatePicker({ value, onChange, label, placeholder, className = 'ctl-chip', prefix, shortcut }: {
+export function DatePicker({ value, onChange, label, placeholder, className = 'chip btnlike', prefix, shortcut }: {
   value: string | null; onChange: (v: string | null) => void; label: string; placeholder?: string;
   className?: string; prefix?: string; shortcut?: ShortcutName;
 }) {
   const pop = usePopover();
   const v = validIso(value) ? value : null;
+  const arrows = arrowOpens(pop.open, () => pop.setOpen(true));
   return (
     <>
       <button ref={pop.anchor} type="button" className={className}
         aria-haspopup="dialog" aria-expanded={pop.open} aria-label={`${label}: ${v ? longDay(v) : 'not set'}`}
         {...shortcutAttrs(shortcut)}
         onClick={pop.toggle}
-        onKeyDown={(e) => { if (!pop.open && e.key === 'ArrowDown') { e.preventDefault(); pop.setOpen(true); } }}>
-        <Icon d={I.calendar} size={14} color={v ? 'var(--text-3)' : 'var(--text-4)'} />
+        onKeyDown={arrows}>
+        <span className={v ? 'ctl-glyph set' : 'ctl-glyph'} aria-hidden="true"><Icon d={I.calendar} size={14} /></span>
         {v ? <span>{prefix ? `${prefix} ` : ''}{shortDate(v)}</span> : <span className="ctl-ph">{placeholder ?? label}</span>}
       </button>
       <DateMenu anchor={pop.anchor} open={pop.open} onClose={pop.close} value={v} onChange={onChange} label={label} />

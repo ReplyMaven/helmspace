@@ -1,17 +1,15 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useId, useState, type ReactNode } from 'react';
 import { api, wsPath, type Agent } from '../../api';
 import { AppTile, OwnedAgent } from '../../components/Avatar';
-import { useConfirm } from '../../components/Confirm';
-import { LoadError } from '../../components/Empty';
 import { HandIcon, I, Icon } from '../../components/icons';
 import { RowMenu } from '../../components/RowMenu';
 import { useShell } from '../../components/Shell';
 import { WAKE_APPS, WakeupDialog } from '../../components/WakeupSetup';
-import { useAgents, useWs, useWsMutation } from '../../data';
-import { APP_NAMES, canConnectAgents, errorMessage, isAdmin, joinNames, webUrl, when } from '../../lib';
-import { toast } from '../../toast';
-import { RowText, Title, useSettle } from './ui';
+import { useAgents, useWs } from '../../data';
+import { useInlineEdit, useQueryView, useWsAction } from '../../hooks';
+import { APP_NAMES, canConnectAgents, isAdmin, joinNames, webUrl, when } from '../../lib';
+import { Button, Card, CardEmpty, CardLoading, LinkButton, ListRow, LoadError, MenuItem, MenuSep, PageTitle, RowText, TextInput, useConfirm } from '../../ui';
+import { MenuSlot, RowNote } from './ui';
 
 const EVENT_LABELS: Record<string, string> = { 'task.assigned': 'assignments', 'task.mentioned': 'mentions', 'task.commented': 'comments', 'review.answered': 'review answers' };
 const DELIVERY_ERRORS: Record<string, string> = {
@@ -59,27 +57,21 @@ export function Agents() {
   const { ws, info } = useWs();
   const shell = useShell();
   const agents = useAgents(ws);
+  const view = useQueryView(agents);
   const list = agents.data ?? [];
   // An added agent whose connection you can't see (someone else's) stands as its own group.
   const roots = list.filter((a) => !a.connectionId || !list.some((r) => r.id === a.connectionId));
   return (
     <>
-      <Title title="Agents" />
-      {agents.error && !agents.data && <LoadError what="agents" error={agents.error} onRetry={() => void agents.refetch()} />}
-      {agents.isPending && <div className="s-card"><div className="s-row s-empty">Loading…</div></div>}
-      {agents.data && list.length === 0 && (
-        <div className="s-card">
-          <div className="s-row s-empty">
-            <span className="s-empty-tile" aria-hidden="true"><Icon d={I.link} size={14} /></span>
-            <RowText title="No agents connected yet" />
-          </div>
-        </div>
-      )}
+      <PageTitle>Agents</PageTitle>
+      {view === 'error' && <LoadError what="agents" error={agents.error!} onRetry={() => void agents.refetch()} />}
+      {view === 'loading' && <Card><CardLoading label="Loading agents…" /></Card>}
+      {view === 'empty' && <Card><CardEmpty icon={<Icon d={I.link} size={14} />} title="No agents connected yet" /></Card>}
       {roots.map((root) => <Connection key={root.id} root={root} agents={[root, ...list.filter((a) => a.connectionId === root.id)]} />)}
       {canConnectAgents(info) && (
-        <button type="button" className="btn btn-primary lg" style={{ alignSelf: 'flex-start' }} onClick={() => shell.connectAgent()}>
-          <Icon d={I.plus} size={14} sw={1.6} />Connect an agent
-        </button>
+        <div>
+          <Button variant="primary" size="lg" icon={I.plus} onClick={() => shell.connectAgent()}>Connect an agent</Button>
+        </div>
       )}
     </>
   );
@@ -89,26 +81,20 @@ export function Agents() {
 function Connection({ root, agents }: { root: Agent; agents: Agent[] }) {
   const { info, me } = useWs();
   const shell = useShell();
+  const heading = useId();
   const app = APP_NAMES[root.app] ?? 'Another app';
   const by = root.approvedById === me.user.id ? 'you' : root.approvedBy;
   const canAdd = !root.connectionId && root.status === 'active' && (isAdmin(info.you.role) || root.approvedById === me.user.id);
   return (
-    <section className="s-section s-conn" aria-label={app}>
+    <section className="s-conn" aria-labelledby={heading}>
       <div className="s-conn-head">
         <AppTile app={root.app} size={30} />
-        <span className="s-row-text">
-          <h2 className="ellipsis">{app}</h2>
-          <span className="s-sub ellipsis">Connected by {by} · {when(root.created_at)}</span>
-        </span>
-        {canAdd && (
-          <button type="button" className="btn btn-ghost" onClick={() => shell.connectAgent({ app: root.app, addTo: root.id })}>
-            <Icon d={I.plus} size={12} sw={1.6} />Add an agent
-          </button>
-        )}
+        <RowText title={<span id={heading} role="heading" aria-level={2}>{app}</span>} sub={`Connected by ${by} · ${when(root.created_at)}`} />
+        {canAdd && <Button variant="ghost" icon={I.plus} onClick={() => shell.connectAgent({ app: root.app, addTo: root.id })}>Add an agent</Button>}
       </div>
-      <div className="s-card">
+      <Card>
         {agents.map((a) => <AgentRow key={a.id} agent={a} connection={a.id === root.id && !a.connectionId ? agents.slice(1) : null} />)}
-      </div>
+      </Card>
     </section>
   );
 }
@@ -116,90 +102,85 @@ function Connection({ root, agents }: { root: Agent; agents: Agent[] }) {
 /** `connection` is set on the agent that holds an app's sign-in: the agents added under it, which go with it. */
 function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | null }) {
   const { ws, info, me, actors } = useWs();
-  const [renaming, setRenaming] = useState(false);
   const [settingWake, setSettingWake] = useState(false);
-  const [name, setName] = useState(agent.display_name);
   const canManage = isAdmin(info.you.role) || agent.approvedById === me.user.id;
   const owner = info.actors.find((a) => a.kind === 'user' && a.id === actors.get(agent.actorId)?.ownerId) ?? null;
   const app = agent.app !== 'other' && APP_NAMES[agent.app] ? APP_NAMES[agent.app] : 'its app';
-  const settle = useSettle();
+  const { run } = useWsAction();
   const [confirm, confirmDialog] = useConfirm();
-  const change = useWsMutation(ws, (fn: () => Promise<unknown>) => fn());
-  const run = (fn: () => Promise<unknown>, ok: string) => change.mutateAsync(fn).then(settle).then(() => toast(ok)).catch((e) => toast(errorMessage(e)));
-  const commit = () => {
-    setRenaming(false);
-    const next = name.trim();
-    if (next && next !== agent.display_name) void run(() => api.patch(wsPath(ws, `/agents/${agent.id}`), { name: next }), `Renamed to ${next}`);
-    else setName(agent.display_name);
-  };
+  // Renamed in place from the menu: the field shows only while renaming.
+  const name = useInlineEdit<HTMLInputElement>({
+    value: agent.display_name,
+    onSave: (next) => api.patch(wsPath(ws, `/agents/${agent.id}`), { name: next }),
+    selectOnFocus: true,
+    ok: (next) => `Renamed to ${next}`,
+  });
   const wake = agent.status === 'active' ? wakeLine(agent) : null;
   const canWake = canManage && agent.status === 'active' && WAKE_APPS.has(agent.app);
   // Claude and Grok Bot agents get the offer in the row; any agent that can take a link has it in the menu.
   const offerWake = canWake && !agent.wakeup && !agent.watching && (agent.app === 'claude' || agent.app === 'grokbot');
+  const sub = wake ? (
+    <span className="s-wake">
+      {wake.warn && <span className="s-wake-hand"><HandIcon size={12} /></span>}
+      <span>
+        {wake.text}
+        {wake.session && <> · <LinkButton variant="link" href={wake.session}>Open session<Icon d={I.external} size={10} sw={1.6} /></LinkButton></>}
+        {wake.fix && canWake && <> <Button variant="link" onClick={() => setSettingWake(true)}>Fix</Button></>}
+      </span>
+    </span>
+  ) : offerWake ? <Button variant="link" onClick={() => setSettingWake(true)}>Start it when it gets work</Button> : undefined;
+  const remove = (title: string, action: string, body: ReactNode, ok: string) => {
+    void confirm({ title, action, body }).then((yes) => { if (yes) void run(() => api.del(wsPath(ws, `/agents/${agent.id}`)), { ok, settle: true }); });
+  };
   return (
-    <div className="s-row">
+    <ListRow density="lg">
       <OwnedAgent agent={{ id: agent.actorId, name: agent.display_name, kind: 'agent', app: agent.app }} owner={owner} size={30} ring="var(--bg-raised)" />
-      <span className="s-row-text">
-        {renaming ? (
-          <form onSubmit={(e) => { e.preventDefault(); commit(); }}>
-            <input className="s-input" autoFocus maxLength={80} aria-label={`New name for ${agent.display_name}`} value={name} onChange={(e) => setName(e.target.value)} onBlur={commit}
-              onFocus={(e) => e.target.select()}
-              onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setName(agent.display_name); setRenaming(false); } }} style={{ height: 28, padding: '0 8px', marginLeft: -9 }} />
-          </form>
-        ) : <span className="ellipsis">{change.isPending && name.trim() ? name.trim() : agent.display_name}</span>}
-        {wake && (
-          <span className={wake.warn ? 's-wake warn' : 's-wake'}>
-            {wake.warn && <span className="s-wake-hand"><HandIcon size={12} /></span>}
-            <span>
-              {wake.text}
-              {wake.session && <> · <a className="s-wake-link" href={wake.session} target="_blank" rel="noreferrer">Open session<Icon d={I.external} size={10} sw={1.6} /></a></>}
-              {wake.fix && canWake && <> <button type="button" className="s-wake-link strong" onClick={() => setSettingWake(true)}>Fix</button></>}
-            </span>
-          </span>
-        )}
-        {offerWake && <button type="button" className="s-wake-link offer" onClick={() => setSettingWake(true)}>Start it when it gets work</button>}
-      </span>
-      <span className="hide-sm" style={{ flex: 'none', width: 120, textAlign: 'right', fontSize: 12, color: agent.status === 'suspended' ? 'var(--attention-text)' : 'var(--text-4)' }}>
+      <RowText className="s-agent-text" warn={wake?.warn} sub={sub}
+        title={name.editing ? <TextInput variant="inline" maxLength={80} aria-label={`New name for ${agent.display_name}`} {...name.fieldProps} /> : name.shown} />
+      <RowNote warn={agent.status === 'suspended'} className="hide-sm s-agent-state">
         {agent.status === 'suspended' ? 'Paused · reconnect' : agent.last_seen_at ? `Active ${when(agent.last_seen_at)}` : 'Not active yet'}
-      </span>
-      {canManage ? (
-        <RowMenu label={`Options for ${agent.display_name}`}>
-          {(close) => (
-            <>
-              <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); setName(agent.display_name); setRenaming(true); }}>Rename</button>
-              <Link to={`/w/${ws}/tasks?assignee=${agent.actorId}`} role="menuitem" className="menu-item" onClick={close}>Show its tasks</Link>
-              {canWake && !agent.wakeup && (
-                <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); setSettingWake(true); }}>Start it when it gets work…</button>
-              )}
-              {canWake && agent.wakeup && (
-                <>
-                  <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); setSettingWake(true); }}>Change wake-up link…</button>
-                  <button type="button" role="menuitem" className="menu-item" onClick={() => { close(); void run(() => api.del(wsPath(ws, `/agents/${agent.id}/wakeup`)), `${agent.display_name} no longer starts on its own`); }}>Turn off wake-ups</button>
-                </>
-              )}
-              <span className="menu-sep" />
-              {connection ? (
-                <button type="button" role="menuitem" className="menu-item danger" onClick={() => {
-                  close();
-                  const all = [agent, ...connection].map((a) => a.display_name);
-                  void confirm({
-                    title: `Disconnect ${app === 'its app' ? agent.display_name : app}?`, action: 'Disconnect',
-                    body: <>{joinNames(all)} {all.length > 1 ? 'lose' : 'loses'} access to {info.name} right away and can no longer be assigned tasks. Their tasks and history stay. To bring {all.length > 1 ? 'them' : 'it'} back, connect {app} again.</>,
-                  }).then((ok) => { if (ok) void run(() => api.del(wsPath(ws, `/agents/${agent.id}`)), `Disconnected ${app === 'its app' ? agent.display_name : app}`); });
-                }}>{app === 'its app' ? 'Disconnect…' : `Disconnect ${app}…`}</button>
-              ) : (
-                <button type="button" role="menuitem" className="menu-item danger" onClick={() => {
-                  close();
-                  void confirm({ title: `Remove ${agent.display_name}?`, action: 'Remove', body: <>It can no longer work in {info.name} or be assigned tasks. Its tasks and history stay. The other agents on {app} keep working.</> })
-                    .then((ok) => { if (ok) void run(() => api.del(wsPath(ws, `/agents/${agent.id}`)), `Removed ${agent.display_name}`); });
-                }}>Remove…</button>
-              )}
-            </>
-          )}
-        </RowMenu>
-      ) : <span className="s-more-space" aria-hidden="true" />}
+      </RowNote>
+      <MenuSlot>
+        {canManage && (
+          <RowMenu label={`Options for ${agent.display_name}`}>
+            {(close) => (
+              <>
+                <MenuItem label="Rename" onSelect={() => { close(); name.start('all'); }} />
+                <MenuItem label="Show its tasks" to={`/w/${ws}/tasks?assignee=${agent.actorId}`} onSelect={close} />
+                {canWake && !agent.wakeup && <MenuItem label="Start it when it gets work…" onSelect={() => { close(); setSettingWake(true); }} />}
+                {canWake && agent.wakeup && (
+                  <>
+                    <MenuItem label="Change wake-up link…" onSelect={() => { close(); setSettingWake(true); }} />
+                    <MenuItem label="Turn off wake-ups" onSelect={() => {
+                      close();
+                      void run(() => api.del(wsPath(ws, `/agents/${agent.id}/wakeup`)), { ok: `${agent.display_name} no longer starts on its own`, settle: true });
+                    }} />
+                  </>
+                )}
+                <MenuSep />
+                {connection ? (
+                  <MenuItem danger label={app === 'its app' ? 'Disconnect…' : `Disconnect ${app}…`} onSelect={() => {
+                    close();
+                    const all = [agent, ...connection].map((a) => a.display_name);
+                    remove(`Disconnect ${app === 'its app' ? agent.display_name : app}?`, 'Disconnect',
+                      <>{joinNames(all)} {all.length > 1 ? 'lose' : 'loses'} access to {info.name} right away and can no longer be assigned tasks. Their tasks and history stay. To bring {all.length > 1 ? 'them' : 'it'} back, connect {app} again.</>,
+                      `Disconnected ${app === 'its app' ? agent.display_name : app}`);
+                  }} />
+                ) : (
+                  <MenuItem danger label="Remove…" onSelect={() => {
+                    close();
+                    remove(`Remove ${agent.display_name}?`, 'Remove',
+                      <>It can no longer work in {info.name} or be assigned tasks. Its tasks and history stay. The other agents on {app} keep working.</>,
+                      `Removed ${agent.display_name}`);
+                  }} />
+                )}
+              </>
+            )}
+          </RowMenu>
+        )}
+      </MenuSlot>
       {confirmDialog}
       {settingWake && <WakeupDialog agent={agent} onClose={() => setSettingWake(false)} />}
-    </div>
+    </ListRow>
   );
 }

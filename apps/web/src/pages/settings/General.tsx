@@ -1,141 +1,115 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { api, wsPath } from '../../api';
 import { ImagePick, useImageUpload } from '../../components/ImagePick';
-import { WorkspaceMark } from '../../components/Workspace';
-import { Switch } from '../../components/controls';
-import { I, Icon } from '../../components/icons';
-import { keys, useWs, useWsMutation } from '../../data';
-import { errorMessage, isAdmin } from '../../lib';
-import { toast } from '../../toast';
-import { Section, Title, useSettle } from './ui';
+import { PrefixField, prefixProblem, WorkspaceMark } from '../../components/Workspace';
+import { keys, useWs } from '../../data';
+import { useAsyncForm, useFocusAfterRemove, useWsAction } from '../../hooks';
+import { isAdmin } from '../../lib';
+import { Button, Card, Chip, ErrorText, Field, ListRow, PageTitle, RemovableChip, RowText, Section, TextInput } from '../../ui';
+import { InlineForm, RowNote, SwitchRow } from './ui';
 
 export function General() {
   const { ws, info } = useWs();
   const admin = isAdmin(info.you.role);
   const [name, setName] = useState(info.name);
   const [key, setKey] = useState(info.settings.key);
-  const [error, setError] = useState('');
-  const settle = useSettle();
-  const save = useWsMutation(ws, (patch: Record<string, unknown>) => api.patch(wsPath(ws, '/settings'), patch));
-  const run = (patch: Record<string, unknown>) => save.mutateAsync(patch).then(settle).then(() => toast('Saved')).catch((e) => toast(errorMessage(e, 'Could not save')));
+  const patch = (body: Record<string, unknown>) => api.patch(wsPath(ws, '/settings'), body);
   const dirty = name.trim() !== info.name || key !== info.settings.key;
-  const submit = async () => {
-    setError('');
-    if (key.length < 2) return setError('The task prefix needs 2 to 6 letters.');
-    try {
-      await save.mutateAsync({ name: name.trim(), key });
-      await settle();
-      toast(key !== info.settings.key ? `Saved. Tasks are now ${key}-1, ${key}-2 and so on.` : 'Saved');
-    } catch (e) {
-      setError(errorMessage(e, 'Could not save'));
-    }
+  const form = useAsyncForm(async () => {
+    const renumbered = key !== info.settings.key;
+    await patch({ name: name.trim(), key });
+    return renumbered ? key : null;
+  }, { fallback: 'Could not save', settle: true, ok: (k) => (k ? `Saved. Tasks are now ${k}-1, ${k}-2 and so on.` : 'Saved') });
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const why = prefixProblem(key);
+    if (why) return form.setError(why);
+    void form.submit();
   };
   return (
     <>
-      <Title title="General" />
+      <PageTitle>General</PageTitle>
       <Section title="Workspace">
-        <form className="s-card" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-          <div className="s-body">
-            <WorkspaceLogo admin={admin} />
-            <div className="s-field">
-              <label className="s-label" htmlFor="wsname">Workspace name</label>
-              <input id="wsname" className="s-input" value={name} disabled={!admin} onChange={(e) => setName(e.target.value)} />
+        <form onSubmit={onSubmit}>
+          <Card foot={admin && <><span className="spacer" /><Button type="submit" variant="primary" disabled={form.busy || !dirty || !name.trim() || !key}>Save</Button></>}>
+            <div className="s-body">
+              <WorkspaceLogo admin={admin} />
+              <Field label="Workspace name">
+                {(w) => <TextInput {...w} value={name} disabled={!admin} onChange={(e) => setName(e.target.value)} />}
+              </Field>
+              <PrefixField value={key} disabled={!admin} invalid={!!form.error} hint="2 to 6 letters."
+                onChange={(v) => { form.clearError(); setKey(v); }} />
+              {form.error && <ErrorText>{form.error}</ErrorText>}
             </div>
-            <div className="s-field">
-              <label className="s-label" htmlFor="wskey">Task prefix</label>
-              <input id="wskey" className="s-input mono" value={key} disabled={!admin} maxLength={6} aria-describedby="wskey-note" aria-invalid={!!error || undefined}
-                onChange={(e) => { setError(''); setKey(e.target.value.toUpperCase().replace(/[^A-Z]/g, '')); }} style={{ width: 120, flex: 'none' }} />
-              <span id="wskey-note" className="s-note">2 to 6 letters.</span>
-            </div>
-            {error && <p className="error-text" role="alert">{error}</p>}
-          </div>
-          {admin && (
-            <div className="s-foot">
-              <span className="spacer" />
-              <button className="btn btn-primary" disabled={save.isPending || !dirty || !name.trim() || !key}>Save</button>
-            </div>
-          )}
+          </Card>
         </form>
       </Section>
       <Section title="Access">
-        <div className="s-card">
-          <ToggleRow label="Members can connect agents" on={info.settings.membersCanConnectAgents} disabled={!admin}
-            onChange={(v) => void run({ membersCanConnectAgents: v })} />
-          <ToggleRow label="Anyone with an email can join" on={info.settings.openSignups} disabled={!admin}
-            onChange={(v) => void run({ openSignups: v })} />
-          <ToggleRow label="People can share tasks with a public link" on={info.settings.publicLinks} disabled={!admin}
-            onChange={(v) => void run({ publicLinks: v })} />
-          <AccessDomains domains={info.settings.accessDomains ?? []} admin={admin}
-            save={(accessDomains) => save.mutateAsync({ accessDomains }).then(settle)} />
-        </div>
+        <Card>
+          <SwitchRow title="Members can connect agents" value={info.settings.membersCanConnectAgents} disabled={!admin} ok="Saved"
+            save={(v) => patch({ membersCanConnectAgents: v })} />
+          <SwitchRow title="Anyone with an email can join" value={info.settings.openSignups} disabled={!admin} ok="Saved"
+            save={(v) => patch({ openSignups: v })} />
+          <SwitchRow title="People can share tasks with a public link" value={info.settings.publicLinks} disabled={!admin} ok="Saved"
+            save={(v) => patch({ publicLinks: v })} />
+          <AccessDomains domains={info.settings.accessDomains ?? []} admin={admin} save={(accessDomains) => patch({ accessDomains })} />
+        </Card>
       </Section>
     </>
   );
 }
 
-function ToggleRow({ label, on, onChange, disabled }: { label: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
-  return (
-    <div className="s-row">
-      <span className="s-row-text">{label}</span>
-      <Switch label={label} on={on} onChange={onChange} disabled={disabled} />
-    </div>
-  );
-}
-
 function AccessDomains({ domains, admin, save }: { domains: string[]; admin: boolean; save: (next: string[]) => Promise<unknown> }) {
   const [draft, setDraft] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const update = async (next: string[], ok: string) => {
-    setBusy(true);
-    setError('');
-    try {
-      await save(next);
-      toast(ok);
-      return true;
-    } catch (e) {
-      setError(errorMessage(e, 'Could not save'));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-  const add = async (e: FormEvent) => {
+  const { run, pending } = useWsAction();
+  const box = useRef<HTMLDivElement>(null);
+  // After a domain goes, focus moves to the next one's ×, or on to the field once there are none after it.
+  const focusAfterRemove = useFocusAfterRemove(box, '.s-chips .x-btn, .s-domain-form input');
+  const domain = draft.trim().toLowerCase().replace(/^.*@/, '');
+  const add = useAsyncForm(async () => {
+    await save([...domains, domain]);
+    return domain;
+  }, { fallback: 'Could not save', settle: true, ok: (d) => `People at @${d} can now ask to join`, onDone: () => setDraft('') });
+  const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    const d = draft.trim().toLowerCase().replace(/^.*@/, '');
-    if (!d) return setDraft('');
-    if (domains.includes(d)) { setDraft(''); return setError(`@${d} is already on the list.`); }
-    if (await update([...domains, d], `People at @${d} can now ask to join`)) setDraft('');
+    if (!domain) return setDraft('');
+    if (domains.includes(domain)) {
+      setDraft('');
+      return add.setError(`@${domain} is already on the list.`);
+    }
+    void add.submit();
+  };
+  const remove = (d: string, i: number) => {
+    focusAfterRemove(i);
+    void run(() => save(domains.filter((x) => x !== d)), { ok: `Removed @${d}`, settle: true });
   };
   return (
-    <div className="s-row s-row-stack">
-      <span className="s-row-text">People at these email domains can ask to join</span>
+    <ListRow density="lg" className="s-stack" ref={box}>
+      <RowText title="People at these email domains can ask to join" />
       {domains.length > 0 && (
         <ul className="s-chips" aria-label="Email domains">
-          {domains.map((d) => (
-            <li key={d} className="s-chip mono">
-              @{d}
-              {admin && (
-                <button type="button" aria-label={`Stop requests from ${d}`} title={`Stop requests from @${d}`} disabled={busy} onClick={() => void update(domains.filter((x) => x !== d), `Removed @${d}`)}><Icon d={I.x} size={12} /></button>
-              )}
+          {domains.map((d, i) => (
+            <li key={d}>
+              {admin
+                ? <RemovableChip className="mono" label={`@${d}`} removeLabel={`Stop requests from @${d}`} disabled={pending || add.busy} onRemove={() => remove(d, i)} />
+                : <Chip className="mono">@{d}</Chip>}
             </li>
           ))}
         </ul>
       )}
       {admin && (
-        <form onSubmit={add} className="s-domain-form">
-          <div style={{ display: 'flex', gap: 6 }}>
-            <label className="sr" htmlFor="domain">Email domain</label>
-            <input id="domain" className="s-input mono" placeholder="company.com" value={draft} aria-invalid={!!error || undefined} aria-describedby={error ? 'domain-error' : undefined}
-              onChange={(e) => { setDraft(e.target.value); setError(''); }} />
-            <button className="btn btn-secondary lg" disabled={busy || !draft.trim()}>Add domain</button>
-          </div>
-          {error && <p id="domain-error" className="error-text" role="alert">{error}</p>}
-        </form>
+        <InlineForm label="Email domain" hideLabel error={add.error} className="s-domain-form" onSubmit={onSubmit}>
+          {(w) => (
+            <>
+              <TextInput {...w} mono placeholder="company.com" value={draft} onChange={(e) => { setDraft(e.target.value); add.clearError(); }} />
+              <Button type="submit" size="lg" disabled={add.busy || !draft.trim()}>Add domain</Button>
+            </>
+          )}
+        </InlineForm>
       )}
-      {!admin && domains.length === 0 && <span className="s-sub">No domains yet.</span>}
-    </div>
+      {!admin && domains.length === 0 && <RowNote>No domains yet.</RowNote>}
+    </ListRow>
   );
 }
 

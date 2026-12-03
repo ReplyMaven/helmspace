@@ -1,22 +1,20 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, wsPath, type Schedule } from '../api';
-import { AvatarStack } from '../components/Avatar';
-import { useConfirm } from '../components/Confirm';
-import { DatePicker, Select, Switch, TimePicker } from '../components/controls';
-import { Empty, LoadError } from '../components/Empty';
+import { AvatarStack, Unassigned } from '../components/Avatar';
 import { Group } from '../components/Group';
 import { I, Icon, RunningIcon, StatusIcon } from '../components/icons';
-import { AssigneePicker, MenuList, PriorityPicker, ProjectPicker } from '../components/pickers';
-import { DialogHead, Modal, Popover, usePopover } from '../components/Popover';
+import { AssigneePicker, PriorityPicker, ProjectPicker, useInsiders } from '../components/pickers';
 import { RowMenu } from '../components/RowMenu';
 import { PageHeader } from '../components/Shell';
-import { SkeletonRows } from '../components/Skeleton';
-import { refreshActive, useProjects, useSchedules, useWs, useWsMutation } from '../data';
-import { assigneeUnits, browserTimezone, describeRule, errorMessage, joinNames, parseRule, unitLabel, wallParts, zonedTime } from '../lib';
-import { toast } from '../toast';
-import { DocTitle } from '../components/Meta';
+import { useSchedules, useWs } from '../data';
+import { useAsyncForm, useMenuSearch, useOptimisticSave, useQueryView, useWsAction } from '../hooks';
+import { assigneeUnits, browserTimezone, describeRule, joinNames, parseRule, unitLabel, wallParts, zonedTime } from '../lib';
+import {
+  Button, Caption, DatePicker, DocBody, DocTitle, Empty, ErrorText, Field, FormDialog, ListRow, LoadError, MenuEmpty, MenuItem, MenuList,
+  Popover, RowText, SearchField, Select, Skel, SkeletonRows, Switch, TextInput, TimePicker, useConfirm, usePopover,
+} from '../ui';
+import { TabTitle } from '../components/Meta';
 
 const PLAY = 'M5 3.5v9l7-4.5z';
 
@@ -32,74 +30,86 @@ export function ScheduledPage() {
     { label: 'Repeating', rows: list.filter((s) => s.rrule) },
     { label: 'One-time', rows: list.filter((s) => !s.rrule) },
   ].filter((g) => g.rows.length > 0);
+  const state = useQueryView(schedules);
 
   return (
     <main className="main">
-      <DocTitle title="Scheduled" />
+      <TabTitle title="Scheduled" />
       <PageHeader title="Scheduled">
-        <button type="button" className="btn btn-primary hdr-primary" onClick={() => setEditing('new')}><Icon d={I.plus} size={14} sw={1.6} /><span className="hdr-label">New scheduled task</span></button>
+        <Button variant="primary" icon={I.plus} className="hdr-primary" onClick={() => setEditing('new')}><span className="hdr-label">New scheduled task</span></Button>
       </PageHeader>
-      {schedules.isPending && (
-        <SkeletonRows label="Loading scheduled tasks" className="list" widths={[62, 48, 70, 54]}
-          row={(w, delay) => (
-            <div className="sched-row">
-              <span className="skel pulse" style={{ width: 16, height: 16, borderRadius: 4, animationDelay: delay }} />
-              <span style={{ flex: '1 1 auto', display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <span className="skel pulse" style={{ width: `${w}%`, maxWidth: 360, animationDelay: delay }} />
-                <span className="skel pulse" style={{ width: `${w / 2}%`, maxWidth: 200, height: 6, animationDelay: delay }} />
-              </span>
-              <span className="skel pulse hide-sm" style={{ width: 120, animationDelay: delay }} />
-              <span className="skel pulse hide-sm" style={{ width: 80, animationDelay: delay }} />
-              <span className="skel pulse" style={{ width: 30, height: 18, borderRadius: 999, margin: '0 7px', animationDelay: delay }} />
-            </div>
-          )} />
-      )}
-      {schedules.error && !schedules.data && <LoadError what="scheduled tasks" error={schedules.error} onRetry={() => void schedules.refetch()} />}
-      {schedules.data && list.length === 0 && (
+      {state === 'loading' ? (
+        <ScheduledSkeleton />
+      ) : state === 'error' ? (
+        <LoadError what="scheduled tasks" error={schedules.error!} onRetry={() => void schedules.refetch()} />
+      ) : state === 'empty' ? (
         <Empty glyph={<Icon d={I.repeat} color="var(--text-3)" />} title="No scheduled tasks yet">
-          <button type="button" className="btn btn-secondary" onClick={() => setEditing('new')}><Icon d={I.plus} size={14} sw={1.6} />New scheduled task</button>
+          <Button icon={I.plus} onClick={() => setEditing('new')}>New scheduled task</Button>
         </Empty>
+      ) : (
+        <div className="sched-list">
+          {groups.map((g) => (
+            <Group key={g.label} label={g.label} count={g.rows.length}>
+              {g.rows.map((s) => <ScheduleRow key={s.id} schedule={s} onEdit={() => setEditing(s)} />)}
+            </Group>
+          ))}
+        </div>
       )}
-      <div style={{ paddingBottom: 32 }}>
-        {groups.map((g) => (
-          <Group key={g.label} label={g.label} count={g.rows.length}>
-            {g.rows.map((s) => <ScheduleRow key={s.id} schedule={s} onEdit={() => setEditing(s)} />)}
-          </Group>
-        ))}
-      </div>
-      <ScheduleDialog schedule={editing} onClose={() => setEditing(null)} />
+      {/* Mounted while open, so each opening starts from the schedule as it is. */}
+      {editing && <ScheduleDialog key={editing === 'new' ? 'new' : editing.id} schedule={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
     </main>
+  );
+}
+
+const SKELETON = [62, 48, 70, 54];
+
+function ScheduledSkeleton() {
+  return (
+    <SkeletonRows label="Loading scheduled tasks" className="list" widths={SKELETON}
+      row={(w, i) => {
+        return (
+          <ListRow density="lg" className="sched-row">
+            <Skel shape="square" w={16} i={i} className="sched-skel-icon" />
+            <span className="row-text sched-skel-text">
+              <Skel w={`min(${w}%, 360px)`} i={i} />
+              <Skel w={`min(${w / 2}%, 200px)`} h={6} i={i} />
+            </span>
+            <Skel w={120} i={i} className="hide-sm" />
+            <Skel w={80} i={i} className="hide-sm" />
+            <Skel w={30} h={18} i={i} className="sched-skel-switch" />
+          </ListRow>
+        );
+      }} />
   );
 }
 
 function ScheduleRow({ schedule: s, onEdit }: { schedule: Schedule; onEdit: () => void }) {
   const { ws, info, actors } = useWs();
-  const toggle = useWsMutation(ws, () => api.patch(wsPath(ws, `/schedules/${s.id}`), { paused: !s.paused }));
+  // The switch moves at once; it goes back if the change fails.
+  const [paused, setPaused] = useOptimisticSave(s.paused, (v) => api.patch(wsPath(ws, `/schedules/${s.id}`), { paused: v }), { fail: 'Could not change it' });
   const who = (s.template.assigneeIds ?? []).flatMap((id) => actors.get(id) ?? []);
   const whoText = who.length ? joinNames(assigneeUnits(who, actors).map((u) => unitLabel(u, info.you.actorId))) : 'Unassigned';
   const next = s.nextRunAt ? weekdayDate(s.nextRunAt, s.timezone) : null;
-  const op = s.paused ? 0.5 : 1;
+  const rule = s.rrule ? describeRule(s.rrule) : s.runOnceAt ? onceText(s.runOnceAt, s.timezone) : 'Once';
   return (
-    <div className="sched-row">
-      <span style={{ opacity: op, display: 'flex' }}><Icon d={s.rrule ? I.repeat : I.calendar} color="var(--text-4)" /></span>
-      <button type="button" className="sched-title" onClick={onEdit} style={{ opacity: op }} aria-label={`Edit ${s.title}`}>
-        <span className="ellipsis">{s.title}</span>
-        <span className="muted small">{s.rrule ? describeRule(s.rrule) : s.runOnceAt ? onceText(s.runOnceAt, s.timezone) : 'Once'}{s.timezone !== browserTimezone() ? ` · ${zoneName(s.timezone)}` : ''}</span>
+    <ListRow density="lg" className={paused ? 'sched-row paused' : 'sched-row'}>
+      <span className="sched-icon"><Icon d={s.rrule ? I.repeat : I.calendar} color="var(--text-4)" /></span>
+      <button type="button" className="sched-title" onClick={onEdit} aria-label={`Edit ${s.title}`}>
+        <RowText title={s.title} sub={`${rule}${s.timezone !== browserTimezone() ? ` · ${zoneName(s.timezone)}` : ''}`} />
         <span className="sched-sm ellipsis">
-          {[whoText, s.paused ? 'Paused' : next && s.rrule ? `next ${next}` : null].filter(Boolean).join(' · ')}
+          {[whoText, paused ? 'Paused' : next && s.rrule ? `next ${next}` : null].filter(Boolean).join(' · ')}
         </span>
       </button>
-      <span className="hide-sm" style={{ flex: 'none', width: 190, display: 'flex', alignItems: 'center', gap: 8, opacity: op }}>
-        {who.length > 0 ? <AvatarStack actors={who} /> : <span className="unassigned" aria-hidden="true" />}
-        <span className="ellipsis" style={{ color: 'var(--text-3)', fontSize: 12 }}>{whoText}</span>
+      <span className="sched-who hide-sm">
+        {who.length > 0 ? <AvatarStack actors={who} /> : <Unassigned quiet />}
+        <span className="ellipsis">{whoText}</span>
       </span>
-      <span className="hide-sm" style={{ flex: 'none', width: 110, fontSize: 12, color: s.paused || !next ? 'var(--text-4)' : 'var(--text-2)' }}>
-        {s.paused ? 'Paused' : next ?? 'Finished'}
+      <span className={paused || !next ? 'sched-next dim hide-sm' : 'sched-next hide-sm'}>
+        {paused ? 'Paused' : next ?? 'Finished'}
       </span>
       <LastRun schedule={s} />
-      <Switch label={`${s.paused ? 'Resume' : 'Pause'} ${s.title}`} on={!s.paused}
-        onChange={() => toggle.mutateAsync(undefined).catch((e) => toast(errorMessage(e, 'Could not change it')))} />
-    </div>
+      <Switch label={`${paused ? 'Resume' : 'Pause'} ${s.title}`} on={!paused} onChange={(on) => setPaused(!on)} />
+    </ListRow>
   );
 }
 
@@ -167,38 +177,23 @@ const sortDays = (days: string[]) => [...days].sort((a, b) => DAY_ORDER.indexOf(
 const zoneName = (tz: string) => tz.replace(/_/g, ' ');
 const clock = (time: string) => `${Number(time.slice(0, 2))}:${time.slice(3)}`;
 
-function ScheduleDialog({ schedule, onClose }: { schedule: Schedule | 'new' | null; onClose: () => void }) {
+function ScheduleDialog({ schedule: existing, onClose }: { schedule: Schedule | null; onClose: () => void }) {
   const { ws, actors, info } = useWs();
-  const qc = useQueryClient();
-  const projects = useProjects(ws).data ?? [];
   // Moving the schedule into a private project drops assignees who could not see its tasks (your own agents come with you).
-  const insiders = (projectId: string | null, ids: string[]) => {
-    const p = projects.find((x) => x.id === projectId);
-    if (!p?.private) return ids;
-    const members = p.memberIds ?? [];
-    return ids.filter((id) => { const a = actors.get(id); return members.includes(a?.kind === 'agent' ? a.ownerId ?? '' : id); });
-  };
-  const existing = schedule && schedule !== 'new' ? schedule : null;
-  const blank = (s: Schedule | null) => ({
-    title: s?.title ?? '', description: s?.template.description ?? '', assigneeIds: s?.template.assigneeIds ?? [],
-    projectId: s?.template.projectId ?? null, priority: s?.template.priority ?? 0, timezone: s?.timezone ?? browserTimezone(), ...fromRule(s),
-  });
-  const [form, setForm] = useState(() => blank(null));
-  const initial = useRef(form);
-  const [error, setError] = useState('');
+  const insiders = useInsiders();
+  const [initial] = useState(() => ({
+    title: existing?.title ?? '', description: existing?.template.description ?? '', assigneeIds: existing?.template.assigneeIds ?? [],
+    projectId: existing?.template.projectId ?? null, priority: existing?.template.priority ?? 0, timezone: existing?.timezone ?? browserTimezone(),
+    ...fromRule(existing),
+  }));
+  const [form, setForm] = useState(initial);
   const [created, setCreated] = useState<string | null>(null);
-  useEffect(() => {
-    if (!schedule) return;
-    setError('');
-    setCreated(null);
-    const next = blank(existing);
-    initial.current = next;
-    setForm(next);
-  }, [schedule]);
+  const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  const [confirm, confirmDialog] = useConfirm();
+  const runNow = useWsAction();
+  const remove = useWsAction();
 
-  // The list shows the change before the dialog closes, so it never looks like nothing happened.
-  const settle = () => refreshActive(qc, ws);
-  const save = useWsMutation(ws, async () => {
+  const save = useAsyncForm(async () => {
     const template = {
       ...(form.description.trim() ? { description: form.description } : {}),
       ...(form.assigneeIds.length ? { assigneeIds: form.assigneeIds } : {}),
@@ -212,65 +207,51 @@ function ScheduleDialog({ schedule, onClose }: { schedule: Schedule | 'new' | nu
       ? { runOnceAt: zonedTime(form.date, form.time, form.timezone) }
       : { rrule: toRule(form) };
     const body = { title: form.title.trim(), template, timezone: form.timezone, ...when };
-    return existing ? api.patch(wsPath(ws, `/schedules/${existing.id}`), body) : api.post(wsPath(ws, '/schedules'), body);
+    await (existing ? api.patch(wsPath(ws, `/schedules/${existing.id}`), body) : api.post(wsPath(ws, '/schedules'), body));
+  }, {
+    // The list shows the change before the dialog closes, so it never looks like nothing happened.
+    fallback: 'Could not save', settle: true,
+    ok: existing ? undefined : `Created “${form.title.trim()}”`,
+    onDone: onClose,
   });
-  const remove = useWsMutation(ws, () => api.del(wsPath(ws, `/schedules/${existing!.id}`)));
-  const runNow = useWsMutation(ws, () => api.post<{ ref?: string }>(wsPath(ws, `/schedules/${existing!.id}/run`)));
-  const dirty = JSON.stringify(form) !== JSON.stringify(initial.current);
-  const [confirm, confirmDialog] = useConfirm();
-  /** Escape on a form with unsaved input asks first; a click on the backdrop is ignored (guardBackdrop). Cancel always closes. */
-  const dismiss = async () => {
-    if (!dirty) return onClose();
-    const discard = await confirm({
-      title: existing ? 'Discard your changes?' : 'Discard this scheduled task?', action: 'Discard', cancel: 'Keep editing',
-      body: existing ? `Your edits to “${existing.title}” are not saved yet.` : 'It is not created yet, and what you filled in is lost.',
-    });
-    if (discard) onClose();
+  /** What stops the form from saving, said before it tries. */
+  const invalid = (): string | null => {
+    if (form.repeat === 'once') {
+      if (!form.date) return 'Pick a date.';
+      if (zonedTime(form.date, form.time, form.timezone) <= Date.now()) return 'That time has already passed. Pick a later date or time.';
+    }
+    if (form.repeat === 'custom' && !form.custom.trim()) return 'Write a rule, or pick one of the other options.';
+    return null;
+  };
+  const onSubmit = (e?: { preventDefault: () => void }) => {
+    e?.preventDefault();
+    const why = invalid();
+    if (why) return save.setError(why);
+    void save.submit();
   };
 
-  const submit = async () => {
-    setError('');
-    if (form.repeat === 'once') {
-      if (!form.date) return setError('Pick a date.');
-      if (zonedTime(form.date, form.time, form.timezone) <= Date.now()) return setError('That time has already passed. Pick a later date or time.');
-    }
-    if (form.repeat === 'custom' && !form.custom.trim()) return setError('Write a rule, or pick one of the other options.');
-    try {
-      await save.mutateAsync(undefined);
-      await settle();
-      if (!existing) toast(`Created “${form.title.trim()}”`);
-      onClose();
-    } catch (e) {
-      setError(errorMessage(e, 'Could not save'));
-    }
-  };
   const run = async () => {
-    setError('');
+    save.clearError();
     setCreated(null);
-    try {
-      const task = await runNow.mutateAsync(undefined);
-      await settle();
-      setCreated(task?.ref ?? '');
-    } catch (e) {
-      setError(errorMessage(e, 'Could not run it'));
-    }
+    const made: { ref?: string } = {};
+    const ok = await runNow.run(async () => {
+      made.ref = (await api.post<{ ref?: string }>(wsPath(ws, `/schedules/${existing!.id}/run`)))?.ref;
+    }, { settle: true, fail: 'Could not run it' });
+    if (ok) setCreated(made.ref ?? '');
   };
   const del = async () => {
-    const ok = await confirm({ title: `Delete “${existing!.title}”?`, action: 'Delete', body: 'It stops creating tasks. Tasks it already created stay.' });
-    if (!ok) return;
-    try {
-      await remove.mutateAsync(undefined);
-      await settle();
-      toast(`Deleted “${existing!.title}”`);
-      onClose();
-    } catch (e) {
-      setError(errorMessage(e, 'Could not delete it'));
-    }
+    const yes = await confirm({ title: `Delete “${existing!.title}”?`, action: 'Delete', body: 'It stops creating tasks. Tasks it already created stay.' });
+    if (!yes) return;
+    const ok = await remove.run(() => api.del(wsPath(ws, `/schedules/${existing!.id}`)), { settle: true, ok: `Deleted “${existing!.title}”`, fail: 'Could not delete it' });
+    if (ok) onClose();
   };
+
   const who = form.assigneeIds.flatMap((id) => actors.get(id) ?? []);
   const whoUnits = assigneeUnits(who, actors);
   const whoText = whoUnits.length === 1 ? unitLabel(whoUnits[0]!, info.you.actorId) : `${whoUnits.length} assignees`;
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+  /** A change to when it runs clears a message about when it runs. */
+  const setWhen = (patch: Partial<typeof form>) => { save.clearError(); set(patch); };
   const weekly = form.repeat === 'weekly' || form.repeat === 'biweekly';
   const summary = form.repeat === 'once'
     ? (form.date ? `Once on ${weekdayDate(new Date(`${form.date}T12:00:00`).getTime())} at ${clock(form.time)}, ${zoneName(form.timezone)}` : 'Pick a date for the run')
@@ -279,102 +260,96 @@ function ScheduleDialog({ schedule, onClose }: { schedule: Schedule | 'new' | nu
   const heading = existing ? 'Edit scheduled task' : 'New scheduled task';
   return (
     <>
-    <Modal open={schedule !== null} onClose={() => void dismiss()} label={heading} guardBackdrop={dirty}>
-      <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-        <DialogHead title={heading} onClose={() => void dismiss()} />
-        <div className="dlg-body sf-body">
-          <div className="stack-sm">
-            <input className="sf-title" data-autofocus aria-label="Title" placeholder="Weekly trend report" maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} />
-            <textarea className="sf-brief" aria-label="Brief" placeholder="The brief every run gets, in markdown." rows={4} value={form.description} onChange={(e) => set({ description: e.target.value })} />
-          </div>
-
-          <div className="sf-section">
-            <span className="sf-heading">When</span>
-            <div className="sf-grid">
-              <span className="sf-label">Repeats</span>
-              <div><Select<Repeat> label="Repeats" value={form.repeat} options={REPEAT_OPTIONS} onChange={(repeat) => { setError(''); set({ repeat }); }} /></div>
-
-              {weekly && (
-                <>
-                  <span className="sf-label">On</span>
-                  <div role="group" aria-label="Days" className="sf-days">
-                    {DAYS.map(([code, label]) => {
-                      const on = form.days.includes(code);
-                      const last = on && form.days.length === 1;
-                      return (
-                        <button key={code} type="button" aria-pressed={on} className="sf-day" title={last ? 'Pick another day first: it runs on at least one day' : undefined}
-                          onClick={() => { if (!last) set({ days: sortDays(on ? form.days.filter((d) => d !== code) : [...form.days, code]) }); }}>{label}</button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-              {form.repeat === 'monthly' && (
-                <>
-                  <span className="sf-label">On day</span>
-                  <div><Select label="Day of the month" value={String(form.monthDay)} options={MONTH_DAYS} onChange={(v) => set({ monthDay: Number(v) })} /></div>
-                </>
-              )}
-              {form.repeat === 'once' && (
-                <>
-                  <span className="sf-label">Date</span>
-                  <div><DatePicker className="ctl-chip md" label="Date" placeholder="Pick a date" value={form.date || null} onChange={(v) => { setError(''); set({ date: v ?? '' }); }} /></div>
-                </>
-              )}
-              {form.repeat === 'custom' && (
-                <>
-                  <label className="sf-label" htmlFor="sf-rrule">Rule</label>
-                  <input id="sf-rrule" className="s-input mono" placeholder="FREQ=WEEKLY;BYDAY=MO;BYHOUR=8;BYMINUTE=0" value={form.custom} onChange={(e) => set({ custom: e.target.value })} />
-                </>
-              )}
-              {form.repeat !== 'custom' && (
-                <>
-                  <span className="sf-label">At</span>
-                  <div><TimePicker label="Time" value={form.time} onChange={(time) => { setError(''); set({ time }); }} /></div>
-                </>
-              )}
-              <span className="sf-label">Time zone</span>
-              <div><TimezonePicker value={form.timezone} onChange={(timezone) => set({ timezone })} /></div>
-            </div>
-            <p className="sf-summary" aria-live="polite"><Icon d={I.clock} size={14} color="var(--text-4)" /><span>{summary}</span></p>
-          </div>
-
-          <div className="sf-section">
-            <span className="sf-heading">Each run creates a task</span>
-            <div className="row-wrap">
-              <AssigneePicker value={form.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds })} className="chip-btn" align="start" projectId={form.projectId}>
-                {who.length ? <><AvatarStack actors={who} size={16} />{whoText}</> : <><Icon d={I.plus} size={12} />Assign each run to</>}
-              </AssigneePicker>
-              <ProjectPicker value={form.projectId} onChange={(projectId) => set({ projectId, assigneeIds: insiders(projectId, form.assigneeIds) })} />
-              <PriorityPicker value={form.priority} onChange={(priority) => set({ priority })} />
-            </div>
-          </div>
-          {error && <p className="error-text" role="alert">{error}</p>}
-          {created !== null && (
-            <p className="sf-created" role="status">
-              <Icon d={I.check} size={14} sw={1.8} color="var(--done)" />
-              <span>Created {created ? <Link to={`/w/${ws}/t/${created}`} onClick={onClose}>{created}</Link> : 'a task'} from this schedule.</span>
-            </p>
-          )}
+      <FormDialog title={heading} width={640} bodyClassName="sf-body" onClose={onClose}
+        form={{ busy: save.busy, onSubmit }} canSubmit={!!form.title.trim() && (!existing || dirty)}
+        submitLabel={existing ? 'Save' : 'Create'} busyLabel="Saving…" cancelLabel={created !== null && !dirty ? 'Done' : undefined} dirty={dirty}
+        guard={{
+          confirm: existing
+            ? { title: 'Discard your changes?', body: `Your edits to “${existing.title}” are not saved yet.`, action: 'Discard', cancel: 'Keep editing' }
+            : { title: 'Discard this scheduled task?', body: 'It is not created yet, and what you filled in is lost.', action: 'Discard', cancel: 'Keep editing' },
+        }}
+        start={existing && (
+          <>
+            <Button icon={PLAY} disabled={runNow.pending || dirty} onClick={() => void run()} title={dirty ? 'Save your changes first' : undefined}>
+              {runNow.pending ? 'Running…' : 'Run now'}
+            </Button>
+            <RowMenu label={`More options for ${existing.title}`} align="start">
+              {(close) => <MenuItem label="Delete…" danger onSelect={() => { close(); void del(); }} />}
+            </RowMenu>
+          </>
+        )}>
+        <div className="stack-sm">
+          <DocTitle data-autofocus aria-label="Title" placeholder="Weekly trend report" maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} />
+          <DocBody aria-label="Brief" placeholder="The brief every run gets, in markdown." rows={4} value={form.description}
+            onChange={(e) => set({ description: e.target.value })} />
         </div>
-        <div className="dlg-foot">
-          {existing && (
-            <>
-              <button type="button" className="btn btn-secondary" disabled={runNow.isPending || dirty} onClick={() => void run()} title={dirty ? 'Save your changes first' : undefined}>
-                <Icon d={PLAY} size={12} />{runNow.isPending ? 'Running…' : 'Run now'}
-              </button>
-              <RowMenu label={`More options for ${existing.title}`} align="start">
-                {(close) => <button type="button" role="menuitem" className="menu-item danger" onClick={() => { close(); void del(); }}>Delete…</button>}
-              </RowMenu>
-            </>
-          )}
-          <span className="spacer" />
-          <button type="button" className="btn btn-ghost" onClick={onClose}>{created !== null && !dirty ? 'Done' : 'Cancel'}</button>
-          <button className="btn btn-primary" disabled={!form.title.trim() || save.isPending || (!!existing && !dirty)}>{save.isPending ? 'Saving…' : existing ? 'Save' : 'Create'}</button>
+
+        <div className="sf-section">
+          <Caption>When</Caption>
+          <div className="sf-fields">
+            <Field layout="row" label="Repeats">
+              <Select<Repeat> label="Repeats" value={form.repeat} options={REPEAT_OPTIONS} onChange={(repeat) => setWhen({ repeat })} />
+            </Field>
+            {weekly && (
+              <Field layout="row" label="On">
+                <div role="group" aria-label="Days" className="sf-days">
+                  {DAYS.map(([code, label]) => {
+                    const on = form.days.includes(code);
+                    const last = on && form.days.length === 1;
+                    return (
+                      <Button key={code} size="lg" aria-pressed={on} className="sf-day" title={last ? 'Pick another day first: it runs on at least one day' : undefined}
+                        onClick={() => { if (!last) set({ days: sortDays(on ? form.days.filter((d) => d !== code) : [...form.days, code]) }); }}>{label}</Button>
+                    );
+                  })}
+                </div>
+              </Field>
+            )}
+            {form.repeat === 'monthly' && (
+              <Field layout="row" label="On day">
+                <Select label="Day of the month" value={String(form.monthDay)} options={MONTH_DAYS} onChange={(v) => set({ monthDay: Number(v) })} />
+              </Field>
+            )}
+            {form.repeat === 'once' && (
+              <Field layout="row" label="Date">
+                <DatePicker className="ctl-select" label="Date" placeholder="Pick a date" value={form.date || null} onChange={(v) => setWhen({ date: v ?? '' })} />
+              </Field>
+            )}
+            {form.repeat === 'custom' && (
+              <Field layout="row" label="Rule">
+                {(wire) => <TextInput {...wire} mono placeholder="FREQ=WEEKLY;BYDAY=MO;BYHOUR=8;BYMINUTE=0" value={form.custom} onChange={(e) => set({ custom: e.target.value })} />}
+              </Field>
+            )}
+            {form.repeat !== 'custom' && (
+              <Field layout="row" label="At">
+                <TimePicker label="Time" value={form.time} onChange={(time) => setWhen({ time })} />
+              </Field>
+            )}
+            <Field layout="row" label="Time zone">
+              <TimezonePicker value={form.timezone} onChange={(timezone) => set({ timezone })} />
+            </Field>
+          </div>
+          <p className="sf-summary" aria-live="polite"><Icon d={I.clock} size={14} color="var(--text-4)" /><span>{summary}</span></p>
         </div>
-      </form>
-    </Modal>
-    {confirmDialog}
+
+        <div className="sf-section">
+          <Caption>Each run creates a task</Caption>
+          <div className="row-wrap">
+            <AssigneePicker value={form.assigneeIds} onChange={(assigneeIds) => set({ assigneeIds })} className="chip btnlike" align="start" projectId={form.projectId}>
+              {who.length ? <><AvatarStack actors={who} size={16} />{whoText}</> : <><Icon d={I.plus} size={12} />Assign each run to</>}
+            </AssigneePicker>
+            <ProjectPicker value={form.projectId} onChange={(projectId) => set({ projectId, assigneeIds: insiders(projectId, form.assigneeIds) })} />
+            <PriorityPicker value={form.priority} onChange={(priority) => set({ priority })} />
+          </div>
+        </div>
+        {save.error && <ErrorText>{save.error}</ErrorText>}
+        {created !== null && (
+          <p className="sf-created" role="status">
+            <Icon d={I.check} size={14} sw={1.8} color="var(--done)" />
+            <span>Created {created ? <Link to={`/w/${ws}/t/${created}`} onClick={onClose}>{created}</Link> : 'a task'} from this schedule.</span>
+          </p>
+        )}
+      </FormDialog>
+      {confirmDialog}
     </>
   );
 }
@@ -390,52 +365,28 @@ function offsetOf(tz: string): string {
   }
 }
 
-/** A searchable list of every IANA time zone the browser knows, with its current offset. */
+/** A searchable list of every IANA time zone the browser knows, with its current offset. It opens on the current one. */
 function TimezonePicker({ value, onChange }: { value: string; onChange: (tz: string) => void }) {
   const pop = usePopover();
-  const [q, setQ] = useState('');
   const zones = useMemo(() => (ALL_ZONES.includes(value) ? ALL_ZONES : [value, ...ALL_ZONES]), [value]);
   const offsets = useMemo(() => (pop.open ? new Map(zones.map((tz) => [tz, offsetOf(tz)])) : new Map<string, string>()), [pop.open, zones]);
-  const needle = q.trim().toLowerCase();
-  const shown = needle
-    ? zones.filter((tz) => tz.toLowerCase().replace(/_/g, ' ').includes(needle) || tz.toLowerCase().includes(needle.replace(/\s+/g, '_')) || offsets.get(tz)?.toLowerCase() === needle)
-    : zones;
+  const { q, setQ, shown } = useMenuSearch(zones, { text: (tz) => `${zoneName(tz)} ${tz} ${offsets.get(tz) ?? ''}`, open: pop.open });
   const pick = (tz: string) => { onChange(tz); pop.close(); };
-  // Open with the current zone in view, not at "Africa/Abidjan". Only the list scrolls; the search box stays put.
-  const list = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!pop.open) return;
-    const raf = requestAnimationFrame(() => {
-      const box = list.current;
-      const current = box?.querySelector<HTMLElement>('[data-tz-current]');
-      if (box && current) box.scrollTop = current.offsetTop - box.clientHeight / 2 + current.offsetHeight / 2;
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [pop.open]);
   return (
     <>
-      <button ref={pop.anchor} type="button" className="sf-trigger" aria-haspopup="dialog" aria-expanded={pop.open} aria-label={`Time zone, ${zoneName(value)}`} onClick={() => { setQ(''); pop.toggle(); }}>
-        <span className="ellipsis">{zoneName(value)}</span>
+      <button ref={pop.anchor} type="button" className="ctl-select sf-tz" aria-haspopup="dialog" aria-expanded={pop.open} aria-label={`Time zone, ${zoneName(value)}`} onClick={pop.toggle}>
+        <span className="ctl-val">{zoneName(value)}</span>
         <Icon d={I.chevDown} size={12} color="var(--text-4)" />
       </button>
-      <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} label="Time zone" width={300} className="sf-tz-pop">
-        <label className="menu-search">
-          <Icon d={I.search} size={14} color="var(--text-4)" />
-          <span className="sr">Search time zones</span>
-          <input autoFocus placeholder="Search by city or region" value={q} onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (shown[0]) pick(shown[0]); } }} />
-        </label>
-        <div ref={list} className="sf-tz-list">
-        <MenuList>
-          {shown.length === 0 && <span className="menu-heading">No time zone matches “{q.trim()}”</span>}
-          {shown.map((tz) => (
-            <button key={tz} type="button" role="menuitemradio" aria-checked={tz === value} className="menu-item" onClick={() => pick(tz)} {...(tz === value ? { 'data-tz-current': '' } : {})}>
-              <span className="ellipsis grow">{zoneName(tz)}</span>
-              <span className="ctl-hint">{offsets.get(tz)}</span>
-              <span style={{ flex: 'none', width: 14, display: 'flex' }}>{tz === value && <Icon d={I.check} size={14} color="var(--text-3)" />}</span>
-            </button>
-          ))}
-        </MenuList>
+      <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} label="Time zone" width={300}>
+        <SearchField value={q} onChange={setQ} label="Search time zones" placeholder="Search by city or region" autoFocus onEnter={() => { if (shown[0]) pick(shown[0]); }} />
+        <div className="sf-tz-list">
+          <MenuList>
+            {shown.length === 0 && <MenuEmpty>No time zone matches “{q.trim()}”</MenuEmpty>}
+            {shown.map((tz) => (
+              <MenuItem key={tz} role="menuitemradio" checked={tz === value} label={<span className="ellipsis">{zoneName(tz)}</span>} hint={offsets.get(tz)} onSelect={() => pick(tz)} />
+            ))}
+          </MenuList>
         </div>
       </Popover>
     </>
@@ -457,13 +408,12 @@ function LastRun({ schedule: s }: { schedule: Schedule }) {
   const body = (
     <>
       {t && !failed && (t.status === 'in_progress'
-        ? <span style={{ display: 'flex', transform: 'scale(0.86)' }}><RunningIcon /></span>
+        ? <span className="sched-running"><RunningIcon /></span>
         : <StatusIcon status={t.status} size={12} />)}
       <span className="ellipsis">{text}</span>
     </>
   );
-  const style = { flex: 'none', width: 140, display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: failed ? 'var(--blocked-text)' : 'var(--text-4)' } as const;
   return t && !failed
-    ? <Link className="hide-sm sched-last" to={`/w/${ws}/t/${t.ref}`} style={style} title={`Open ${t.ref}`}>{body}</Link>
-    : <span className="hide-sm" style={style} title={s.lastStatus ?? undefined}>{body}</span>;
+    ? <Link className="sched-last hide-sm" to={`/w/${ws}/t/${t.ref}`} title={`Open ${t.ref}`}>{body}</Link>
+    : <span className={failed ? 'sched-last failed hide-sm' : 'sched-last hide-sm'} title={s.lastStatus ?? undefined}>{body}</span>;
 }
