@@ -1,8 +1,10 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import { I, Icon } from '../../components/icons';
+import { SearchField } from '../fields';
+import { MenuEmpty } from '../Menu';
 import { Popover, usePopover } from '../Popover';
 import { pad } from './dates';
-import { Chevron, Listbox } from './Select';
+import { arrowOpens, Chevron, Listbox } from './Select';
 
 /** 24-hour, as everywhere else in the app: "9:30", "15:00". */
 const timeLabel = (hhmm: string) => {
@@ -58,38 +60,29 @@ export function TimePicker({ value, onChange, label }: { value: string; onChange
 
   return (
     <>
-      <button ref={pop.anchor} type="button" className="ctl-select md"
+      <button ref={pop.anchor} type="button" className="ctl-select"
         aria-haspopup="dialog" aria-expanded={pop.open}
         onClick={() => (pop.open ? close() : pop.setOpen(true))}
-        onKeyDown={(e) => { if (!pop.open && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); pop.setOpen(true); } }}>
+        onKeyDown={arrowOpens(pop.open, () => pop.setOpen(true))}>
         <span className="sr">{label}: </span>
-        <Icon d={I.clock} size={14} color="var(--text-4)" />
+        <span className="ctl-glyph" aria-hidden="true"><Icon d={I.clock} size={14} /></span>
         <span className="ctl-val">{value ? timeLabel(value) : <span className="ctl-ph">Time</span>}</span>
         <Chevron />
       </button>
       <Popover anchor={pop.anchor} open={pop.open} onClose={close} label={label} width={200}>
-        <label className="menu-search">
-          <Icon d={I.clock} size={14} color="var(--text-4)" />
-          <span className="sr">Type a time</span>
-          <input ref={inputRef} type="text" data-autofocus="" placeholder="Type a time…" value={q} autoComplete="off"
-            aria-controls={options.length ? id : undefined}
-            onChange={(e) => setQ(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                const v = parsed ?? options[0]?.value;
-                if (v) pick(v);
-              } else if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                listWrap.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();
-              }
-            }} />
-        </label>
+        <SearchField icon={I.clock} label="Type a time" placeholder="Type a time…" value={q} onChange={setQ} inputRef={inputRef} autoFocus
+          aria-controls={options.length ? id : undefined}
+          onEnter={() => { const v = parsed ?? options[0]?.value; if (v) pick(v); }}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowDown') return;
+            e.preventDefault();
+            listWrap.current?.querySelector<HTMLElement>('[role="option"][tabindex="0"]')?.focus();
+          }} />
         <div ref={listWrap}>
           {options.length
             ? <Listbox key={q} id={id} label={label} options={options} value={value || null} onPick={pick} focusOnMount={false} activeFirst={!!q.trim()}
-                maxHeight="min(240px, calc(var(--pop-avail, 300px) - 52px))" onEscapeUp={() => inputRef.current?.focus()} />
-            : <span className="menu-heading">Type a time like 9:30 or 16:00.</span>}
+                className="ctl-time-list" onExitUp={() => inputRef.current?.focus()} />
+            : <MenuEmpty>Type a time like 9:30 or 16:00.</MenuEmpty>}
         </div>
       </Popover>
     </>

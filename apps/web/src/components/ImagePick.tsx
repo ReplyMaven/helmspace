@@ -4,6 +4,7 @@ import { api } from '../api';
 import { squareImage } from '../images';
 import { errorMessage } from '../lib';
 import { toast } from '../toast';
+import { Button } from '../ui';
 
 const UNREADABLE = 'Could not read that image';
 
@@ -16,8 +17,8 @@ export function ImagePick({ what, image, has, busy, onPick, onRemove }: {
     <div className="img-pick">
       {image}
       <div className="img-pick-actions">
-        <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => input.current?.click()}>{has ? `Change ${what}` : `Add a ${what}`}</button>
-        {has && <button type="button" className="btn btn-ghost" disabled={busy} onClick={onRemove}>Remove</button>}
+        <Button disabled={busy} onClick={() => input.current?.click()}>{has ? `Change ${what}` : `Add a ${what}`}</Button>
+        {has && <Button variant="ghost" disabled={busy} onClick={onRemove}>Remove</Button>}
       </div>
       <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => {
         const file = e.target.files?.[0];
