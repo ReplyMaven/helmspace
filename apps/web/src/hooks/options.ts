@@ -55,8 +55,12 @@ export interface ActiveOptionOptions<T> {
 export function useActiveOption<T>({ items, getKey, wrap = false, onPick, initialKey, typeahead, pickOnTab = false, moveFocus = false, onExitUp }: ActiveOptionOptions<T>) {
   const prefix = useId();
   const [at, setAt] = useState(() => ({ key: initialKey, index: Math.max(0, items.findIndex((t) => getKey(t) === initialKey)) }));
+  // Where its item was last seen, which moves as the list reorders: the place to keep when the item goes.
+  const seen = useRef({ at, index: at.index });
+  if (seen.current.at !== at) seen.current = { at, index: at.index };
   const found = at.key === undefined ? -1 : items.findIndex((t) => getKey(t) === at.key);
-  const activeIndex = items.length === 0 ? -1 : found >= 0 ? found : Math.min(at.index, items.length - 1);
+  if (found >= 0) seen.current.index = found;
+  const activeIndex = items.length === 0 ? -1 : found >= 0 ? found : Math.min(seen.current.index, items.length - 1);
   const active = items[activeIndex];
   const idOf = (i: number) => `${prefix}-opt-${i}`;
   const type = useTypeahead();
