@@ -1,5 +1,7 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { api, wsPath, type ActorRef, type Project, type ProjectStatus } from '../api';
-import { useWs, useWsMutation } from '../data';
+import { useProject, useWs, useWsMutation } from '../data';
+import { BriefEditor } from './BriefEditor';
 import { errorMessage, shortDate, usePending } from '../lib';
 import { toast } from '../toast';
 import { Avatar } from './Avatar';
@@ -54,5 +56,39 @@ export function ProjectProperties({ project }: { project: Project }) {
         <span aria-hidden="true">{progress.done} of {progress.total} done</span>
       </span>
     </div>
+  );
+}
+
+/** Six lines of the brief show until it is opened; typing in it shows all of it. */
+const SHOWN = 6 * 23;
+
+/** Under the properties: the project's brief, the goal and context for the people and agents working in it. */
+export function ProjectBrief({ project }: { project: Project }) {
+  const { ws } = useWs();
+  const detail = useProject(ws, project.id);
+  const save = useWsMutation(ws, (description: string) => api.patch(wsPath(ws, `/projects/${project.id}`), { description }));
+  const body = useRef<HTMLDivElement>(null);
+  const [long, setLong] = useState(false);
+  const [open, setOpen] = useState(false);
+  const text = detail.data?.description;
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const measure = () => setLong(el.scrollHeight > SHOWN + 1);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text]);
+  if (text === undefined) return null;
+  const clamped = long && !open;
+  return (
+    <section className="pb-row" aria-label="Brief">
+      <div ref={body} className={`pb-body${clamped ? ' clamped' : ''}`}>
+        <BriefEditor value={text} placeholder="Add a brief: goals and context for this project"
+          onSave={(d) => save.mutateAsync(d).catch((e) => { toast(errorMessage(e, 'Could not save the brief')); })} />
+      </div>
+      {long && <button type="button" className="pb-more" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>}
+    </section>
   );
 }

@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { suggestProjectIcon } from '@helmspace/core/project-icons';
 import { api, ApiError, wsPath } from '../api';
 import { refreshActive, useActiveActors, useWs } from '../data';
-import { errorMessage } from '../lib';
+import { errorMessage, useFitHeight } from '../lib';
 import { toast } from '../toast';
 import { SWATCHES } from './ColorPicker';
 import { ProjectIconPicker } from './ProjectIcon';
@@ -26,6 +26,9 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [isPrivate, setPrivate] = useState(false);
   const [memberIds, setMemberIds] = useState<string[]>([]);
+  const [brief, setBrief] = useState('');
+  const briefField = useRef<HTMLTextAreaElement>(null);
+  useFitHeight(briefField, brief);
 
   const create = async () => {
     const n = name.trim();
@@ -33,7 +36,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError('');
     try {
-      const project = await api.post<{ id: string; name: string }>(wsPath(ws, '/projects'), { name: n, color, icon, ...(isPrivate ? { private: true, memberIds } : {}) });
+      const project = await api.post<{ id: string; name: string }>(wsPath(ws, '/projects'), { name: n, color, icon, ...(brief.trim() ? { description: brief } : {}), ...(isPrivate ? { private: true, memberIds } : {}) });
       await refreshActive(qc, ws);
       onClose();
       toast(`Created ${project.name}`);
@@ -58,6 +61,10 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
               onChange={(e) => { setName(e.target.value); setError(''); }} />
           </div>
           {error && <p id="np-error" className="error-text" role="alert">{error}</p>}
+          <textarea ref={briefField} className="s-input np-brief" aria-label="Brief" rows={3} maxLength={20_000} spellCheck
+            placeholder="Add a brief: goals and context for this project" value={brief}
+            onChange={(e) => setBrief(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }} />
           <WhoCanSee isPrivate={isPrivate} onPrivate={setPrivate} memberIds={memberIds} onMembers={setMemberIds} />
         </div>
         <div className="dlg-foot">

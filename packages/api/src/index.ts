@@ -181,6 +181,7 @@ export function createApi(getCore: (c: Context) => Core) {
   w.patch('/members/:userId', async (c) => { await people.setRole(...P(c), c.req.param('userId'), (await body<{ role: 'owner' | 'admin' | 'member' }>(c)).role); return ok(c); });
   w.get('/projects', async (c) => c.json(await projects.listProjects(...P(c))));
   w.post('/projects', async (c) => c.json(await projects.createProject(...P(c), await body(c)), 201));
+  w.get('/projects/:id', async (c) => c.json(await projects.getProject(...P(c), c.req.param('id'))));
   w.patch('/projects/:id', async (c) => { await projects.updateProject(...P(c), c.req.param('id'), await body(c)); return ok(c); });
   w.post('/projects/:id/members', async (c) => { await projects.addProjectMembers(...P(c), c.req.param('id'), await body(c)); return ok(c); });
   w.delete('/projects/:id/members/:actorId', async (c) => { await projects.removeProjectMember(...P(c), c.req.param('id'), c.req.param('actorId')); return ok(c); });

@@ -1527,6 +1527,15 @@ input.copy-field-text { color: var(--text); font-size: 12.5px; }
 .pp-arrow { color: var(--text-5); }
 .pp-progress { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; color: var(--text-3); white-space: nowrap; }
 .ctl-range { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
+/* The brief, under the properties: text lines up with the buttons' labels above it. */
+.pb-row { padding: 12px 18px 14px; border-bottom: 1px solid var(--line-soft); }
+.pb-body { max-width: 720px; }
+.pb-body.clamped:not(:focus-within) { max-height: calc(6 * 23px); overflow: hidden; mask-image: linear-gradient(#000 50%, transparent); }
+.pb-more { margin: 6px 0 0 -6px; padding: 2px 6px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-3); font-size: 12px; cursor: pointer; }
+.pb-more:hover { background: var(--bg-active); color: var(--text); }
+/* The New project dialog's brief: an s-input that grows with what is typed, up to about ten lines. Its line height follows
+   the font size, which phones raise to 16px. */
+.np-brief { height: auto; min-height: 84px; max-height: 236px; padding: 8px 12px; line-height: 1.5; resize: none; overflow-y: auto; }
 /* The Projects page */
 .pl-head { display: flex; flex: none; align-items: center; gap: 14px; height: 34px; padding: 0 8px 0 32px; color: var(--text-4); font-size: 12px; border-bottom: 1px solid var(--line-soft); }
 .pl-list { padding-top: 0; }

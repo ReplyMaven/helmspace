@@ -14,7 +14,7 @@ import { toast } from '../toast';
 import { Popover, usePopover } from '../components/Popover';
 import { ProjectAccessButton } from '../components/ProjectAccess';
 import { ProjectIcon, ProjectMark } from '../components/ProjectIcon';
-import { ProjectProperties } from '../components/ProjectProperties';
+import { ProjectBrief, ProjectProperties } from '../components/ProjectProperties';
 import { HeaderActions, PageHeader, useNewTaskHere, useShell } from '../components/Shell';
 import { SkeletonRows } from '../components/Skeleton';
 import { canOpen, prefetchTaskOnHover, useActiveActors, useLabels, useProjects, useTasks, useWs } from '../data';
@@ -81,7 +81,7 @@ export function TasksPage({ view }: { view: View }) {
         {view !== 'attention' && <DisplayMenu showDone={showDone} onChange={(v) => setParam({ done: v ? '' : 'hide' })} />}
         <HeaderActions projectId={view === 'project' ? projectId : undefined} />
       </PageHeader>
-      {view === 'project' && project && canOpen(project) && <ProjectProperties project={project} />}
+      {view === 'project' && project && canOpen(project) && <><ProjectProperties project={project} /><ProjectBrief key={project.id} project={project} /></>}
       {filtered && <FilterChips row assignee={assignee} label={label} project={projectFilter} onChange={setParam} onClear={clear} />}
       {stale ? (
         <div aria-busy="true" style={{ opacity: 0.55, transition: 'opacity .15s' }}><TaskGroups tasks={stale} showDone={withDone} byOwner={view === 'attention'} /></div>

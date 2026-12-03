@@ -88,7 +88,8 @@ export function useFitHeight(el: { current: HTMLTextAreaElement | null }, ...dep
   useLayoutEffect(() => {
     const t = el.current;
     if (!t) return;
-    const fit = () => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight}px`; };
+    // Plus the border, for a field that has one: the height includes it, scrollHeight does not.
+    const fit = () => { t.style.height = 'auto'; t.style.height = `${t.scrollHeight + t.offsetHeight - t.clientHeight}px`; };
     fit();
     let width = t.clientWidth;
     const ro = new ResizeObserver(() => { if (t.clientWidth !== width) { width = t.clientWidth; fit(); } });

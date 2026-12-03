@@ -204,6 +204,8 @@ CREATE TABLE projects (
   target_date TEXT,
   -- A person or an agent.
   lead_actor_id TEXT REFERENCES actors(id),
+  -- The brief: its goals and context, in markdown, for the people and agents working on its tasks.
+  description_md TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   archived_at INTEGER
 );

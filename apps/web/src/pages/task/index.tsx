@@ -14,7 +14,7 @@ import { keys, prefetchTask, prefetchTaskOnHover, useProjects, useTask, useWs } 
 import { useFitHeight, usePending } from '../../lib';
 import { toast } from '../../toast';
 import { Aside } from './Aside';
-import { BriefEditor } from './BriefEditor';
+import { BriefEditor } from '../../components/BriefEditor';
 import { Criteria } from './Criteria';
 import { MoreMenu } from './MoreMenu';
 import { useTaskCommands, type TaskCommands } from '../../components/TaskCommands';
@@ -178,7 +178,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
             <div className="td-col">
               <div className="td-intro">
                 <TitleEditor title={task.title} onSave={(title) => save({ title })} />
-                <ErrorBoundary><BriefEditor task={task} onSave={(description) => save({ description })} /></ErrorBoundary>
+                <ErrorBoundary><BriefEditor value={task.description} onSave={(description) => save({ description })} /></ErrorBoundary>
                 <Criteria task={task} />
                 {task.parentTaskId && <ParentLink id={task.parentTaskId} />}
               </div>

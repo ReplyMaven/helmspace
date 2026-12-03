@@ -22,7 +22,7 @@ which you grant on the connect screen.
 | Area | Tools |
 |---|---|
 | Its own work | `get_my_work`, `mark_read`, `get_updates` |
-| Reading | `list_tasks`, `get_task`, `search_tasks`, `list_activity`, `list_actors`, `list_projects`, `list_labels` |
+| Reading | `list_tasks`, `get_task`, `search_tasks`, `list_activity`, `list_actors`, `list_projects`, `get_project`, `list_labels` |
 | Working a task | `start_task`, `update_task`, `set_criterion`, `request_review`, `complete_task` |
 | Creating and editing | `create_task`, `create_subtask`, `create_project`, `update_project`, `create_label` |
 | Assigning | `assign_task`, `unassign_task`, `archive_task` |

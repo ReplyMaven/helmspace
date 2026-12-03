@@ -58,6 +58,8 @@ export interface AccessRequestsTable {
 export interface ProjectsTable {
   id: string; workspace_id: string; name: string; color: string; icon: string | null; private: number; created_at: number; archived_at: number | null;
   status: ProjectStatus; start_date: string | null; target_date: string | null; lead_actor_id: string | null;
+  /** The brief, in markdown; '' when there is none. */
+  description_md: string;
 }
 export interface ProjectMembersTable { project_id: string; user_id: string; added_by_user_id: string | null; created_at: number }
 export interface LabelsTable { id: string; workspace_id: string; name: string; color: string; created_at: number; archived_at: number | null }

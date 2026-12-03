@@ -2,7 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient, 
 import { createContext, useContext, useEffect, useMemo } from 'react';
 import {
   api, wsPath, type ActivityItem, type ActorRef, type Agent, type Counts, type InboxEntry, type Invite, type Label, type Me, type Member,
-  type GithubSettings, type Project, type Schedule, type TaskDetail, type TaskSummary, type WorkspaceInfo, type AccessRequest } from './api';
+  type GithubSettings, type Project, type ProjectDetail, type Schedule, type TaskDetail, type TaskSummary, type WorkspaceInfo, type AccessRequest } from './api';
 
 /** Every query of a workspace lives under ['w', slug], so a realtime nudge can refresh all of them. */
 export const keys = {
@@ -17,6 +17,7 @@ export const keys = {
   activity: (ws: string, ref: string) => ['w', ws, 'activity', ref] as const,
   inbox: (ws: string) => ['w', ws, 'inbox'] as const,
   projects: (ws: string) => ['w', ws, 'projects'] as const,
+  project: (ws: string, id: string) => ['w', ws, 'project', id] as const,
   labels: (ws: string) => ['w', ws, 'labels'] as const,
   labelsAll: (ws: string) => ['w', ws, 'labels', 'all'] as const,
   schedules: (ws: string) => ['w', ws, 'schedules'] as const,
@@ -55,6 +56,7 @@ export const useCounts = (ws: string) => useQuery({ queryKey: keys.counts(ws), q
 /** Owners and admins are also sent private projects they are not in, so they can join them from the Projects page. */
 export const canOpen = (p: Project) => p.member !== false;
 export const useProjects = (ws: string) => useQuery({ queryKey: keys.projects(ws), queryFn: () => api.get<Project[]>(wsPath(ws, '/projects')), staleTime: 60_000 });
+export const useProject = (ws: string, id: string) => useQuery({ queryKey: keys.project(ws, id), queryFn: () => api.get<ProjectDetail>(wsPath(ws, `/projects/${id}`)) });
 export const useLabels = (ws: string) => useQuery({ queryKey: keys.labels(ws), queryFn: () => api.get<Label[]>(wsPath(ws, '/labels')), staleTime: 60_000 });
 export const useAllLabels = (ws: string) =>
   useQuery({ queryKey: keys.labelsAll(ws), queryFn: () => api.get<(Label & { archived_at: number | null })[]>(wsPath(ws, '/labels?archived=true')) });

@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
-import type { TaskDetail } from '../../api';
-import { Markdown } from '../../components/Markdown';
-import { useWs } from '../../data';
-import { useFitHeight, usePending } from '../../lib';
+import { Markdown } from './Markdown';
+import { useWs } from '../data';
+import { useFitHeight, usePending } from '../lib';
 
 /** Where a click in the rendered brief lands in its markdown: the rendered text before the click, matched in order. */
 function sourceOffset(view: HTMLElement, x: number, y: number, source: string): number {
@@ -30,13 +29,13 @@ function sourceOffset(view: HTMLElement, x: number, y: number, source: string): 
 /**
  * Reads as rendered markdown; a click puts the caret where you clicked in the same text, set in the same type, so
  * nothing moves. Focus alone does not start editing, so the keyboard can reach its links; Enter does. It saves when
- * you leave it (or ⌘↵); Escape drops the change. An empty brief is the text field itself.
+ * you leave it (or ⌘↵); Escape drops the change. An empty brief is the text field itself. A task's brief, and a project's.
  */
-export function BriefEditor({ task, onSave }: { task: TaskDetail; onSave: (d: string) => Promise<unknown> }) {
+export function BriefEditor({ value: saved, onSave, placeholder = 'Add a brief…' }: { value: string; onSave: (d: string) => Promise<unknown>; placeholder?: string }) {
   const { actors } = useWs();
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(task.description);
-  const [text, hold] = usePending(task.description);
+  const [value, setValue] = useState(saved);
+  const [text, hold] = usePending(saved);
   const area = useRef<HTMLTextAreaElement>(null);
   const caret = useRef<number | null>(null);
   const discard = useRef(false);
@@ -66,7 +65,7 @@ export function BriefEditor({ task, onSave }: { task: TaskDetail; onSave: (d: st
     return (
       <textarea
         ref={area} className="td-brief-input" aria-label="Brief" rows={1} spellCheck
-        placeholder="Add a brief…" value={editing ? value : text}
+        placeholder={placeholder} value={editing ? value : text}
         onFocus={() => { if (!editing) { setValue(text); setEditing(true); } }}
         onChange={(e) => setValue(e.target.value)}
         onBlur={finish}

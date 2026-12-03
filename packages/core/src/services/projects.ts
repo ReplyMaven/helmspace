@@ -53,6 +53,14 @@ export async function listProjects(core: Core, p: Principal) {
   });
 }
 
+/** One project as listProjects shows it, with its brief. A private project shows only to its members. */
+export async function getProject(core: Core, p: Principal, projectId: string) {
+  const project = (await listProjects(core, p)).find((x) => x.id === projectId && x.member);
+  if (!project) throw notFound('Project');
+  const row = await core.k.selectFrom('projects').select('description_md').where('id', '=', project.id).executeTakeFirstOrThrow();
+  return { ...project, description: row.description_md };
+}
+
 /** User ids for actor ids of people who are active members of the workspace. */
 async function peopleUserIds(core: Core, p: Principal, actorIds: string[]): Promise<string[]> {
   const ids = [...new Set(actorIds.map((a) => (a === 'me' ? p.actorId : a)))];
@@ -116,12 +124,12 @@ export async function createProject(core: Core, p: Principal, raw: z.input<typeo
     : null;
   const b = core.batch(p).add(core.k.insertInto('projects').values({
     id, workspace_id: p.workspaceId, name: input.name, color, icon, created_at: now, archived_at: null, private: input.private ? 1 : 0,
-    status, start_date: startDate, target_date: targetDate, lead_actor_id: leadId,
+    status, start_date: startDate, target_date: targetDate, lead_actor_id: leadId, description_md: input.description?.trimEnd() ?? '',
   }));
   for (const userId of memberUserIds) b.add(core.k.insertInto('project_members').values({ project_id: id, user_id: userId, added_by_user_id: p.userId ?? null, created_at: now }));
   await b.event('project_created', null, { projectId: id, name: input.name, private: !!input.private, status, startDate, targetDate, leadId }).commit();
   const lead = leadId ? (await actorMap(core, p.workspaceId)).get(leadId) ?? null : null;
-  return { id, name: input.name, color, icon, private: !!input.private, status, startDate, targetDate, lead };
+  return { id, name: input.name, color, icon, private: !!input.private, status, startDate, targetDate, lead, description: input.description?.trimEnd() ?? '' };
 }
 
 /** Status, dates and lead: what agents may keep current on a project. Everything else about a project is for people. */
@@ -129,19 +137,21 @@ const PLAN_FIELDS = new Set(['status', 'startDate', 'targetDate', 'leadId']);
 
 export async function updateProject(core: Core, p: Principal, projectId: string, raw: z.input<typeof updateProjectInput>) {
   const input = updateProjectInput.parse(raw);
-  // Agents can create projects and keep their status, dates and lead current; only people rename, restyle, archive or change who sees them.
+  // Agents can create projects and keep their status, dates and lead current; only people rename, restyle, rewrite the
+  // brief, archive or change who sees them.
   if (Object.keys(input).some((k) => !PLAN_FIELDS.has(k))) requireUser(p);
   requireScope(p, 'tasks:write');
   await core.checkQuota(p);
   const project = await visibleProject(core, p, projectId);
   const now = core.now();
   const set: {
-    name?: string; color?: string; icon?: string; archived_at?: number | null; private?: number;
+    name?: string; color?: string; icon?: string; description_md?: string; archived_at?: number | null; private?: number;
     status?: ProjectStatus; start_date?: string | null; target_date?: string | null; lead_actor_id?: string | null;
   } = {};
   if (input.name !== undefined) set.name = input.name;
   if (input.color !== undefined) set.color = input.color;
   if (input.icon !== undefined) set.icon = input.icon;
+  if (input.description !== undefined) set.description_md = input.description.trimEnd();
   if (input.archived !== undefined) set.archived_at = input.archived ? now : null;
   if (input.status !== undefined) set.status = input.status;
   const current = await core.k.selectFrom('projects').select(['start_date', 'target_date', 'lead_actor_id']).where('id', '=', project.id).executeTakeFirstOrThrow();
@@ -177,7 +187,9 @@ export async function updateProject(core: Core, p: Principal, projectId: string,
     }
   }
   if (Object.keys(set).length === 0) return;
-  const payload = { projectId, ...input, ...(set.lead_actor_id !== undefined ? { leadId: set.lead_actor_id } : {}) };
+  // The log notes that the brief changed, not its text.
+  const { description, ...rest } = input;
+  const payload = { projectId, ...rest, ...(description !== undefined ? { description: true } : {}), ...(set.lead_actor_id !== undefined ? { leadId: set.lead_actor_id } : {}) };
   await b.add(core.k.updateTable('projects').set(set).where('id', '=', projectId)).event('project_updated', null, payload).commit();
 }
 
