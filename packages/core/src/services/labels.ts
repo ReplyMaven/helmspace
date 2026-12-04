@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import type { Core } from '../core';
 import { notFound } from '../errors';
-import { requireScope, requireUser, type Principal } from '../principal';
+import { requireScope, type Principal } from '../principal';
 import { createLabelInput, DEFAULT_LABEL_COLOR, updateLabelInput } from '../schemas';
 import { uuid7 } from '../util';
 
@@ -25,7 +25,7 @@ export async function createLabel(core: Core, p: Principal, raw: z.input<typeof 
 }
 
 export async function updateLabel(core: Core, p: Principal, labelId: string, raw: z.input<typeof updateLabelInput>) {
-  requireUser(p); // Agents can create labels, but only people change them.
+  requireScope(p, 'tasks:write');
   const input = updateLabelInput.parse(raw);
   const row = await core.k.selectFrom('labels').select('id').where('id', '=', labelId).where('workspace_id', '=', p.workspaceId).executeTakeFirst();
   if (!row) throw notFound('Label');

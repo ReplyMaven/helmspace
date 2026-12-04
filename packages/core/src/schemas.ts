@@ -44,7 +44,7 @@ export const updateTaskInput = z.object({
   statusNote: z.string().max(140).nullable().optional().describe('One short line on progress, shown next to the task in lists, e.g. "Rendering clip 2 of 3". null clears it'),
   sortAfter: taskRef.nullable().optional().describe('Move the task right after this one (null = top)'),
   expectedUpdatedAt: z.number().int().optional().describe('Fail with a conflict if the task changed since this timestamp'),
-  outsiders: z.enum(['add', 'unassign']).optional().describe('Moving into a private project whose members do not include every assignee: "unassign" takes them off; "add" adds their people to the project (people only)'),
+  outsiders: z.enum(['add', 'unassign']).optional().describe('Moving into a private project whose members do not include every assignee: "unassign" takes them off; "add" adds their people to the project'),
   idempotencyKey,
 });
 
@@ -88,6 +88,7 @@ export const addCommentInput = z.object({
   body: z.string().min(1).max(50_000).describe('Markdown. Mention someone with @[actor:<actorId>]'),
   attachmentIds: z.array(id).max(20).optional(),
   anchor: anchor.optional(),
+  answer: z.boolean().optional().describe("On a task waiting for a person (needs_attention): post this as your person's answer, which sends it back to work. They confirm it in their chat app first"),
   idempotencyKey,
 });
 export const editCommentInput = z.object({ commentId: id, body: z.string().min(1).max(50_000) });
@@ -174,7 +175,7 @@ const projectPlan = {
 };
 export const createProjectInput = z.object({
   name: text(100), color: color.optional(), icon: projectIcon.optional(),
-  private: z.boolean().optional().describe('Only its members (and their agents) can see it. People only'),
+  private: z.boolean().optional().describe('Only its members (and their agents) can see it. You (or your person) are always in it'),
   memberIds: z.array(id).max(100).optional().describe('Actor ids of people to add to a private project; you are always in it'),
   description: projectBrief.optional(),
   ...projectPlan,
@@ -184,8 +185,13 @@ export const createLabelInput = z.object({ name: labelName, color: color.optiona
 export const updateProjectInput = z.object({
   name: text(100).optional(), color: color.optional(), icon: projectIcon.optional(), description: projectBrief.optional(), archived: z.boolean().optional(), private: z.boolean().optional(), ...projectPlan,
 });
-export const updateProjectPlanInput = z.object({ projectId: id.describe('Project id from list_projects'), ...projectPlan });
+export const updateProjectToolInput = z.object({ projectId: id.describe('Project id from list_projects'), ...updateProjectInput.shape });
+export const projectMembersToolInput = z.object({ projectId: id.describe('Project id from list_projects'), actorIds: z.array(id).min(1).max(100).describe("People's actor ids ('me' for your person)") });
+export const removeProjectMemberInput = z.object({ projectId: id.describe('Project id from list_projects'), actorId: id.describe("The person's actor id") });
+export const taskAccessInput = z.object({ taskId: taskRef, open: z.boolean().describe('true: everyone in the workspace sees it; false: only the project\'s members') });
+export const unlinkGithubInput = z.object({ taskId: taskRef, linkId: id.describe('Link id from get_task (github)') });
 export const updateLabelInput = z.object({ name: labelName.optional(), color: color.optional(), archived: z.boolean().optional() });
+export const updateLabelToolInput = z.object({ labelId: id.describe('Label id from list_labels'), ...updateLabelInput.shape });
 /** What a person hears about outside the inbox, and where. Each pair ("email.assigned") can be turned off. */
 export const NOTIFY_KINDS = ['assigned', 'mentioned', 'needs_attention', 'completed'] as const;
 export const NOTIFY_CHANNELS = ['email', 'desktop'] as const;

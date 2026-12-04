@@ -16,7 +16,7 @@ import type { GithubConnectionsTable, GithubLinksTable, GithubState, TaskStatus 
 import type { Batch } from '../batch';
 import type { Core } from '../core';
 import { HelmspaceError, invalid, notFound } from '../errors';
-import { isAdmin, requireAdmin, requireUser, SCOPES, type Principal } from '../principal';
+import { isAdmin, requireAdmin, requirePerson, requireScope, requireUser, SCOPES, type Principal } from '../principal';
 import { chunks, randomToken, timingSafeEqual, uuid7 } from '../util';
 import { updateTask } from './tasks';
 import type { ActorRef } from './views';
@@ -232,9 +232,10 @@ export async function linksForTask(core: Core, taskId: string, actors: Map<strin
   }));
 }
 
-/** Takes a link off a task (people, in the app). A URL still in the task's text does not bring it back. */
+/** Takes a link off a task. A URL still in the task's text does not bring it back. */
 export async function unlink(core: Core, p: Principal, taskId: string, linkId: string): Promise<void> {
-  requireUser(p);
+  requirePerson(p);
+  requireScope(p, 'tasks:write');
   const task = await core.task(p, taskId);
   const link = await core.k.selectFrom('github_links').selectAll().where('id', '=', linkId).where('task_id', '=', task.id).executeTakeFirst();
   if (!link) throw notFound('Link');

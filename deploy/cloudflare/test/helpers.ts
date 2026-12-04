@@ -196,7 +196,29 @@ export async function connectAgent(ws: string, session: string, name: string, ap
 }
 
 export async function mcpClient(ws: string, token: string) {
-  const client = new Client({ name: 'test-agent', version: '1.0.0' });
+  return connectMcp(ws, token, new Client({ name: 'test-agent', version: '1.0.0' }));
+}
+
+type Answer = { action: 'accept' | 'decline' | 'cancel'; content?: Record<string, unknown> };
+
+/**
+ * A chat app on protocol 2026-07-28 that can ask its person (MCP elicitation). `answer` is what the person says;
+ * `asked` collects what they were asked.
+ */
+export async function mcpAskingClient(ws: string, token: string, answer: (message: string) => Answer) {
+  const asked: string[] = [];
+  const client = new Client({ name: 'test-chat-app', version: '1.0.0' }, {
+    capabilities: { elicitation: { form: {} } },
+    versionNegotiation: { mode: { pin: '2026-07-28' } },
+  });
+  client.setRequestHandler('elicitation/create', async (req: any) => {
+    asked.push(req.params.message);
+    return answer(req.params.message) as any;
+  });
+  return { ...(await connectMcp(ws, token, client)), asked };
+}
+
+async function connectMcp(ws: string, token: string, client: Client) {
   const transport = new StreamableHTTPClientTransport(new URL(`${BASE}/mcp/${ws}`), {
     fetch: (input, init) => SELF.fetch(input as string, init as RequestInit),
     requestInit: { headers: { Authorization: `Bearer ${token}` } },

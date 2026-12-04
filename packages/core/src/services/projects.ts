@@ -2,8 +2,8 @@ import { sql } from 'kysely';
 import type { z } from 'zod';
 import { OPEN_STATUSES, type ProjectStatus } from '@helmspace/db';
 import type { Core } from '../core';
-import { asNotFound, forbidden, invalid, notFound } from '../errors';
-import { isAdmin, requireScope, requireUser, type Principal } from '../principal';
+import { asNotFound, invalid, notFound } from '../errors';
+import { isAdmin, requirePerson, requireScope, type Principal } from '../principal';
 import { suggestProjectIcon, type ProjectIcon } from '../project-icons';
 import { createProjectInput, projectMembersInput, updateProjectInput } from '../schemas';
 import { parseJson, uuid7 } from '../util';
@@ -36,6 +36,7 @@ export async function listProjects(core: Core, p: Principal) {
     .groupBy('project_id').execute();
   const by = new Map(counts.map((c) => [c.project_id, { done: Number(c.done ?? 0), total: Number(c.total) }]));
   const admin = isAdmin(p);
+  const base = await core.appUrl(p.workspaceId);
   return rows.flatMap((r) => {
     const members = r.private ? memberRows.filter((m) => m.project_id === r.id) : [];
     const member = !r.private || viewer === EVERYONE || members.some((m) => m.user_id === viewer);
@@ -49,6 +50,7 @@ export async function listProjects(core: Core, p: Principal) {
       memberIds: members.map((m) => m.actorId),
       member,
       progress: member ? by.get(r.id) ?? { done: 0, total: 0 } : { done: 0, total: 0 },
+      url: `${base}/projects/${r.id}`,
     }];
   });
 }
@@ -108,13 +110,13 @@ export async function createProject(core: Core, p: Principal, raw: z.input<typeo
   requireScope(p, 'tasks:write');
   const input = createProjectInput.parse(raw);
   await core.checkQuota(p);
-  if (input.private && p.kind !== 'user') throw forbidden('Only people can make a private project');
+  const person = input.private ? requirePerson(p) : null;
   if (!input.private && input.memberIds?.length) throw invalid('memberIds is for private projects. Everyone in the workspace can see an open project.');
   const now = core.now();
   const id = uuid7(now);
   const icon = input.icon ?? suggestProjectIcon(input.name);
   const color = input.color ?? '#7DD3FC';
-  const memberUserIds = input.private ? [...new Set([p.userId!, ...(await peopleUserIds(core, p, input.memberIds ?? []))])] : [];
+  const memberUserIds = person ? [...new Set([person, ...(await peopleUserIds(core, p, input.memberIds ?? []))])] : [];
   const status: ProjectStatus = input.status ?? 'in_progress';
   const startDate = input.startDate ?? null;
   const targetDate = input.targetDate ?? null;
@@ -126,20 +128,17 @@ export async function createProject(core: Core, p: Principal, raw: z.input<typeo
     id, workspace_id: p.workspaceId, name: input.name, color, icon, created_at: now, archived_at: null, private: input.private ? 1 : 0,
     status, start_date: startDate, target_date: targetDate, lead_actor_id: leadId, description_md: input.description?.trimEnd() ?? '',
   }));
-  for (const userId of memberUserIds) b.add(core.k.insertInto('project_members').values({ project_id: id, user_id: userId, added_by_user_id: p.userId ?? null, created_at: now }));
+  for (const userId of memberUserIds) b.add(core.k.insertInto('project_members').values({ project_id: id, user_id: userId, added_by_user_id: person, created_at: now }));
   await b.event('project_created', null, { projectId: id, name: input.name, private: !!input.private, status, startDate, targetDate, leadId }).commit();
   const lead = leadId ? (await actorMap(core, p.workspaceId)).get(leadId) ?? null : null;
-  return { id, name: input.name, color, icon, private: !!input.private, status, startDate, targetDate, lead, description: input.description?.trimEnd() ?? '' };
+  return {
+    id, name: input.name, color, icon, private: !!input.private, status, startDate, targetDate, lead, description: input.description?.trimEnd() ?? '',
+    url: `${await core.appUrl(p.workspaceId)}/projects/${id}`,
+  };
 }
-
-/** Status, dates and lead: what agents may keep current on a project. Everything else about a project is for people. */
-const PLAN_FIELDS = new Set(['status', 'startDate', 'targetDate', 'leadId']);
 
 export async function updateProject(core: Core, p: Principal, projectId: string, raw: z.input<typeof updateProjectInput>) {
   const input = updateProjectInput.parse(raw);
-  // Agents can create projects and keep their status, dates and lead current; only people rename, restyle, rewrite the
-  // brief, archive or change who sees them.
-  if (Object.keys(input).some((k) => !PLAN_FIELDS.has(k))) requireUser(p);
   requireScope(p, 'tasks:write');
   await core.checkQuota(p);
   const project = await visibleProject(core, p, projectId);
@@ -167,6 +166,7 @@ export async function updateProject(core: Core, p: Principal, projectId: string,
   const leadId = set.lead_actor_id !== undefined ? set.lead_actor_id : current.lead_actor_id;
   const b = core.batch(p);
   if (input.private !== undefined && input.private !== project.private) {
+    const person = requirePerson(p);
     set.private = input.private ? 1 : 0;
     if (input.private) {
       // Nobody working in it loses it: you, the people on its open tasks, and the people whose agents are on them.
@@ -178,8 +178,8 @@ export async function updateProject(core: Core, p: Principal, projectId: string,
         .select('members.user_id').where('tasks.project_id', '=', project.id).where('tasks.deleted_at', 'is', null)
         .where('tasks.status', 'in', OPEN_STATUSES).where('members.left_at', 'is', null).execute();
       const lead = leadId ? await leadPerson(core, p.workspaceId, leadId) : null;
-      for (const userId of new Set([p.userId!, ...assigned.map((a) => a.user_id), ...(lead ? [lead] : [])])) {
-        b.add(core.k.insertInto('project_members').values({ project_id: project.id, user_id: userId, added_by_user_id: p.userId ?? null, created_at: now })
+      for (const userId of new Set([person, ...assigned.map((a) => a.user_id), ...(lead ? [lead] : [])])) {
+        b.add(core.k.insertInto('project_members').values({ project_id: project.id, user_id: userId, added_by_user_id: person, created_at: now })
           .onConflict((oc) => oc.columns(['project_id', 'user_id']).doNothing()));
       }
     } else {
@@ -195,19 +195,20 @@ export async function updateProject(core: Core, p: Principal, projectId: string,
 
 /** Adds people to a private project. Members add anyone; owners and admins who are not in it can add themselves (join). */
 export async function addProjectMembers(core: Core, p: Principal, projectId: string, raw: z.input<typeof projectMembersInput>) {
-  requireUser(p);
+  const person = requirePerson(p);
+  requireScope(p, 'tasks:write');
   const input = projectMembersInput.parse(raw);
   const project = await projectAccess(core, p.workspaceId, projectId);
   if (!project) throw notFound('Project');
   if (!project.private) throw invalid(`Everyone in the workspace can already see ${project.name}.`);
-  const inIt = project.members.has(p.userId!);
+  const inIt = project.members.has(person);
   const joining = input.actorIds.every((a) => a === 'me' || a === p.actorId);
   if (!inIt && !(joining && isAdmin(p))) throw notFound('Project');
   const userIds = await peopleUserIds(core, p, input.actorIds);
   const now = core.now();
   const b = core.batch(p);
   for (const userId of userIds) {
-    b.add(core.k.insertInto('project_members').values({ project_id: project.id, user_id: userId, added_by_user_id: p.userId ?? null, created_at: now })
+    b.add(core.k.insertInto('project_members').values({ project_id: project.id, user_id: userId, added_by_user_id: person, created_at: now })
       .onConflict((oc) => oc.columns(['project_id', 'user_id']).doNothing()));
   }
   await b.event('project_members_added', null, { projectId: project.id, userIds }).commit();
@@ -218,9 +219,10 @@ export async function addProjectMembers(core: Core, p: Principal, projectId: str
  * since they can no longer see them. A private project keeps at least one member.
  */
 export async function removeProjectMember(core: Core, p: Principal, projectId: string, actorId: string) {
-  requireUser(p);
+  const person = requirePerson(p);
+  requireScope(p, 'tasks:write');
   const project = await projectAccess(core, p.workspaceId, projectId);
-  if (!project || !project.private || !project.members.has(p.userId!)) throw notFound('Project');
+  if (!project || !project.private || !project.members.has(person)) throw notFound('Project');
   const [userId] = await asNotFound(peopleUserIds(core, p, [actorId]), 'Member');
   if (!userId || !project.members.has(userId)) throw notFound('Member');
   if (project.members.size <= 1) throw invalid(`${project.name} needs at least one member. Make it open to everyone instead, or add someone first.`);

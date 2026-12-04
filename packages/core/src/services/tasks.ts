@@ -1,8 +1,8 @@
 import { sql, type Selectable } from 'kysely';
 import { OPEN_STATUSES, type CriteriaTable, type TaskStatus, type TasksTable } from '@helmspace/db';
 import type { Core } from '../core';
-import { HelmspaceError, forbidden, invalid, notFound } from '../errors';
-import { isAdmin, requireScope, type Principal } from '../principal';
+import { HelmspaceError, forbidden, forOtherPerson, invalid, needsPerson, notFound } from '../errors';
+import { actsAsPerson, isAdmin, personOf, requirePerson, requireScope, type Principal } from '../principal';
 import type { Batch } from '../batch';
 import {
   archiveTaskInput, assignInput, completeTaskInput, createTaskInput, criterionInput, DEFAULT_LABEL_COLOR, listTasksInput, requestReviewInput,
@@ -10,7 +10,7 @@ import {
 } from '../schemas';
 import type { z } from 'zod';
 import { opKey, sortKeyBetween, sortKeyForTime, uuid7 } from '../util';
-import { actorMap, attachmentView, taskSummaries, type TaskDetail, type TaskSummary } from './views';
+import { actorMap, attachmentView, taskLink, taskSummaries, type TaskDetail, type TaskSummary } from './views';
 import { signedFileUrl } from './files';
 import { agentOwnerFor, ANY_OWNER, canSee, EVERYONE, outsiders, outsiderSentence, projectAccess, taskProject, viewerOf, visibleProject, type ProjectAccess } from './access';
 import { answerReviewIfNeeded, assignedAgents, insertComment, linkAttachments, notifyReviewAnswered } from './comments';
@@ -282,20 +282,26 @@ function statusColumns(task: TasksTable, next: TaskStatus, now: number) {
 }
 
 /**
- * Criteria owned by a person are the review gate: agents cannot meet them, and cannot close the task (done or
- * canceled) while one is open. Criteria with no owner, or owned by an agent, are for whoever does the work.
+ * Criteria owned by a person are the review gate: an agent on its own cannot meet them, and cannot close the task
+ * (done or canceled) while one is open. Its own person can let it, by confirming in their chat app; other people's
+ * checks wait for them. Criteria with no owner, or owned by an agent, are for whoever does the work.
  */
-async function unmetPersonCriteria(core: Core, taskId: string): Promise<number> {
-  const row = await core.k
+async function openPersonCriteria(core: Core, taskId: string) {
+  return core.k
     .selectFrom('criteria')
     .innerJoin('actors', 'actors.id', 'criteria.owner_actor_id')
-    .select((eb) => eb.fn.countAll<number>().as('n'))
+    .select(['criteria.text', 'actors.user_id as userId', 'actors.display_name as name'])
     .where('criteria.task_id', '=', taskId)
     .where('criteria.met_at', 'is', null)
     .where('actors.kind', '=', 'user')
-    .executeTakeFirst();
-  return Number(row?.n ?? 0);
+    .orderBy('criteria.position')
+    .execute();
 }
+
+/** An agent acting on its own: not a person, and not an agent whose person confirmed this call. */
+const alone = (p: Principal) => p.kind === 'agent' && !p.confirmed;
+
+const quoted = (texts: string[]) => texts.map((t) => `“${t}”`).join(', ');
 
 /** The same check, inside the batch, so a person adding or reopening a criterion meanwhile still stops the agent. */
 const noOpenPersonCriteria = (taskId: string) =>
@@ -306,14 +312,23 @@ const CLOSED: TaskStatus[] = ['done', 'canceled'];
 /** The statuses that hand a task to its assignees to work. */
 const RELEASED: TaskStatus[] = ['todo', 'in_progress'];
 
-/** Agents cannot close a task (done or canceled) while criteria that need a person are open. */
-async function assertAgentMayClose(core: Core, p: Principal, b: Batch, taskId: string) {
-  if (p.kind !== 'agent') return;
-  const open = await unmetPersonCriteria(core, taskId);
-  if (open > 0) {
-    throw new HelmspaceError('review_required', `${open} acceptance ${open === 1 ? 'criterion needs' : 'criteria need'} a person. Use request_review instead.`);
+/**
+ * An agent on its own cannot close (or archive) a task while criteria that need a person are open. Its own person can
+ * confirm it; checks that are someone else's wait for them.
+ */
+async function assertAgentMayClose(core: Core, p: Principal, b: Batch, task: TasksTable, verb = 'Close') {
+  if (!alone(p)) return;
+  const open = await openPersonCriteria(core, task.id);
+  if (open.length) {
+    const link = await taskLink(core, task);
+    const others = open.filter((c) => c.userId !== personOf(p));
+    if (others.length) {
+      const names = [...new Set(others.map((c) => c.name))].join(' and ');
+      throw new HelmspaceError('review_required', `${quoted(others.map((c) => c.text))} ${others.length === 1 ? 'is' : 'are'} for ${names} to check. Use request_review to ask them, or they can check it here: ${link.url}`, { url: link.url });
+    }
+    throw needsPerson(`${verb} ${link.name}? Your check ${quoted(open.map((c) => c.text))} is still open.`, link.url);
   }
-  b.guard(noOpenPersonCriteria(taskId));
+  b.guard(noOpenPersonCriteria(task.id));
 }
 
 export async function updateTask(core: Core, p: Principal, raw: z.input<typeof updateTaskInput>): Promise<TaskSummary> {
@@ -341,10 +356,8 @@ export async function updateTask(core: Core, p: Principal, raw: z.input<typeof u
       // decide this, as with changing its visibility (shares.setOpen).
       if (task.project_id) {
         const from = await projectAccess(core, p.workspaceId, task.project_id);
-        if (from?.private) {
-          if (p.kind !== 'user') throw forbidden('Only a person can move a task out of a private project');
-          if (!from.members.has(p.userId!)) throw forbidden('Only members of the private project can move this task out of it');
-        }
+        const person = personOf(p);
+        if (from?.private && (!person || !from.members.has(person))) throw forbidden('Only members of the private project can move this task out of it');
       }
       const target = input.projectId ? await visibleProject(core, p, input.projectId) : null;
       await moveSubtree(core, p, b, task, target, input.outsiders);
@@ -364,7 +377,7 @@ export async function updateTask(core: Core, p: Principal, raw: z.input<typeof u
     }
     if (input.status !== undefined && input.status !== task.status) {
       const next = input.status as TaskStatus;
-      if (CLOSED.includes(next)) await assertAgentMayClose(core, p, b, task.id);
+      if (CLOSED.includes(next)) await assertAgentMayClose(core, p, b, task);
       Object.assign(set, statusColumns(task, next, now));
       changes.status = { from: task.status, to: next };
     }
@@ -405,10 +418,10 @@ async function moveSubtree(core: Core, p: Principal, b: Batch, task: TasksTable,
       SELECT task_id, actor_id FROM task_assignees WHERE task_id IN (SELECT id FROM sub)`.execute(core.k)).rows;
     const out = await outsiders(core, p.workspaceId, target, assigned.map((a) => a.actor_id));
     if (out.length && choice === 'add') {
-      if (p.kind !== 'user') throw forbidden(`${outsiderSentence(out, target)}. Only people can add members to a project.`);
+      const person = requirePerson(p);
       const userIds = [...new Set(out.map((o) => o.personUserId).filter((u): u is string => !!u))];
       for (const userId of userIds) {
-        b.add(core.k.insertInto('project_members').values({ project_id: target.id, user_id: userId, added_by_user_id: p.userId ?? null, created_at: core.now() })
+        b.add(core.k.insertInto('project_members').values({ project_id: target.id, user_id: userId, added_by_user_id: person, created_at: core.now() })
           .onConflict((oc) => oc.columns(['project_id', 'user_id']).doNothing()));
       }
       b.event('project_members_added', null, { projectId: target.id, userIds });
@@ -437,8 +450,8 @@ async function notifyStatusChange(core: Core, p: Principal, b: Batch, task: Task
   if ((task.status === 'backlog' || CLOSED.includes(task.status)) && RELEASED.includes(to)) b.inbox(await assignedAgents(core, task.id), task.id, 'assigned');
   if (to === 'needs_attention') b.inbox(await humansToNotify(core, task), task.id, 'needs_attention');
   // An agent, or GitHub when a pull request merged: the people on it hear that it is finished.
-  else if (CLOSED.includes(to) && p.kind !== 'user') b.inbox(await humansToNotify(core, task), task.id, 'completed');
-  else if (task.status === 'needs_attention' && p.kind === 'user') await notifyReviewAnswered(core, b, task);
+  else if (CLOSED.includes(to) && !actsAsPerson(p)) b.inbox(await humansToNotify(core, task), task.id, 'completed');
+  else if (task.status === 'needs_attention' && actsAsPerson(p)) await notifyReviewAnswered(core, b, task);
 }
 
 /**
@@ -536,19 +549,22 @@ export async function unassign(core: Core, p: Principal, raw: z.input<typeof ass
   });
 }
 
+/** Who checks a criterion: a person (with their user id) or an agent. */
+type Owner = { id: string; kind: string; userId: string | null; name: string };
+
 /** An owner for a criterion: 'me', or an active person or agent in this workspace who can see the task. */
-async function criterionOwner(core: Core, p: Principal, raw: string, project: ProjectAccess | null): Promise<{ id: string; kind: string }> {
+async function criterionOwner(core: Core, p: Principal, raw: string, project: ProjectAccess | null): Promise<Owner> {
   const id = raw === 'me' ? p.actorId : raw;
   const row = await core.k.selectFrom('actors')
     .leftJoin('agents', 'agents.id', 'actors.agent_id')
     .leftJoin('members', (j) => j.onRef('members.user_id', '=', 'actors.user_id').onRef('members.workspace_id', '=', 'actors.workspace_id'))
-    .select(['actors.id', 'actors.kind', 'agents.status', 'members.left_at'])
+    .select(['actors.id', 'actors.kind', 'actors.user_id', 'actors.display_name', 'agents.status', 'members.left_at'])
     .where('actors.id', '=', id).where('actors.workspace_id', '=', p.workspaceId).executeTakeFirst();
   if (!row || row.kind === 'system') throw invalid(`Unknown owner: ${raw}`);
   if ((row.kind === 'agent' && row.status !== 'active') || (row.kind === 'user' && row.left_at !== null)) throw invalid(`Owner ${raw} is not active in this workspace`);
   const out = await outsiders(core, p.workspaceId, project, [row.id]);
   if (out.length) throw forbidden(`${outsiderSentence(out, project!)}. Add them to the project first.`);
-  return { id: row.id, kind: row.kind };
+  return { id: row.id, kind: row.kind, userId: row.user_id, name: row.display_name };
 }
 
 export async function setCriterion(core: Core, p: Principal, raw: z.input<typeof criterionInput>): Promise<TaskDetail['criteria']> {
@@ -557,6 +573,15 @@ export async function setCriterion(core: Core, p: Principal, raw: z.input<typeof
   requireScope(p, 'tasks:write');
   const agent = p.kind === 'agent';
   const project = await taskProject(core, task);
+  const link = await taskLink(core, task);
+  // A person's check is theirs. An agent on its own asks its own person to confirm a change to theirs (in their chat
+  // app, or at the link); someone else's is for them. Once confirmed, the change is the person's: they ticked it.
+  const gate = (owner: Owner | null | undefined, question: string) => {
+    if (!alone(p) || owner?.kind !== 'user') return;
+    if (owner.userId === personOf(p)) throw needsPerson(question, link.url);
+    throw forOtherPerson(`This criterion is for ${owner.name} to check.`, link.url);
+  };
+  const metBy = (owner: Owner | null | undefined) => (p.confirmed && owner?.kind === 'user' ? owner.id : p.actorId);
   await core.idempotent(p, opKey('set_criterion', input.idempotencyKey), async () => {
     await core.checkQuota(p);
     const now = core.now();
@@ -564,21 +589,22 @@ export async function setCriterion(core: Core, p: Principal, raw: z.input<typeof
     if (!input.criterionId) {
       if (!input.text) throw invalid('text is required to add a criterion');
       const owner = input.ownerActorId ? await criterionOwner(core, p, input.ownerActorId, project) : null;
-      // An agent may ask for a person's check, but not tick it on their behalf.
-      if (agent && owner?.kind === 'user' && input.met) throw forbidden('This criterion is for a person to check');
+      // Asking for a person's check is fine; ticking it is theirs.
+      if (input.met) gate(owner, `Add “${input.text}” to ${link.name} as your check, already met?`);
       const count = await core.k.selectFrom('criteria').select((eb) => eb.fn.countAll<number>().as('n')).where('task_id', '=', task.id).executeTakeFirst();
       const id = uuid7(now);
       b.add(core.k.insertInto('criteria').values({
         id, task_id: task.id, text: input.text, position: Number(count?.n ?? 0), owner_actor_id: owner?.id ?? null,
-        met_at: input.met ? now : null, met_by_actor_id: input.met ? p.actorId : null,
+        met_at: input.met ? now : null, met_by_actor_id: input.met ? metBy(owner) : null,
       }));
       b.event('criterion_added', task.id, { criterionId: id, text: input.text, ownerActorId: owner?.id ?? null });
     } else {
       const c = await core.k.selectFrom('criteria').selectAll().where('id', '=', input.criterionId).where('task_id', '=', task.id).executeTakeFirst();
       if (!c) throw notFound('Criterion');
-      const currentOwner = c.owner_actor_id ? await core.k.selectFrom('actors').select('kind').where('id', '=', c.owner_actor_id).executeTakeFirst() : undefined;
-      // A person's criterion is theirs: an agent cannot tick, reword, hand off or remove it.
-      if (agent && currentOwner?.kind === 'user') throw forbidden('This criterion is for a person to check');
+      const currentOwner: Owner | undefined = c.owner_actor_id
+        ? await core.k.selectFrom('actors').select(['id', 'kind', 'user_id as userId', 'display_name as name']).where('id', '=', c.owner_actor_id).executeTakeFirst()
+        : undefined;
+      if (input.remove) gate(currentOwner, `Remove your check “${c.text}” from ${link.name}?`);
       if (agent) {
         // The owner must still be what we checked: a person may have taken this criterion over meanwhile.
         b.guard(sql`EXISTS (SELECT 1 FROM criteria WHERE id = ${c.id} AND owner_actor_id IS ${c.owner_actor_id})`);
@@ -591,16 +617,22 @@ export async function setCriterion(core: Core, p: Principal, raw: z.input<typeof
         const set: Record<string, unknown> = {};
         if (input.text !== undefined) set.text = input.text;
         const owner = input.ownerActorId ? await criterionOwner(core, p, input.ownerActorId, project) : null;
+        const changes = [
+          input.text !== undefined && `reword it to “${input.text}”`,
+          input.ownerActorId !== undefined && (owner ? `hand it to ${owner.name}` : 'take its owner off'),
+          input.met !== undefined && (input.met ? 'mark it met' : 'mark it not met'),
+        ].filter((x): x is string => !!x);
+        gate(currentOwner, `Your check “${c.text}” on ${link.name}: ${changes.join(', ')}?`);
         if (input.ownerActorId !== undefined) set.owner_actor_id = owner?.id ?? null;
         let met = input.met;
         // An agent handing a criterion to a person asks for their check: it is theirs to tick, so it is unmet again.
-        if (agent && owner?.kind === 'user') {
-          if (met) throw forbidden('This criterion is for a person to check');
+        if (alone(p) && owner?.kind === 'user') {
+          if (met) gate(owner, `Hand “${c.text}” on ${link.name} to you as your check, already met?`);
           if (c.met_at) met = false;
         }
         if (met !== undefined) {
           set.met_at = met ? c.met_at ?? now : null;
-          set.met_by_actor_id = met ? c.met_by_actor_id ?? p.actorId : null;
+          set.met_by_actor_id = met ? c.met_by_actor_id ?? metBy(input.ownerActorId !== undefined ? owner : currentOwner) : null;
         }
         b.add(core.k.updateTable('criteria').set(set).where('id', '=', c.id));
         b.event(met === undefined ? 'criterion_updated' : met ? 'criterion_met' : 'criterion_unmet', task.id, { criterionId: c.id, text: input.text ?? c.text });
@@ -650,12 +682,17 @@ export async function requestReview(core: Core, p: Principal, raw: z.input<typeo
 
 /**
  * Says the caller is working on a task now: it moves to Running, with an optional progress line. Always asked for,
- * never inferred from reading or commenting. A task waiting for a person stays with them.
+ * never inferred from reading or commenting. A task waiting for a person stays with them, unless the agent's own
+ * person confirms sending it back to work (their answer).
  */
 export async function startTask(core: Core, p: Principal, raw: z.input<typeof startTaskInput>): Promise<TaskSummary> {
   const input = startTaskInput.parse(raw);
   const task = await core.task(p, input.taskId);
-  if (task.status === 'needs_attention') throw new HelmspaceError('review_required', 'This task is waiting for a person. Their answer sends it back to work.');
+  if (task.status === 'needs_attention' && !actsAsPerson(p)) {
+    const link = await taskLink(core, task);
+    if (p.kind !== 'agent') throw new HelmspaceError('review_required', 'This task is waiting for a person. Their answer sends it back to work.');
+    throw needsPerson(`Send ${link.name} back to work? It is waiting for a person to answer.`, link.url);
+  }
   if (task.status === 'backlog') throw invalid('This task is parked in the backlog. Someone queues it when it is ready.');
   if (CLOSED.includes(task.status)) throw invalid(`This task is ${task.status}. A person reopens it; comment on it if more work is needed.`);
   // The checks above hold when it lands: a hand raised in between makes this a conflict, not a move.
@@ -670,7 +707,7 @@ export async function completeTask(core: Core, p: Principal, raw: z.input<typeof
     await core.checkQuota(p);
     const now = core.now();
     const b = core.batch(p);
-    await assertAgentMayClose(core, p, b, task.id);
+    await assertAgentMayClose(core, p, b, task);
     let summaryId: string | null = null;
     let links: string[] = [];
     if (input.summary) {
@@ -695,14 +732,17 @@ export async function archiveTask(core: Core, p: Principal, raw: z.input<typeof 
   const input = archiveTaskInput.parse(raw);
   requireScope(p, 'tasks:write');
   const task = await core.task(p, input.taskId);
-  if (p.kind === 'agent' && input.archived) {
-    // Archiving hides a task from people: not while it waits for one.
-    if (task.status === 'needs_attention') throw new HelmspaceError('review_required', 'This task is waiting for a person. It can be archived after they answer.');
-    if ((await unmetPersonCriteria(core, task.id)) > 0) throw new HelmspaceError('review_required', 'A person still has to check this task. Use request_review instead.');
+  const b = core.batch(p);
+  if (alone(p) && input.archived) {
+    // Archiving hides a task from people: not while it waits for one, unless they say so.
+    if (task.status === 'needs_attention') {
+      const link = await taskLink(core, task);
+      throw needsPerson(`Archive ${link.name}? It is waiting for a person to answer.`, link.url);
+    }
+    await assertAgentMayClose(core, p, b, task, 'Archive');
   }
   await core.checkQuota(p);
   const now = core.now();
-  const b = core.batch(p);
   b.add(core.k.updateTable('tasks').set({ archived_at: input.archived ? now : null, updated_at: now }).where('id', '=', task.id));
   b.event(input.archived ? 'task_archived' : 'task_unarchived', task.id, {});
   await b.commit();

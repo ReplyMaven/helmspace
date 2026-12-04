@@ -2,11 +2,11 @@ import type { z } from 'zod';
 import type { TasksTable } from '@helmspace/db';
 import type { Batch } from '../batch';
 import type { Core } from '../core';
-import { forbidden, invalid, notFound } from '../errors';
-import { isAdmin, requireScope, type Principal } from '../principal';
+import { forbidden, invalid, needsPerson, notFound } from '../errors';
+import { actsAsPerson, isAdmin, requireScope, type Principal } from '../principal';
 import { addCommentInput, anchor, deleteCommentInput, editCommentInput, listActivityInput } from '../schemas';
 import { chunks, opKey, parseJson, uuid7 } from '../util';
-import { actorMap, attachmentView, type ActorRef, type AttachmentView } from './views';
+import { actorMap, attachmentView, taskLink, type ActorRef, type AttachmentView } from './views';
 import { signedFileUrl } from './files';
 import { outsiders, outsiderSentence, taskProject } from './access';
 import { linkFromText, syncAfterCommit } from './github';
@@ -64,11 +64,12 @@ export async function linkAttachments(core: Core, p: Principal, b: Batch, taskId
 }
 
 /**
- * People answering a raised hand: the task returns to its previous status and the agent hears about it. The status
- * change is part of the answer (review_answered carries it), not a change of its own: no task_updated for it.
+ * People answering a raised hand (or an agent whose person confirmed the answer): the task returns to its previous
+ * status and the agent hears about it. The status change is part of the answer (review_answered carries it), not a
+ * change of its own: no task_updated for it.
  */
 export async function answerReviewIfNeeded(core: Core, p: Principal, b: Batch, task: TasksTable): Promise<void> {
-  if (p.kind !== 'user' || task.status !== 'needs_attention') return;
+  if (!actsAsPerson(p) || task.status !== 'needs_attention') return;
   const to = task.status_before_attention ?? 'in_progress';
   b.add(core.k.updateTable('tasks').set({ status: to, status_before_attention: null }).where('id', '=', task.id));
   await notifyReviewAnswered(core, b, task, { status: { from: 'needs_attention', to } });
@@ -108,6 +109,12 @@ export async function addComment(core: Core, p: Principal, raw: z.input<typeof a
   requireScope(p, 'comments:write');
   return core.idempotent(p, opKey('add_comment', input.idempotencyKey), async () => {
     const task = await core.task(p, input.taskId);
+    // An agent posting its person's answer to a raised hand: theirs to confirm.
+    if (input.answer && task.status === 'needs_attention' && p.kind === 'agent' && !p.confirmed) {
+      const link = await taskLink(core, task);
+      const excerpt = input.body.length > 400 ? `${input.body.slice(0, 400)}…` : input.body;
+      throw needsPerson(`Post this as your answer on ${link.name}, and send it back to work?\n\n${excerpt}`, link.url);
+    }
     await core.checkQuota(p);
     const now = core.now();
     const mentioned = parseMentions(input.body);
@@ -124,7 +131,7 @@ export async function addComment(core: Core, p: Principal, raw: z.input<typeof a
     b.add(core.k.updateTable('tasks').set({ updated_at: now }).where('id', '=', task.id));
     b.event('commented', task.id, { commentId: id });
     b.inbox(mentioned, task.id, 'mentioned');
-    if (p.kind === 'user') {
+    if (actsAsPerson(p)) {
       // Agents assigned to the task hear about feedback from people even without a mention, unless it is parked in the backlog.
       const agents = task.status === 'backlog' ? [] : await assignedAgents(core, task.id);
       b.inbox(agents.filter((a) => !mentioned.includes(a)), task.id, 'commented');

@@ -36,7 +36,8 @@ agents. The same pages are in [docs/](docs/README.md).
 - **Task list with agents as assignees.** Statuses, priority, due dates, projects, labels, several assignees (people
   and agents), acceptance criteria, an activity thread with comments, mentions and attachments, and search.
 - **Raised hands and reviews.** An agent moves a task to Needs attention with a message; a person answers by
-  commenting or reassigning. Agents cannot close a task while a criterion owned by a person is open.
+  commenting or reassigning, in the app or through their own agent. An agent can't close a task while a person's
+  criterion is open unless that person confirms it in their chat app.
 - **Sub-tasks.**
 - **Scheduled tasks.** Repeating (RRULE, in any time zone) or one-time; each run creates a task and assigns it.
 - **Private projects.** Only the project's members see its tasks; an agent sees what the person who connected it
