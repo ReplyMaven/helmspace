@@ -1,26 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-
-/**
- * Text folded to a height with a Show more toggle. With `maxPx` it overflows when taller than that (a brief folded to
- * six lines); without, when it overflows its own box (a CSS line clamp), measured only while folded, since unfolding
- * removes the clamp. Re-measures as the box resizes or its content changes.
- */
-export function useClamp(ref: RefObject<HTMLElement | null>, { maxPx }: { maxPx?: number } = {}) {
-  const [overflowing, setOverflowing] = useState(false);
-  const [open, setOpen] = useState(false);
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el || (open && maxPx === undefined)) return;
-    const measure = () => setOverflowing(el.scrollHeight > (maxPx ?? el.clientHeight) + 1);
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    const mo = new MutationObserver(measure);
-    mo.observe(el, { childList: true, subtree: true, characterData: true });
-    return () => { ro.disconnect(); mo.disconnect(); };
-  }, [ref, maxPx, open]);
-  return { overflowing, open, setOpen, toggleProps: { 'aria-expanded': open, onClick: () => setOpen((o) => !o) } };
-}
+import { useEffect, useRef, useState, type RefObject } from 'react';
 
 /**
  * Calls `onDismiss` on a press outside `refs` (a box that opens while you work in it). Presses in a menu or dialog it

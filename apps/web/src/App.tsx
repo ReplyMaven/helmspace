@@ -13,6 +13,7 @@ import { keys, useActorMap, useInfo, useMe, useRealtime, useSite, WorkspaceCtx }
 import { useAsyncForm } from './hooks';
 import { InboxPage } from './pages/Inbox';
 import { Login, Setup } from './pages/Login';
+import { ProjectOverviewPage } from './pages/ProjectOverview';
 import { ProjectsPage } from './pages/Projects';
 import { ScheduledPage } from './pages/Scheduled';
 import { SettingsPage } from './pages/settings';
@@ -47,6 +48,7 @@ export function App() {
         <Route path="tasks" element={<Shell active="tasks"><TasksPage view="all" /></Shell>} />
         <Route path="projects" element={<Shell active="projects"><ProjectsPage /></Shell>} />
         <Route path="projects/:projectId" element={<Shell active="project"><TasksPage view="project" /></Shell>} />
+        <Route path="projects/:projectId/overview" element={<Shell active="project"><ProjectOverviewPage /></Shell>} />
         <Route path="scheduled" element={<Shell active="scheduled"><ScheduledPage /></Shell>} />
         <Route path="t/:ref" element={<TaskPage />} />
         <Route path="settings" element={<Navigate to="agents" replace />} />

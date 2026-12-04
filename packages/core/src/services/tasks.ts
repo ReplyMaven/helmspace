@@ -169,13 +169,13 @@ function criterionView(c: Selectable<CriteriaTable>, actors: Awaited<ReturnType<
   };
 }
 
-/** A task's project and its brief. A task opened to the workspace can sit in a private project the viewer is not in: then none. */
+/** A task's project, its summary and its brief. A task opened to the workspace can sit in a private project the viewer is not in: then none. */
 async function projectOf(core: Core, p: Principal, projectId: string | null): Promise<TaskDetail['project']> {
   const project = projectId ? await projectAccess(core, p.workspaceId, projectId) : null;
   const viewer = viewerOf(p);
   if (!project || (project.private && viewer !== EVERYONE && !project.members.has(viewer))) return null;
-  const row = await core.k.selectFrom('projects').select('description_md').where('id', '=', project.id).executeTakeFirstOrThrow();
-  return { id: project.id, name: project.name, description: row.description_md };
+  const row = await core.k.selectFrom('projects').select(['summary', 'description_md']).where('id', '=', project.id).executeTakeFirstOrThrow();
+  return { id: project.id, name: project.name, summary: row.summary, description: row.description_md };
 }
 
 export async function getTask(core: Core, p: Principal, taskId: string): Promise<TaskDetail> {

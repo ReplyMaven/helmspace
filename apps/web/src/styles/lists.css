@@ -96,25 +96,56 @@ a.sched-last:hover { color: var(--text); }
 
 /* ---------------------------------------------------------------- Project status, dates and lead */
 .ps-icon { flex: none; }
-/* Under a project's top bar */
-/* 7px above, 6px and the border below: the 30px buttons land on whole pixels, so icons and text snap to the same rows. */
-.pp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-height: var(--row); padding: 7px 10px 6px; border-bottom: 1px solid var(--line-soft); }
-.pp-btn {
-  display: inline-flex; align-items: center; gap: 8px; height: var(--h); max-width: 100%; padding: 0 8px; border: 0; border-radius: var(--r);
-  background: transparent; color: var(--text); white-space: nowrap; cursor: pointer;
-}
-.pp-btn:hover, .pp-btn[aria-expanded='true'] { background: var(--bg-active); }
-.pp-btn.late { color: var(--attention-text); }
-.pp-btn:hover .ctl-ph { color: var(--text-3); }
+/* On the overview, under the summary: a chip each, wrapping on a narrow screen. */
+.pp-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+/* Late stays in its warning color while hovered or open, over the chip's own hover color. */
+.pp-chips .chip.late, .pp-chips .chip.late:is(:hover, [aria-expanded='true']) { color: var(--attention-text); }
 .pp-muted { color: var(--text-3); }
 .pp-arrow { color: var(--text-5); }
-.pp-progress { display: inline-flex; align-items: center; gap: 8px; height: var(--h); padding: 0 8px; color: var(--text-3); white-space: nowrap; }
 .ctl-range { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
-/* The brief, under the properties: text lines up with the buttons' labels above it. */
-.pb-row { padding: 12px 18px 14px; border-bottom: 1px solid var(--line-soft); }
-.pb-body { max-width: 720px; }
-.pb-body.clamped:not(:focus-within) { max-height: calc(6 * var(--lh-brief)); overflow: hidden; mask-image: linear-gradient(#000 50%, transparent); }
-.pb-more { margin: 6px 0 0 -8px; }
+
+/* ---------------------------------------------------------------- A project's page */
+/* Its page is a container, so the top bar and the tabs' row under it switch together. */
+.main.project { container: page / inline-size; }
+/* Overview and Tasks, as text: the current one bright, the other dim until hovered. */
+.ptabs { display: flex; flex: none; align-items: center; gap: 2px; }
+.ptab { display: inline-flex; align-items: center; gap: 6px; height: var(--h); padding: 0 8px; border-radius: var(--r); color: var(--text-4); white-space: nowrap; }
+.ptab:hover { color: var(--text-2); }
+.ptab[aria-current='page'] { color: var(--text); }
+/* Under the bar, once the bar has no room for them: their labels line up with the page's 16px inset. */
+.ptabs.row { display: none; padding: 8px; border-bottom: 1px solid var(--line); }
+@container page (width <= 760px) {
+  .topbar > .ptabs { display: none; }
+  .ptabs.row { display: flex; }
+}
+/* The tabs take about 130px of the bar, so its search steps down sooner than on other pages: to its short form, then
+   to an icon, before the project's name has to shorten. */
+@container page (760px < width < 960px) { .topbar .hdr-search { width: 132px; } }
+@container page (760px < width < 860px) {
+  .topbar .hdr-search { display: none; }
+  .topbar .hdr-search-icon { display: inline-flex; }
+}
+
+/* The overview: one column, like a task's. Who it is, then its brief, then how far its tasks have got. */
+.po { padding: 40px clamp(16px, 4vw, 56px) 64px; }
+.po-col { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 32px; }
+.po-intro { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding-bottom: 32px; border-bottom: 1px solid var(--line-soft); }
+/* The icon's tile, as in New project, on the page's darker ground. */
+.po-intro .np-icon { background: var(--bg-chip); }
+.po-intro .np-icon:hover, .po-intro .np-icon[aria-expanded='true'] { background: var(--bg-chip-hover); }
+.po-summary {
+  display: block; width: 100%; margin: -6px 0 0; padding: 0; border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--text-3); font-size: max(var(--fs-lg), var(--field-fs)); line-height: var(--lh); resize: none; overflow: hidden;
+}
+.po-summary::placeholder { color: var(--text-placeholder); }
+.po-summary:focus-visible { outline: none; box-shadow: 0 0 0 6px var(--bg-input); background: var(--bg-input); }
+.po-sec { display: flex; flex-direction: column; gap: 8px; }
+.po-none { margin: 0; color: var(--text-4); }
+.po-progress { display: flex; flex-direction: column; gap: 10px; }
+.po-bar { display: flex; height: 6px; border-radius: var(--r-full); overflow: hidden; background: var(--bg-chip); }
+.po-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; padding: 0; list-style: none; color: var(--text-3); font-size: var(--fs-sm); }
+.po-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.po-dot { flex: none; width: 8px; height: 8px; border-radius: var(--r-full); }
 
 /* The Projects page */
 .pl-head { display: flex; flex: none; align-items: center; gap: 14px; height: 34px; padding: 0 8px 0 32px; color: var(--text-4); font-size: var(--fs-sm); border-bottom: 1px solid var(--line-soft); }
@@ -146,4 +177,6 @@ a.sched-last:hover { color: var(--text); }
 /* Phones */
 @media (max-width: 760px) {
   .sched-sm { display: block; }
+  .topbar > .ptabs + .spacer { display: none; }
+  .po { padding: 24px 16px 40px; }
 }
