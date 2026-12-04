@@ -1,39 +1,17 @@
 import { useState } from 'react';
-import { api, wsPath, type ActorRef, type Project } from '../api';
+import type { ActorRef } from '../api';
 import { useActiveActors, useWs } from '../data';
-import { useWsAction } from '../hooks';
 import { joinNames } from '../lib';
-import { MenuEmpty, MenuItem, MenuList, MenuSep, Popover, SearchField, usePopover } from '../ui';
-import { Avatar, AvatarStack, PersonRow } from './Avatar';
-import { I, Icon } from './icons';
+import { MenuEmpty, MenuItem, MenuList, MenuSep, SearchField } from '../ui';
+import { Avatar, PersonRow } from './Avatar';
+import { I } from './icons';
 
 /** A person's agents that are still connected: they come with their person into a private project. */
 const agentsOf = (all: ActorRef[], personId: string) => all.filter((a) => a.kind === 'agent' && a.ownerId === personId && !a.inactive);
 
-/** A lock and the members for a private project, a globe for an open one. */
-export function ProjectAccessButton({ project }: { project: Project }) {
-  const { actors, info } = useWs();
-  const pop = usePopover();
-  const members = (project.memberIds ?? []).flatMap((id) => actors.get(id) ?? []);
-  const label = project.private
-    ? `Members: ${members.map((m) => (m.id === info.you.actorId ? 'you' : m.name)).join(', ')}`
-    : `Everyone can see ${project.name}`;
-  return (
-    <>
-      <button ref={pop.anchor} type="button" className="pa-btn" aria-haspopup="dialog" aria-expanded={pop.open} aria-label={label} title={label} onClick={pop.toggle}>
-        <Icon d={project.private ? I.lock : I.globe} size={12} sw={1.5} />
-        {project.private && <AvatarStack actors={members} max={4} size={18} />}
-      </button>
-      <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} label={`Who can see ${project.name}`} width={380} maxWidth={380}>
-        <ProjectAccessMenu project={project} />
-      </Popover>
-    </>
-  );
-}
-
 /**
  * The people of a private project: a field to add someone, who matches, then the members, you first. A person's
- * agents come with them. New project and a project's access menu both use it.
+ * agents come with them. New project and Project settings both use it.
  */
 export function ProjectMembers({ name, memberIds, onAdd, onRemove }: {
   /** The project's name, for screen readers; none yet in New project. */
@@ -89,41 +67,5 @@ export function AccessChoice({ isPrivate, onChange, privateLabel, label }: {
         <MenuItem key={String(o.value)} role="menuitemradio" icon={o.icon} label={o.label} checked={o.value === isPrivate} onSelect={() => onChange(o.value)} />
       ))}
     </MenuList>
-  );
-}
-
-/** Who can see a project: its members (add and remove), and open or private. */
-export function ProjectAccessMenu({ project }: { project: Project }) {
-  const { ws } = useWs();
-  const { run } = useWsAction();
-  const [choosing, setChoosing] = useState(false);
-  // One change per person (and one for open or private) at a time; adding two people quickly sends both.
-  const change = (key: string, work: () => Promise<unknown>) => void run(work, { key, fail: 'Could not change who can see it' });
-  const path = (p = '') => wsPath(ws, `/projects/${project.id}${p}`);
-  const isPrivate = !!project.private;
-  const label = `Who can see ${project.name}`;
-
-  return (
-    <div className="pa-menu">
-      {isPrivate && (
-        <>
-          <ProjectMembers name={project.name} memberIds={project.memberIds ?? []}
-            onAdd={(id) => change(id, () => api.post(path('/members'), { actorIds: [id] }))}
-            onRemove={(id) => change(id, () => api.del(path(`/members/${id}`)))} />
-          <MenuSep />
-        </>
-      )}
-      {isPrivate && !choosing
-        ? (
-          <MenuList label={label}>
-            <MenuItem className="pa-quiet" icon={I.lock} label="Only members can see it" hint={<Icon d={I.chevDown} size={12} sw={1.5} />}
-              onSelect={() => setChoosing(true)} />
-          </MenuList>
-        )
-        : (
-          <AccessChoice label={label} isPrivate={isPrivate} privateLabel="Only members can see it"
-            onChange={(v) => { setChoosing(false); if (v !== isPrivate) change('private', () => api.patch(path(), { private: v })); }} />
-        )}
-    </div>
   );
 }

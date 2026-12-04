@@ -8,7 +8,7 @@ import { canConnectAgents } from '../lib';
 import { HandIcon, I, Icon } from './icons';
 import { CommandPalette } from './CommandPalette';
 import { NewTaskDialog, type TaskDefaults } from './NewTask';
-import { NewProjectDialog } from './NewProject';
+import { NewProjectDialog, ProjectSettingsDialog } from './ProjectDialog';
 import { ConnectAgentDialog, type ConnectTarget } from './ConnectAgent';
 import { AppTile } from './Avatar';
 import { ProjectIcon, ProjectMark } from './ProjectIcon';
@@ -24,6 +24,8 @@ interface ShellActions {
   search: () => void;
   /** Core flows open over the current page, never by sending you to Settings. */
   newProject: () => void;
+  /** A project's settings: its look, name, brief and who can see it. */
+  projectSettings: (projectId: string) => void;
   /** Connect an agent; with a target, open on that app or straight into adding an agent to a connection. */
   connectAgent: (target?: ConnectTarget) => void;
   openNav: () => void;
@@ -35,7 +37,7 @@ interface ShellActions {
   /** What C does instead on a page with its own quick add (the Inbox); see useQuickAddHere. */
   setQuickAdd: (focus: (() => void) | null) => void;
 }
-const ShellCtx = createContext<ShellActions>({ newTask: () => {}, search: () => {}, newProject: () => {}, connectAgent: () => {}, openNav: () => {}, shortcuts: () => {}, createWorkspace: () => {}, setHere: () => {}, setQuickAdd: () => {} });
+const ShellCtx = createContext<ShellActions>({ newTask: () => {}, search: () => {}, newProject: () => {}, projectSettings: () => {}, connectAgent: () => {}, openNav: () => {}, shortcuts: () => {}, createWorkspace: () => {}, setHere: () => {}, setQuickAdd: () => {} });
 export const useShell = () => useContext(ShellCtx);
 
 /** What C creates on this page: a sub-task of the open task, a task in the open project. Elsewhere, a plain task. */
@@ -68,6 +70,7 @@ export function Shell({ active, children, sidebar = true }: { active: Active; ch
   const [newTask, setNewTask] = useState<TaskDefaults | null>(null);
   const [palette, setPalette] = useState(false);
   const [dialog, setDialog] = useState<null | 'project' | 'agent' | 'shortcuts' | 'workspace'>(null);
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const [connectTarget, setConnectTarget] = useState<ConnectTarget>({});
   const [nav, setNav] = useState(false);
   const opener = useRef<HTMLElement | null>(null);
@@ -93,6 +96,7 @@ export function Shell({ active, children, sidebar = true }: { active: Active; ch
     newTask: (d = {}) => { setNav(false); setNewTask(d); },
     search: () => { setNav(false); setPalette(true); },
     newProject: () => { setNav(false); setDialog('project'); },
+    projectSettings: (id) => { setNav(false); setSettingsFor(id); },
     connectAgent: (target = {}) => { setNav(false); setConnectTarget(target); setDialog('agent'); },
     openNav: () => { opener.current = document.activeElement as HTMLElement | null; setNav(true); },
     shortcuts: () => { setNav(false); setDialog('shortcuts'); },
@@ -130,6 +134,7 @@ export function Shell({ active, children, sidebar = true }: { active: Active; ch
       <NewTaskDialog open={newTask !== null} defaults={newTask ?? {}} onClose={() => setNewTask(null)} />
       {palette && <CommandPalette onClose={closePalette} />}
       {dialog === 'project' && <NewProjectDialog onClose={closeDialog} />}
+      {settingsFor && <ProjectSettingsDialog projectId={settingsFor} onClose={() => setSettingsFor(null)} />}
       {dialog === 'agent' && <ConnectAgentDialog onClose={closeDialog} onConnected={onConnected} target={connectTarget} />}
       {dialog === 'shortcuts' && <ShortcutsHelp onClose={closeDialog} />}
       {dialog === 'workspace' && <CreateWorkspaceDialog onClose={closeDialog} />}
@@ -188,7 +193,8 @@ function Sidebar({ active, slid, onDismiss }: { active: Active; slid: boolean; o
             <NavItem key={p.id} to={`/w/${ws}/projects/${p.id}`} className="sb-project" active={active === 'project' && projectId === p.id} title={p.name}
               count={counts?.projects[p.id]} countLabel={(c) => `${c} open tasks`}
               icon={<span className="sb-pico"><ProjectMark project={p} size={15} /></span>}
-              label={<><span className="ellipsis">{p.name}</span>{p.private && <PrivateMark />}</>}>
+              label={<><span className="ellipsis">{p.name}</span>{p.private && <PrivateMark />}</>}
+              action={<IconButton size="sm" label={`Settings for ${p.name}`} icon={I.gear} iconSize={14} sw={1.3} onClick={() => shell.projectSettings(p.id)} />}>
               {p.status === 'on_hold' && <OnHoldMark />}
             </NavItem>
           ))}
