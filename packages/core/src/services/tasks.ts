@@ -17,27 +17,6 @@ import { answerReviewIfNeeded, assignedAgents, insertComment, linkAttachments, n
 import { linkFromText, linksForTask, syncAfterCommit } from './github';
 import { openThrough, shareOf, sharedThrough } from './shares';
 
-/** Agents may only edit tasks they created or are assigned to. People may edit any task. */
-async function assertCanEdit(core: Core, p: Principal, task: TasksTable): Promise<void> {
-  requireScope(p, 'tasks:write');
-  if (p.kind !== 'agent') return;
-  if (task.created_by_actor_id === p.actorId) return;
-  const assigned = await core.k
-    .selectFrom('task_assignees')
-    .select('actor_id')
-    .where('task_id', '=', task.id)
-    .where('actor_id', '=', p.actorId)
-    .executeTakeFirst();
-  if (!assigned) throw forbidden('Agents can only change tasks they created or are assigned to');
-}
-
-/** In-batch version of assertCanEdit for agents: still the creator or an assignee when the write lands. */
-function agentMayEditGuard(b: Batch, p: Principal, taskId: string) {
-  if (p.kind !== 'agent') return;
-  b.guard(sql`EXISTS (SELECT 1 FROM tasks WHERE id = ${taskId} AND created_by_actor_id = ${p.actorId})
-              OR EXISTS (SELECT 1 FROM task_assignees WHERE task_id = ${taskId} AND actor_id = ${p.actorId})`);
-}
-
 /**
  * Assignees for a task (in `project`, when it has one): active, yours to assign, and able to see the project.
  * Schedules check theirs when saved, since they assign later.
@@ -341,7 +320,7 @@ export async function updateTask(core: Core, p: Principal, raw: z.input<typeof u
   const input = updateTaskInput.parse(raw);
   return core.idempotent(p, opKey('update_task', input.idempotencyKey), async () => {
     const task = await core.task(p, input.taskId);
-    await assertCanEdit(core, p, task);
+    requireScope(p, 'tasks:write');
     await core.checkQuota(p);
     if (input.expectedUpdatedAt !== undefined && input.expectedUpdatedAt !== task.updated_at) {
       throw new HelmspaceError('conflict', 'The task changed since you loaded it', { updatedAt: task.updated_at });
@@ -400,7 +379,6 @@ export async function updateTask(core: Core, p: Principal, raw: z.input<typeof u
       return s!;
     }
     b.guard(sql`EXISTS (SELECT 1 FROM tasks WHERE id = ${task.id} AND updated_at = ${task.updated_at})`);
-    agentMayEditGuard(b, p, task.id);
     b.add(core.k.updateTable('tasks').set(set).where('id', '=', task.id));
     if (set.title !== undefined || set.description_md !== undefined) {
       ftsStatements(core, b, { ...task, title: set.title ?? task.title, description_md: set.description_md ?? task.description_md });
@@ -507,8 +485,7 @@ export async function assign(core: Core, p: Principal, raw: z.input<typeof assig
   const input = assignInput.parse(raw);
   return core.idempotent(p, opKey('assign_task', input.idempotencyKey), async () => {
     const task = await core.task(p, input.taskId);
-    // Agents add people or agents only on tasks they created or are assigned to; they cannot pull themselves into others.
-    await assertCanEdit(core, p, task);
+    requireScope(p, 'tasks:write');
     await core.checkQuota(p);
     const current = await core.assigneeIds(task.id);
     const project = await taskProject(core, task);
@@ -516,7 +493,6 @@ export async function assign(core: Core, p: Principal, raw: z.input<typeof assig
     if (add.length === 0) return (await taskSummaries(core, p.workspaceId, [task]))[0]!;
     const now = core.now();
     const b = core.batch(p);
-    agentMayEditGuard(b, p, task.id);
     // Agents are left untold only while the task is parked; if someone queues it meanwhile, this write retries rather than miss them.
     if (task.status === 'backlog') b.guard(sql`EXISTS (SELECT 1 FROM tasks WHERE id = ${task.id} AND status = 'backlog')`);
     for (const actorId of add) b.add(core.k.insertInto('task_assignees').values({ task_id: task.id, actor_id: actorId, assigned_by_actor_id: p.actorId, assigned_at: now }));
@@ -540,9 +516,6 @@ async function actorMapFor(core: Core, p: Principal, ids: string[]) {
 export async function unassign(core: Core, p: Principal, raw: z.input<typeof assignInput>): Promise<TaskSummary> {
   const input = assignInput.parse(raw);
   requireScope(p, 'tasks:write');
-  if (p.kind === 'agent' && input.actorIds.some((a) => a !== p.actorId && a !== 'me')) {
-    throw forbidden('Agents can only unassign themselves');
-  }
   return core.idempotent(p, opKey('unassign_task', input.idempotencyKey), async () => {
     const task = await core.task(p, input.taskId);
     await core.checkQuota(p);
@@ -552,7 +525,6 @@ export async function unassign(core: Core, p: Principal, raw: z.input<typeof ass
     if (remove.length === 0) return (await taskSummaries(core, p.workspaceId, [task]))[0]!;
     const now = core.now();
     const b = core.batch(p);
-    agentMayEditGuard(b, p, task.id);
     b.add(core.k.deleteFrom('task_assignees').where('task_id', '=', task.id).where('actor_id', 'in', remove));
     b.add(core.k.updateTable('tasks').set({ updated_at: now }).where('id', '=', task.id));
     b.event('unassigned', task.id, { actorIds: remove }).inbox(remove, task.id, 'unassigned');
@@ -582,7 +554,7 @@ async function criterionOwner(core: Core, p: Principal, raw: string, project: Pr
 export async function setCriterion(core: Core, p: Principal, raw: z.input<typeof criterionInput>): Promise<TaskDetail['criteria']> {
   const input = criterionInput.parse(raw);
   const task = await core.task(p, input.taskId);
-  await assertCanEdit(core, p, task);
+  requireScope(p, 'tasks:write');
   const agent = p.kind === 'agent';
   const project = await taskProject(core, task);
   await core.idempotent(p, opKey('set_criterion', input.idempotencyKey), async () => {
@@ -605,33 +577,37 @@ export async function setCriterion(core: Core, p: Principal, raw: z.input<typeof
       const c = await core.k.selectFrom('criteria').selectAll().where('id', '=', input.criterionId).where('task_id', '=', task.id).executeTakeFirst();
       if (!c) throw notFound('Criterion');
       const currentOwner = c.owner_actor_id ? await core.k.selectFrom('actors').select('kind').where('id', '=', c.owner_actor_id).executeTakeFirst() : undefined;
-      const personOwned = currentOwner?.kind === 'user';
+      // A person's criterion is theirs: an agent cannot tick, reword, hand off or remove it.
+      if (agent && currentOwner?.kind === 'user') throw forbidden('This criterion is for a person to check');
+      if (agent) {
+        // The owner must still be what we checked: a person may have taken this criterion over meanwhile.
+        b.guard(sql`EXISTS (SELECT 1 FROM criteria WHERE id = ${c.id} AND owner_actor_id IS ${c.owner_actor_id})`);
+      }
       if (input.remove) {
-        if (agent) throw forbidden('Agents cannot remove acceptance criteria');
         b.add(core.k.deleteFrom('criteria').where('id', '=', c.id));
         b.event('criterion_removed', task.id, { criterionId: c.id, text: c.text });
       } else {
-        if (agent && personOwned && (input.met !== undefined || input.text !== undefined)) throw forbidden('This criterion is for a person to check');
-        if (agent && input.ownerActorId !== undefined) throw forbidden('Only people can change who checks a criterion');
         if (input.text === undefined && input.ownerActorId === undefined && input.met === undefined) throw invalid('Nothing to change: give text, met, ownerActorId or remove');
         const set: Record<string, unknown> = {};
         if (input.text !== undefined) set.text = input.text;
-        if (input.ownerActorId !== undefined) set.owner_actor_id = input.ownerActorId ? (await criterionOwner(core, p, input.ownerActorId, project)).id : null;
-        if (input.met !== undefined) {
-          set.met_at = input.met ? c.met_at ?? now : null;
-          set.met_by_actor_id = input.met ? c.met_by_actor_id ?? p.actorId : null;
+        const owner = input.ownerActorId ? await criterionOwner(core, p, input.ownerActorId, project) : null;
+        if (input.ownerActorId !== undefined) set.owner_actor_id = owner?.id ?? null;
+        let met = input.met;
+        // An agent handing a criterion to a person asks for their check: it is theirs to tick, so it is unmet again.
+        if (agent && owner?.kind === 'user') {
+          if (met) throw forbidden('This criterion is for a person to check');
+          if (c.met_at) met = false;
         }
-        if (agent) {
-          // The owner must still be what we checked: a person may have taken this criterion over meanwhile.
-          b.guard(sql`EXISTS (SELECT 1 FROM criteria WHERE id = ${c.id} AND owner_actor_id IS ${c.owner_actor_id})`);
+        if (met !== undefined) {
+          set.met_at = met ? c.met_at ?? now : null;
+          set.met_by_actor_id = met ? c.met_by_actor_id ?? p.actorId : null;
         }
         b.add(core.k.updateTable('criteria').set(set).where('id', '=', c.id));
-        b.event(input.met === undefined ? 'criterion_updated' : input.met ? 'criterion_met' : 'criterion_unmet', task.id, { criterionId: c.id, text: input.text ?? c.text });
+        b.event(met === undefined ? 'criterion_updated' : met ? 'criterion_met' : 'criterion_unmet', task.id, { criterionId: c.id, text: input.text ?? c.text });
         // A person ticking their check ("Reviewed by you") is their answer to a raised hand.
-        if (input.met === true) await answerReviewIfNeeded(core, p, b, task);
+        if (met === true) await answerReviewIfNeeded(core, p, b, task);
       }
     }
-    agentMayEditGuard(b, p, task.id);
     b.add(core.k.updateTable('tasks').set({ updated_at: now }).where('id', '=', task.id));
     b.idempotent(opKey('set_criterion', input.idempotencyKey), { ok: true });
     await b.commit();
@@ -649,12 +625,11 @@ export async function requestReview(core: Core, p: Principal, raw: z.input<typeo
   const input = requestReviewInput.parse(raw);
   return core.idempotent(p, opKey('request_review', input.idempotencyKey), async () => {
     const task = await core.task(p, input.taskId);
-    await assertCanEdit(core, p, task);
+    requireScope(p, 'tasks:write');
     requireScope(p, 'comments:write');
     await core.checkQuota(p);
     const now = core.now();
     const b = core.batch(p);
-    agentMayEditGuard(b, p, task.id);
     const commentId = insertComment(core, b, task.id, input.message, now);
     await linkAttachments(core, p, b, task.id, commentId, input.attachmentIds ?? []);
     const links = await linkFromText(core, b, task.id, input.message);
@@ -691,12 +666,11 @@ export async function completeTask(core: Core, p: Principal, raw: z.input<typeof
   const input = completeTaskInput.parse(raw);
   return core.idempotent(p, opKey('complete_task', input.idempotencyKey), async () => {
     const task = await core.task(p, input.taskId);
-    await assertCanEdit(core, p, task);
+    requireScope(p, 'tasks:write');
     await core.checkQuota(p);
     const now = core.now();
     const b = core.batch(p);
     await assertAgentMayClose(core, p, b, task.id);
-    agentMayEditGuard(b, p, task.id);
     let summaryId: string | null = null;
     let links: string[] = [];
     if (input.summary) {
@@ -721,8 +695,6 @@ export async function archiveTask(core: Core, p: Principal, raw: z.input<typeof 
   const input = archiveTaskInput.parse(raw);
   requireScope(p, 'tasks:write');
   const task = await core.task(p, input.taskId);
-  await assertCanEdit(core, p, task);
-  if (p.kind === 'agent' && task.created_by_actor_id !== p.actorId) throw forbidden('Agents can only archive tasks they created');
   if (p.kind === 'agent' && input.archived) {
     // Archiving hides a task from people: not while it waits for one.
     if (task.status === 'needs_attention') throw new HelmspaceError('review_required', 'This task is waiting for a person. It can be archived after they answer.');
@@ -731,7 +703,6 @@ export async function archiveTask(core: Core, p: Principal, raw: z.input<typeof 
   await core.checkQuota(p);
   const now = core.now();
   const b = core.batch(p);
-  agentMayEditGuard(b, p, task.id);
   b.add(core.k.updateTable('tasks').set({ archived_at: input.archived ? now : null, updated_at: now }).where('id', '=', task.id));
   b.event(input.archived ? 'task_archived' : 'task_unarchived', task.id, {});
   await b.commit();

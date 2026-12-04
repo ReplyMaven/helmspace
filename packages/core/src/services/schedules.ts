@@ -126,11 +126,6 @@ function checkRule(input: { rrule?: string; runOnceAt?: number; timezone: string
 const list = (v: number | number[] | null | undefined): number[] => (v === null || v === undefined ? [] : Array.isArray(v) ? v : [v]);
 const gcd = (a: number, b: number): number => (b === 0 ? Math.abs(a) : gcd(b, a % b));
 
-/** Agents change only the schedules they made; people can change any schedule they can see. */
-function assertCanChange(p: Principal, s: Pick<SchedulesTable, 'created_by_actor_id'>) {
-  if (p.kind === 'agent' && s.created_by_actor_id !== p.actorId) throw forbidden('Agents can only change schedules they created');
-}
-
 /**
  * Checks a template before it is saved, with 'me' resolved to the caller: runs act as the system, not as them.
  * Assignees in `kept` (already on the schedule) skip the ownership check, so editing someone else's schedule keeps
@@ -227,7 +222,6 @@ export async function updateSchedule(core: Core, p: Principal, raw: z.input<type
   requireScheduleWrite(p);
   await core.checkQuota(p);
   const s = await load(core, p, input.scheduleId);
-  assertCanChange(p, s);
   const now = core.now();
   if (input.rrule && input.runOnceAt !== undefined) throw invalid('Give rrule or runOnceAt, not both');
   const template = input.template && await validateTemplate(core, p, input.template, parseJson<Template>(s.template, {}).assigneeIds);
@@ -260,7 +254,6 @@ export async function deleteSchedule(core: Core, p: Principal, raw: z.input<type
   requireScheduleWrite(p);
   await core.checkQuota(p);
   const s = await load(core, p, input.scheduleId);
-  assertCanChange(p, s);
   await core.batch(p).add(core.k.updateTable('schedules').set({ deleted_at: core.now() }).where('id', '=', s.id)).event('schedule_deleted', null, { scheduleId: s.id, projectId: projectOf(s) || undefined }).commit();
 }
 
@@ -293,7 +286,6 @@ export async function runScheduleNow(core: Core, p: Principal, raw: z.input<type
   // The run is made as the system, which no quota meters, so the caller's own quota counts it.
   await core.checkQuota(p);
   const s = await load(core, p, input.scheduleId);
-  assertCanChange(p, s);
   const at = core.now();
   let task: Awaited<ReturnType<typeof runOne>>;
   try {

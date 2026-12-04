@@ -23,10 +23,9 @@ describe('start_task', () => {
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toMatch(/^review_required: This task is waiting for a person/);
 
-    // Agents can only start tasks they created or are assigned to.
-    const other = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Not yours' } });
-    const denied = await client.callTool({ name: 'start_task', arguments: { taskId: other.ref } }) as any;
-    expect(denied.isError).toBe(true);
+    // Any task its person can see, not only its own.
+    const other = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Not assigned to it' } });
+    expect(await mustTool('start_task', { taskId: other.ref }) as any).toMatchObject({ status: 'in_progress' });
     await client.close();
 
     // A parked task, or a closed one, is not the agent's to start.

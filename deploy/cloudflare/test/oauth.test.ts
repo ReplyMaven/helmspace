@@ -378,16 +378,13 @@ describe('OAuth: hardening', () => {
     expect([last.status, last.headers.get('Retry-After')]).toEqual([429, '60']);
   });
 
-  it('lets an agent change only the schedules it made', async () => {
+  it('lets an agent with the schedules scope change any schedule, as its person could', async () => {
     const { ws, owner } = await bootstrap();
     const agent = await connectAsking(ws, owner, WITH_SCHEDULES, { schedules: 'on' });
     const mcp = await mcpClient(ws, agent.access_token);
     const theirs = await ok(`/api/w/${ws}/schedules`, { token: owner, body: { title: 'Owner digest', rrule: 'FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0' } });
-    for (const [tool, args] of [['update_schedule', { scheduleId: theirs.id, title: 'Rewritten' }], ['delete_schedule', { scheduleId: theirs.id }]] as const) {
-      const r = await mcp.tool(tool, args);
-      expect(r.isError, tool).toBe(true);
-      expect(r.text).toMatch(/only change schedules they created/);
-    }
+    await mcp.mustTool('update_schedule', { scheduleId: theirs.id, title: 'Rewritten' });
+    await mcp.mustTool('delete_schedule', { scheduleId: theirs.id });
     const own = await mcp.mustTool('create_schedule', { title: 'Mine', rrule: 'FREQ=DAILY;BYHOUR=9;BYMINUTE=0' });
     await mcp.mustTool('update_schedule', { scheduleId: own.id, title: 'Mine, renamed' });
     await mcp.mustTool('delete_schedule', { scheduleId: own.id });
