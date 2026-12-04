@@ -1,5 +1,5 @@
 import type { Editor } from '@tiptap/core';
-import { PluginKey, TextSelection } from '@tiptap/pm/state';
+import { PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react';
@@ -240,7 +240,8 @@ function selectionStart(editor: Editor) {
   if (!(selection instanceof TextSelection) || selection.empty) return null;
   const at = editor.view.coordsAtPos(selection.from, 1);
   const rect = new DOMRect(at.left, at.top, 0, at.bottom - at.top);
-  return { getBoundingClientRect: () => rect, getClientRects: () => [rect] };
+  // The editor stands in for the selection's place in the page: what scrolls or clips it does the same to the selection.
+  return { getBoundingClientRect: () => rect, getClientRects: () => [rect], contextElement: editor.view.dom };
 }
 
 /** Over a selection: bold, italic, strikethrough, code and a link. Its buttons keep the editor's focus and selection. */
@@ -252,6 +253,24 @@ function Toolbar({ editor, pluginKey }: { editor: Editor; pluginKey: PluginKey }
   const focusLater = useFocusLater();
   const keep = (e: { preventDefault: () => void }) => e.preventDefault();
   const anchor = useCallback(() => selectionStart(editor), [editor]);
+
+  // Fixed, so a field that scrolls, or a dialog's scrolling body, neither cuts it off nor pushes it below the line. It
+  // follows the text when anything scrolls (Tiptap only watches the window), and hides when the text scrolls away.
+  const shown = useRef(false);
+  const shouldShow = useCallback(({ editor: ed, state, from, to }: { editor: Editor; state: EditorState; from: number; to: number }) =>
+    (ed.view.hasFocus() || linking) && !state.selection.empty && !ed.isActive('codeBlock') && !!state.doc.textBetween(from, to).trim(), [linking]);
+  // Made once: Tiptap sends its options again whenever this object is new.
+  const options = useMemo(() => ({
+    strategy: 'fixed' as const, placement: 'top-start' as const, offset: 8, flip: true, shift: { padding: 8 }, hide: true,
+    onShow: () => { shown.current = true; }, onHide: () => { shown.current = false; },
+  }), []);
+  useEffect(() => {
+    const follow = () => {
+      if (shown.current && !editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(pluginKey, 'updatePosition'));
+    };
+    document.addEventListener('scroll', follow, { capture: true, passive: true });
+    return () => document.removeEventListener('scroll', follow, { capture: true });
+  }, [editor, pluginKey]);
 
   const startLink = () => {
     setHref(marks.href);
@@ -274,8 +293,8 @@ function Toolbar({ editor, pluginKey }: { editor: Editor; pluginKey: PluginKey }
 
   return (
     <BubbleMenu editor={editor} pluginKey={pluginKey} className="mde-bar" getReferencedVirtualElement={anchor}
-      options={{ placement: 'top-start', offset: 8, flip: true, shift: { padding: 8 } }}
-      shouldShow={({ editor: ed, state, from, to }) => (ed.view.hasFocus() || linking) && !state.selection.empty && !ed.isActive('codeBlock') && !!state.doc.textBetween(from, to).trim()}>
+      options={options}
+      shouldShow={shouldShow}>
       {linking ? (
         <form className="mde-link" onSubmit={(e) => { e.preventDefault(); applyLink(); }}>
           <input ref={input} type="text" inputMode="url" aria-label="Link address" placeholder="Paste or type a link" value={href}

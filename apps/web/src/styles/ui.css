@@ -249,8 +249,9 @@ kbd {
 .mde .tableWrapper table { display: table; margin: 0; }
 .mde .selectedCell { background: color-mix(in srgb, var(--running) 14%, transparent); }
 .mde .ProseMirror-gapcursor::after { border-top-color: var(--text); }
+/* Fixed (MarkdownEditor says why); Tiptap writes `absolute` on it at first, which would throw its first place off. */
 .mde-bar {
-  z-index: 50; display: flex; align-items: center; gap: 2px; padding: 3px;
+  position: fixed !important; top: 0; left: 0; z-index: 50; display: flex; align-items: center; gap: 2px; padding: 3px;
   border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-float);
 }
 .mde-btn {
