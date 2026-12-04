@@ -17,7 +17,7 @@ import {
   SkeletonRows, usePopover,
 } from '../ui';
 import { ProjectIcon, ProjectMark } from '../components/ProjectIcon';
-import { ProjectBrief, ProjectProperties } from '../components/ProjectProperties';
+import { ProjectTabs } from '../components/ProjectTabs';
 import { HeaderActions, PageHeader, useNewTaskHere, useShell } from '../components/Shell';
 import { canOpen, prefetchTaskOnHover, useActiveActors, useLabels, useProjects, useTasks, useWs } from '../data';
 import { ago, APP_NAMES, fullTime, STATUS, STATUS_ORDER } from '../lib';
@@ -72,23 +72,26 @@ export function TasksPage({ view }: { view: View }) {
   const last = useRef<{ key: string; rows: TaskSummary[] } | null>(null);
   if (state === 'ready' || state === 'empty') last.current = { key: viewKey, rows };
   const stale = state === 'loading' && last.current?.key === viewKey && last.current.rows.length > 0 ? last.current.rows : null;
+  // A project you are in has two views: its overview, and this list.
+  const inProject = view === 'project' && project && canOpen(project) ? project : null;
 
   return (
-    <main className="main">
+    <main className={inProject ? 'main project' : 'main'}>
       <TabTitle title={title} />
       <PageHeader
         title={title}
         icon={view === 'project' && project ? <ProjectMark project={project} size={14} /> : undefined}
-        afterTitle={view === 'project' && project && canOpen(project)
-          ? <IconButton className="hdr-gear" label={`Settings for ${project.name}`} icon={I.gear} iconSize={14} sw={1.3} onClick={() => shell.projectSettings(project.id)} />
+        afterTitle={inProject
+          ? <IconButton className="hdr-gear" label={`Settings for ${inProject.name}`} icon={I.gear} iconSize={14} sw={1.3} onClick={() => shell.projectSettings(inProject.id)} />
           : undefined}
+        tabs={inProject && <ProjectTabs project={inProject} tab="tasks" />}
       >
         {filtered && <FilterChips assignee={assignee} label={label} project={projectFilter} onChange={setParam} onClear={clear} />}
         <FilterMenu view={view} assignee={assignee} label={label} project={projectFilter} onChange={setParam} />
         {view !== 'attention' && <DisplayMenu showDone={showDone} onChange={(v) => setParam({ done: v ? '' : 'hide' })} />}
         <HeaderActions projectId={view === 'project' ? projectId : undefined} />
       </PageHeader>
-      {view === 'project' && project && canOpen(project) && <><ProjectProperties project={project} /><ProjectBrief key={project.id} project={project} /></>}
+      {inProject && <ProjectTabs row project={inProject} tab="tasks" />}
       {filtered && <FilterChips row assignee={assignee} label={label} project={projectFilter} onChange={setParam} onClear={clear} />}
       {stale ? (
         <div aria-busy="true" className="list-stale"><TaskGroups tasks={stale} showDone={withDone} byOwner={view === 'attention'} /></div>

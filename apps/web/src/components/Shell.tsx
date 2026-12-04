@@ -256,8 +256,10 @@ function WorkspaceMenu({ name }: { name: string }) {
   );
 }
 
-/** Workspace / title, then the page's own controls on the right. */
-export function PageHeader({ title, icon, afterTitle, children }: { title: ReactNode; icon?: ReactNode; afterTitle?: ReactNode; children?: ReactNode }) {
+/** Workspace / title, then the page's views (a project's tabs), then its own controls on the right. */
+export function PageHeader({ title, icon, afterTitle, tabs, children }: {
+  title: ReactNode; icon?: ReactNode; afterTitle?: ReactNode; tabs?: ReactNode; children?: ReactNode;
+}) {
   const { info } = useWs();
   const shell = useShell();
   return (
@@ -267,6 +269,7 @@ export function PageHeader({ title, icon, afterTitle, children }: { title: React
         <Crumbs heading="h1" items={[{ label: info.name, hideSm: true }, { label: title, icon }]} />
         {afterTitle}
       </div>
+      {tabs}
       <span className="spacer" />
       {children}
     </header>
