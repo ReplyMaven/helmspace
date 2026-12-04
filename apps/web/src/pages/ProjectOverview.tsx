@@ -49,7 +49,7 @@ export function ProjectOverviewPage() {
       <div className="po">
         <div className="po-col">
           {failed ? <LoadError what="this project" error={failed.error} onRetry={failed.retry} />
-            : project && detail.data ? <Overview key={project.id} project={project} detail={detail.data} projects={projects.data ?? []} />
+            : project ? <Overview key={project.id} project={project} detail={detail.data} projects={projects.data ?? []} />
             : <OverviewSkeleton />}
         </div>
       </div>
@@ -57,7 +57,8 @@ export function ProjectOverviewPage() {
   );
 }
 
-function Overview({ project, detail, projects }: { project: Project; detail: ProjectDetail; projects: Project[] }) {
+/** Drawn from the projects list at once; the summary and brief fill in when the project's own read arrives. */
+function Overview({ project, detail, projects }: { project: Project; detail?: ProjectDetail; projects: Project[] }) {
   const { ws } = useWs();
   const named = useNamedEdits('projects', projects);
   const save = (body: Record<string, unknown>) => api.patch(wsPath(ws, `/projects/${project.id}`), body);
@@ -72,13 +73,7 @@ function Overview({ project, detail, projects }: { project: Project; detail: Pro
     fail: 'Could not save',
     error: (e) => named.clash(e, tried.current),
   });
-  // One line: pasted line breaks become spaces.
-  const summary = useInlineEdit({
-    value: detail.summary, allowEmpty: true, normalize: (s) => s.replace(/\s+/g, ' ').trim(),
-    onSave: (v) => save({ summary: v }), fail: 'Could not save the summary',
-  });
   const { ref: nameRef, ...nameField } = name.fieldProps;
-  const { ref: summaryRef, ...summaryField } = summary.fieldProps;
 
   return (
     <>
@@ -86,16 +81,17 @@ function Overview({ project, detail, projects }: { project: Project; detail: Pro
         <ProjectIconPicker className="np-icon" icon={look.icon} color={look.color} progress={project.progress} name={project.name}
           onChange={(v) => setLook({ icon: v.icon ?? look.icon, color: v.color ?? look.color })} />
         <DocTitle wrap size="page" textareaRef={nameRef} {...nameField} className="td-title po-title" aria-label="Project name" maxLength={100} spellCheck />
-        <AutoTextarea textareaRef={summaryRef} {...summaryField} className="po-summary" aria-label="Summary" maxLength={255}
-          placeholder="Add a summary" spellCheck />
+        {detail ? <Summary value={detail.summary} save={save} /> : <div className="po-summary po-wait"><Skel w={320} /></div>}
         <ProjectProperties project={project} />
       </div>
       <section className="po-sec" aria-labelledby="po-brief">
         <Caption as="h2" id="po-brief">Brief</Caption>
-        <ErrorBoundary>
-          <BriefEditor value={detail.description} onSave={(description) => save({ description })} fail="Could not save the brief"
-            placeholder={`Goals, scope and what done looks like. People and agents working in ${project.name} read this before they start.`} />
-        </ErrorBoundary>
+        {detail ? (
+          <ErrorBoundary>
+            <BriefEditor value={detail.description} onSave={(description) => save({ description })} fail="Could not save the brief"
+              placeholder={`Goals, scope and what done looks like. People and agents working in ${project.name} read this before they start.`} />
+          </ErrorBoundary>
+        ) : <div className="po-wait-brief" aria-busy="true"><Skel w="88%" /><Skel w="64%" i={1} /></div>}
       </section>
       <section className="po-sec" aria-labelledby="po-progress">
         <Caption as="h2" id="po-progress">Progress</Caption>
@@ -103,6 +99,16 @@ function Overview({ project, detail, projects }: { project: Project; detail: Pro
       </section>
     </>
   );
+}
+
+/** The one-line summary under the name: pasted line breaks become spaces. */
+function Summary({ value, save }: { value: string; save: (body: Record<string, unknown>) => Promise<unknown> }) {
+  const summary = useInlineEdit({
+    value, allowEmpty: true, normalize: (s) => s.replace(/\s+/g, ' ').trim(),
+    onSave: (v) => save({ summary: v }), fail: 'Could not save the summary',
+  });
+  const { ref, ...field } = summary.fieldProps;
+  return <AutoTextarea textareaRef={ref} {...field} className="po-summary" aria-label="Summary" maxLength={255} placeholder="Add a summary" spellCheck />;
 }
 
 /** Done, then the open statuses in the list's order; canceled tasks are not counted, as in the project's progress. */
