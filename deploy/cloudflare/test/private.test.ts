@@ -69,6 +69,12 @@ describe('private projects', () => {
     for (const hidden of [secret.id, rebrand.id, 'Rebrand', 'Weekly name check']) expect(feed).not.toContain(hidden);
     expect((await outside.tool('get_attachment', { attachmentId: file.id })).isError).toBe(true);
     expect((await outside.tool('create_task', { title: 'Sneak in', projectId: rebrand.id })).isError).toBe(true);
+    // Nor can it change what it cannot see.
+    for (const [tool, args] of [['update_task', { title: 'Renamed' }], ['assign_task', { actorIds: ['me'] }], ['complete_task', {}], ['archive_task', { archived: true }]] as const) {
+      const r = await outside.tool(tool, { taskId: secret.ref, ...args });
+      expect(r.isError, tool).toBe(true);
+      expect(r.text, tool).toMatch(/^not_found/);
+    }
   });
 
   it('assignees, mentions and schedules stay inside the project', async () => {

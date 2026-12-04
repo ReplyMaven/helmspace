@@ -12,18 +12,19 @@ async function setup() {
 }
 
 describe('agent permissions', () => {
-  it('cannot pull itself into a task it was not given, take people off it, edit it or close it', async () => {
-    const { mcp, task, ownerActorId } = await setup();
-    const assign = await mcp.tool('assign_task', { taskId: task.ref, actorIds: ['me'] });
-    expect(assign.isError).toBe(true);
-    expect(assign.text).toMatch(/created or are assigned to/);
-    const unassign = await mcp.tool('unassign_task', { taskId: task.ref, actorIds: [ownerActorId] });
-    expect(unassign.isError).toBe(true);
-    expect(unassign.text).toMatch(/^forbidden: Agents can only unassign themselves/);
-    for (const r of [await mcp.tool('update_task', { taskId: task.ref, title: 'Hijacked' }), await mcp.tool('complete_task', { taskId: task.ref })]) {
-      expect(r.isError).toBe(true);
-      expect(r.text).toMatch(/^forbidden: Agents can only change tasks they created or are assigned to/);
-    }
+  it('changes any task its person can see, as its person could: assign, edit, close and archive it', async () => {
+    const { ws, owner, ownerActorId, agent, mcp, task } = await setup();
+    await mcp.mustTool('assign_task', { taskId: task.ref, actorIds: ['me'] });
+    await mcp.mustTool('unassign_task', { taskId: task.ref, actorIds: [ownerActorId] });
+    await mcp.mustTool('update_task', { taskId: task.ref, title: 'Pricing page copy, v2' });
+    await mcp.mustTool('complete_task', { taskId: task.ref });
+    const t = await ok(`/api/w/${ws}/tasks/${task.ref}`, { token: owner });
+    expect(t).toMatchObject({ title: 'Pricing page copy, v2', status: 'done' });
+    expect(t.assignees.map((a: any) => a.id)).toEqual([agent.actorId]);
+    // A task it was never on, made by a person.
+    const other = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Old launch notes' } });
+    await mcp.mustTool('archive_task', { taskId: other.ref, archived: true });
+    expect((await ok(`/api/w/${ws}/tasks/${other.ref}`, { token: owner })).archived).toBe(true);
   });
 
   it('can add people and other agents to tasks it works on', async () => {
@@ -45,6 +46,7 @@ describe('agent permissions', () => {
     expect(takeover.isError).toBe(true);
     expect((await mcp.tool('set_criterion', { taskId: t.ref, criterionId: c.id, met: true })).isError).toBe(true);
     expect((await mcp.tool('set_criterion', { taskId: t.ref, criterionId: c.id, text: 'Looks fine' })).isError).toBe(true);
+    expect((await mcp.tool('set_criterion', { taskId: t.ref, criterionId: c.id, remove: true })).isError).toBe(true);
     // Closing either way needs a person.
     for (const tool of [['complete_task', {}], ['update_task', { status: 'done' }], ['update_task', { status: 'canceled' }]] as const) {
       const r = await mcp.tool(tool[0], { taskId: t.ref, ...tool[1] });
@@ -66,8 +68,22 @@ describe('agent permissions', () => {
     const t = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Alt text', assigneeIds: [agent.actorId], criteria: ['Alt text on every slide'] } });
     const c = (await ok(`/api/w/${ws}/tasks/${t.ref}`, { token: owner })).criteria[0];
     await mcp.mustTool('set_criterion', { taskId: t.ref, criterionId: c.id, met: true });
-    expect((await mcp.tool('set_criterion', { taskId: t.ref, criterionId: c.id, remove: true })).isError).toBe(true);
     await mcp.mustTool('complete_task', { taskId: t.ref });
+  });
+
+  it('rewords, removes and hands off unowned criteria; one handed to a person is theirs to tick', async () => {
+    const { ws, owner, ownerActorId, agent, mcp } = await setup();
+    const t = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Launch post', assigneeIds: [agent.actorId], criteria: ['Draft', 'Images', 'Legal'] } });
+    const [draft, images, legal] = (await ok(`/api/w/${ws}/tasks/${t.ref}`, { token: owner })).criteria;
+    await mcp.mustTool('set_criterion', { taskId: t.ref, criterionId: draft.id, text: 'First draft' });
+    await mcp.mustTool('set_criterion', { taskId: t.ref, criterionId: images.id, remove: true });
+    // Handing a met criterion to a person asks for their check again; ticking it for them in the same call is refused.
+    await mcp.mustTool('set_criterion', { taskId: t.ref, criterionId: legal.id, met: true });
+    expect((await mcp.tool('set_criterion', { taskId: t.ref, criterionId: legal.id, ownerActorId, met: true })).isError).toBe(true);
+    await mcp.mustTool('set_criterion', { taskId: t.ref, criterionId: legal.id, ownerActorId });
+    const after = (await ok(`/api/w/${ws}/tasks/${t.ref}`, { token: owner })).criteria;
+    expect(after.map((c: any) => [c.text, c.ownerActorId ?? null, !!c.met])).toEqual([['First draft', null, false], ['Legal', ownerActorId, false]]);
+    expect((await mcp.tool('complete_task', { taskId: t.ref })).text).toMatch(/request_review/);
   });
 
   it('checks criterion owners and ignores a retried add', async () => {
