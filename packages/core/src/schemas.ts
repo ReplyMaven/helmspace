@@ -166,7 +166,7 @@ export const projectIdInput = z.object({ projectId: id.describe('Project id from
 const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Use a hex color like #7DD3FC');
 export const DEFAULT_LABEL_COLOR = '#94A3B8';
 const projectIcon = z.enum(PROJECT_ICONS).describe("A glyph, a status circle (backlog, todo, progress-25, progress-50, progress-75, done), or 'progress' to fill in as the project's tasks get done");
-const projectSummary = z.string().trim().max(255).describe("One line under the project's name: what it is, at a glance. '' clears it");
+const projectSummary = z.string().trim().max(255).regex(/^[^\r\n]*$/, 'Keep the summary to one line').describe("One line under the project's name: what it is, at a glance. '' clears it");
 const projectBrief = z.string().max(20_000).describe("The project's brief in markdown: its goals and the context anyone working on its tasks needs");
 const projectPlan = {
   status: z.enum(PROJECT_STATUSES as [ProjectStatus, ...ProjectStatus[]]).optional().describe("planned, in_progress (the default), on_hold, completed or canceled. Completed and canceled projects leave the sidebar; their tasks stay"),

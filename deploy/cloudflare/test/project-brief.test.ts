@@ -47,6 +47,10 @@ describe('project brief', () => {
     await ok(`/api/w/${ws}/projects/${made.id}`, { method: 'PATCH', token: owner, body: { summary: 'The site, the blog and the docs' } });
     expect(await ok(`/api/w/${ws}/projects/${made.id}`, { token: owner })).toMatchObject({ summary: 'The site, the blog and the docs', description: 'Ship the pricing page.' });
     expect((await call(`/api/w/${ws}/projects/${made.id}`, { method: 'PATCH', token: owner, body: { summary: 'x'.repeat(256) } })).status).toBe(400);
+    // One line: a line break inside it is refused, while ones at the ends are trimmed away.
+    expect((await call(`/api/w/${ws}/projects/${made.id}`, { method: 'PATCH', token: owner, body: { summary: 'The site\nand the blog' } })).status).toBe(400);
+    await ok(`/api/w/${ws}/projects/${made.id}`, { method: 'PATCH', token: owner, body: { summary: 'The site and the blog\n' } });
+    expect((await ok(`/api/w/${ws}/projects/${made.id}`, { token: owner })).summary).toBe('The site and the blog');
     await ok(`/api/w/${ws}/projects/${made.id}`, { method: 'PATCH', token: owner, body: { summary: '' } });
     expect((await ok(`/api/w/${ws}/projects/${made.id}`, { token: owner })).summary).toBe('');
 

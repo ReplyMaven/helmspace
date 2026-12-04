@@ -24,8 +24,12 @@ export function ProjectOverviewPage() {
   const { projectId = '' } = useParams();
   const projects = useProjects(ws);
   const project = projects.data?.find((p) => p.id === projectId);
-  const detail = useProject(ws, projectId);
+  // Read alongside the list on a first visit; not at all for a project the list says you cannot open.
+  const detail = useProject(ws, projectId, !projects.data || (!!project && canOpen(project)));
   const view = useQueryView(detail);
+  // Either read failing stops the page, with a retry for the one that failed.
+  const failed = view === 'error' ? { error: detail.error!, retry: () => void detail.refetch() }
+    : projects.error && !projects.data ? { error: projects.error, retry: () => void projects.refetch() } : null;
   useNewTaskHere({ projectId });
 
   // A project that is gone, or that you are not in, is the task list's to explain.
@@ -44,7 +48,7 @@ export function ProjectOverviewPage() {
       {project && <ProjectTabs row project={project} tab="overview" />}
       <div className="po">
         <div className="po-col">
-          {view === 'error' ? <LoadError what="this project" error={detail.error!} onRetry={() => void detail.refetch()} />
+          {failed ? <LoadError what="this project" error={failed.error} onRetry={failed.retry} />
             : project && detail.data ? <Overview key={project.id} project={project} detail={detail.data} projects={projects.data ?? []} />
             : <OverviewSkeleton />}
         </div>

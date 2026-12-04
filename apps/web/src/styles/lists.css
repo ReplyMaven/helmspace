@@ -98,7 +98,8 @@ a.sched-last:hover { color: var(--text); }
 .ps-icon { flex: none; }
 /* On the overview, under the summary: a chip each, wrapping on a narrow screen. */
 .pp-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
-.pp-chips .late { color: var(--attention-text); }
+/* Late stays in its warning color while hovered or open, over the chip's own hover color. */
+.pp-chips .chip.late, .pp-chips .chip.late:is(:hover, [aria-expanded='true']) { color: var(--attention-text); }
 .pp-muted { color: var(--text-3); }
 .pp-arrow { color: var(--text-5); }
 .ctl-range { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
@@ -113,14 +114,14 @@ a.sched-last:hover { color: var(--text); }
 .ptab[aria-current='page'] { color: var(--text); }
 /* Under the bar, once the bar has no room for them: their labels line up with the page's 16px inset. */
 .ptabs.row { display: none; padding: 8px; border-bottom: 1px solid var(--line); }
-@container page (max-width: 760px) {
+@container page (width <= 760px) {
   .topbar > .ptabs { display: none; }
   .ptabs.row { display: flex; }
 }
 /* The tabs take about 130px of the bar, so its search steps down sooner than on other pages: to its short form, then
    to an icon, before the project's name has to shorten. */
-@container page (min-width: 761px) and (max-width: 959px) { .topbar .hdr-search { width: 132px; } }
-@container page (min-width: 761px) and (max-width: 859px) {
+@container page (760px < width < 960px) { .topbar .hdr-search { width: 132px; } }
+@container page (760px < width < 860px) {
   .topbar .hdr-search { display: none; }
   .topbar .hdr-search-icon { display: inline-flex; }
 }
