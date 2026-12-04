@@ -1,8 +1,8 @@
 import type { Editor } from '@tiptap/core';
-import { PluginKey } from '@tiptap/pm/state';
+import { PluginKey, TextSelection } from '@tiptap/pm/state';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
-import { useEffect, useImperativeHandle, useMemo, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react';
 import type { ActorRef } from '../api';
 import { keyHandler, useFocusLater } from '../hooks';
 import { isMac } from '../shortcuts';
@@ -234,6 +234,15 @@ function useMarks(editor: Editor) {
   });
 }
 
+/** Where a text selection starts, on its first line: the toolbar sits above it and runs right, as text reads. */
+function selectionStart(editor: Editor) {
+  const { selection } = editor.state;
+  if (!(selection instanceof TextSelection) || selection.empty) return null;
+  const at = editor.view.coordsAtPos(selection.from, 1);
+  const rect = new DOMRect(at.left, at.top, 0, at.bottom - at.top);
+  return { getBoundingClientRect: () => rect, getClientRects: () => [rect] };
+}
+
 /** Over a selection: bold, italic, strikethrough, code and a link. Its buttons keep the editor's focus and selection. */
 function Toolbar({ editor, pluginKey }: { editor: Editor; pluginKey: PluginKey }) {
   const marks = useMarks(editor);
@@ -242,6 +251,7 @@ function Toolbar({ editor, pluginKey }: { editor: Editor; pluginKey: PluginKey }
   const input = useRef<HTMLInputElement>(null);
   const focusLater = useFocusLater();
   const keep = (e: { preventDefault: () => void }) => e.preventDefault();
+  const anchor = useCallback(() => selectionStart(editor), [editor]);
 
   const startLink = () => {
     setHref(marks.href);
@@ -263,7 +273,8 @@ function Toolbar({ editor, pluginKey }: { editor: Editor; pluginKey: PluginKey }
   );
 
   return (
-    <BubbleMenu editor={editor} pluginKey={pluginKey} className="mde-bar" options={{ placement: 'top', offset: 8, flip: true, shift: { padding: 8 } }}
+    <BubbleMenu editor={editor} pluginKey={pluginKey} className="mde-bar" getReferencedVirtualElement={anchor}
+      options={{ placement: 'top-start', offset: 8, flip: true, shift: { padding: 8 } }}
       shouldShow={({ editor: ed, state, from, to }) => (ed.view.hasFocus() || linking) && !state.selection.empty && !ed.isActive('codeBlock') && !!state.doc.textBetween(from, to).trim()}>
       {linking ? (
         <form className="mde-link" onSubmit={(e) => { e.preventDefault(); applyLink(); }}>
