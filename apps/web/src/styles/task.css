@@ -19,24 +19,24 @@
 /* The editing fill spreads past the text with a shadow, so the text never moves. */
 .td-title:focus-visible { box-shadow: 0 0 0 6px var(--bg-input); background: var(--bg-input); }
 .td-brief { position: relative; border-radius: var(--r); }
-.td-brief.editable { cursor: text; }
-.td-brief:focus-visible { outline: none; }
 /*
- * Reading and typing share one grid, so clicking in moves nothing: every source line is one --lh-brief line, and a
- * blank line between blocks is one line's gap. Headings stay body-sized, lists and quotes have no extra spacing, a code
- * block's padding stands in for its ``` lines and a rule fills its "---" line. The size is the field's (DocBody).
+ * A brief is edited as it reads (BriefEditor), and a shared page shows it the same way (BriefView): one set of rules
+ * for both. Body text at the field's size, headings that step down from the title, a line's gap between blocks.
  */
 .td-brief .md { color: var(--text-2); font-size: max(var(--fs-md), var(--field-fs)); line-height: var(--lh-brief); }
-.td-brief .md :is(p, h1, h2, h3, h4, h5, h6, ul, ol, pre, blockquote, table) { margin: 0 0 var(--lh-brief); }
+.td-brief .md :is(p, ul, ol, pre, blockquote, table) { margin: 0 0 10px; }
+.td-brief .md > .tableWrapper { margin: 0 0 10px; }
 .td-brief .md > :last-child { margin-bottom: 0; }
-.td-brief .md :is(h1, h2, h3, h4, h5, h6) { font-size: inherit; line-height: var(--lh-brief); }
-.td-brief .md li + li { margin-top: 0; }
+.td-brief .md :is(h1, h2, h3, h4, h5, h6) { margin: 22px 0 8px; color: var(--text); font-weight: 600; letter-spacing: -0.01em; }
+.td-brief .md > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+.td-brief .md h1 { font-size: var(--fs-2xl); line-height: 30px; }
+.td-brief .md h2 { font-size: var(--fs-xl); line-height: 26px; }
+.td-brief .md :is(h3, h4, h5, h6) { font-size: var(--fs-lg); line-height: var(--lh-brief); }
+.td-brief .md li + li { margin-top: 2px; }
 .td-brief .md :is(ul, ol) :is(ul, ol) { margin-bottom: 0; }
-.td-brief .md pre { padding: var(--lh-brief) 12px; border: 0; line-height: var(--lh-brief); }
-.td-brief .md pre code { display: block; line-height: var(--lh-brief); }
-.td-brief .md hr { height: var(--lh-brief); margin: 0 0 var(--lh-brief); border: 0; background: linear-gradient(var(--line-card), var(--line-card)) center / 100% 1px no-repeat; }
-/* DocBody on the brief's grid: as tall as its text, however long. */
-.td-brief-input { display: block; margin: 0; max-height: none; border-radius: var(--r); line-height: var(--lh-brief); overflow: hidden; overflow-wrap: anywhere; cursor: text; }
+.td-brief .md :is(li, li > div, th, td) > p { margin: 0; }
+.td-brief .md pre code { display: block; line-height: var(--lh-prose); }
+.td-brief .md hr { margin: 16px 0; }
 
 /* Linked tasks (the parent, sub-tasks): a light list, no rules between, the text lined up with the page's. */
 .td-refs { display: flex; flex-direction: column; margin: 0 -8px; }
@@ -332,5 +332,5 @@
   .td-layout > .td-aside { order: 2; flex: none; gap: 24px; padding: 0; border: 0; background: none; }
   .td-layout > .td-aside:empty { display: none; }
   .td-title.page { font-size: var(--fs-2xl); }
-  .td-brief, .td-brief-input { --lh-brief: 26px; }
+  .td-brief { --lh-brief: 26px; }
 }

@@ -60,6 +60,7 @@
 /* The title wraps, so it grows past the one line DocTitle has. */
 .doc-title.composer-st { height: auto; }
 .doc-body.composer-brief { min-height: 92px; }
+.doc-body.sf-brief { min-height: 96px; }
 .composer-criteria { padding: 0 20px 14px; }
 .error-text.composer-error { margin: 0 20px 12px; }
 .composer-props { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 20px 16px; }
