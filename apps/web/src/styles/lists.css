@@ -139,6 +139,9 @@ a.sched-last:hover { color: var(--text); }
 }
 .po-summary::placeholder { color: var(--text-placeholder); }
 .po-summary:focus-visible { outline: none; box-shadow: 0 0 0 6px var(--bg-input); background: var(--bg-input); }
+/* While the summary and brief load: one summary line's height, so nothing moves when they arrive. */
+.po-wait { display: flex; align-items: center; height: 1lh; }
+.po-wait-brief { display: flex; flex-direction: column; gap: 12px; padding: 6px 0; }
 .po-sec { display: flex; flex-direction: column; gap: 8px; }
 .po-none { margin: 0; color: var(--text-4); }
 .po-progress { display: flex; flex-direction: column; gap: 10px; }
