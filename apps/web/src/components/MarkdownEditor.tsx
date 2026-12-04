@@ -1,11 +1,13 @@
 import type { Editor } from '@tiptap/core';
+import { PluginKey } from '@tiptap/pm/state';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react';
 import type { ActorRef } from '../api';
 import { keyHandler, useFocusLater } from '../hooks';
+import { isMac } from '../shortcuts';
 import { I, Icon } from './icons';
-import { briefExtensions, SAFE_URL, sliceToMarkdown, toMarkdown, type Names } from './markdownDoc';
+import { briefExtensions, draftMarkdown, SAFE_URL, sliceToMarkdown, toMarkdown, type Names } from './markdownDoc';
 
 export interface MarkdownEditorHandle {
   focus: (at?: 'start' | 'end') => void;
@@ -19,7 +21,10 @@ export interface MarkdownEditorHandle {
 export interface MarkdownEditorProps {
   /** Markdown. Shown when it changes, unless it is what this editor just gave (or `holdWhileFocused` and it has focus). */
   value: string;
-  /** Each change, as markdown. */
+  /**
+   * Each change, as markdown: on each keystroke a quick reading, then the checked one when you leave the field or
+   * press ⌘↵ (they differ only in the rare text the quick one escapes wrongly).
+   */
   onChange?: (md: string) => void;
   onFocus?: () => void;
   /** Focus left the editor (and its toolbar), with the text as markdown and whether it changed since it was shown. */
@@ -48,7 +53,7 @@ const looksLikeMarkdown = (text: string) =>
  * Markdown, edited as it reads: headings, lists, links and code show formatted while you type, and the text is kept
  * and saved as markdown. Typing markdown formats it (`**bold**`, `# `, `- `, `1. `, `> `, `[] `, ``` ``` ```, `---`),
  * and so do the usual keys (⌘B, ⌘I, ⌘E, ⌘⇧S); a selection gets a toolbar. Pasted markdown arrives formatted, and a
- * copied selection pastes as markdown into plain text.
+ * copied selection pastes as markdown into plain text. A click in a link puts the caret there; ⌘-click opens it.
  */
 export default function MarkdownEditor(props: MarkdownEditorProps) {
   const { value, label, className, autoFocus, disabled, handle } = props;
@@ -62,6 +67,9 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
   /** The editor's text as markdown when it was shown, or as it last reported it: a `value` equal to it is not news. */
   const known = useRef<string | null>(null);
   const editorRef = useRef<Editor | null>(null);
+  /** `onChange` last had the quick reading: the checked one is still owed. */
+  const unchecked = useRef(false);
+  const bar = useRef(new PluginKey('briefBar')).current;
 
   // Made once: the placeholder is read when drawn, so it can change without a new editor.
   const extensions = useMemo(() => briefExtensions({ placeholder: () => live.current.placeholder ?? '', names: names.current }), []);
@@ -75,11 +83,11 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
     shouldRerenderOnTransaction: false,
     editorProps: {
       attributes: { class: 'md', role: 'textbox', 'aria-multiline': 'true', 'aria-label': label, spellcheck: 'true' },
-      // A click on a link follows it, as it does where the text is only shown.
+      // ⌘-click (Ctrl elsewhere) on a link follows it; a plain click puts the caret in its text, to edit it.
       handleClick(_view, _pos, event) {
         const a = (event.target as HTMLElement).closest('a');
         const href = a?.getAttribute('href') ?? '';
-        if (!a || event.button !== 0 || !SAFE_URL.test(href)) return false;
+        if (!a || event.button !== 0 || !(isMac ? event.metaKey : event.ctrlKey) || !SAFE_URL.test(href)) return false;
         event.preventDefault();
         window.open(href, '_blank', 'noopener,noreferrer');
         return true;
@@ -107,11 +115,22 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
     onCreate: ({ editor: ed }) => { known.current ??= toMarkdown(ed); },
     onUpdate: ({ editor: ed }) => {
       if (!live.current.onChange) return;
-      known.current = toMarkdown(ed);
+      known.current = draftMarkdown(ed);
+      unchecked.current = true;
       live.current.onChange(known.current);
     },
   });
   editorRef.current = editor;
+
+  /** Hands `onChange` the checked markdown, if it only had the quick reading. */
+  const settle = () => {
+    if (!editor || !unchecked.current) return;
+    unchecked.current = false;
+    const md = toMarkdown(editor);
+    if (md === known.current) return;
+    known.current = md;
+    live.current.onChange?.(md);
+  };
 
   /** A new value from outside: shown, unless it is what the editor already says, or (held) you are typing over it. */
   const sync = () => {
@@ -125,6 +144,7 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
     given.current = v;
     editor.commands.setContent(v, { contentType: 'markdown', emitUpdate: false });
     known.current = toMarkdown(editor);
+    unchecked.current = false;
   };
   useEffect(sync);
 
@@ -133,17 +153,22 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
   useImperativeHandle(handle, () => ({
     focus: (at = 'end') => editor?.commands.focus(at),
     blur: () => editor?.commands.blur(),
-    markdown: () => (editor ? toMarkdown(editor) : value),
+    markdown: () => {
+      settle();
+      return editor ? toMarkdown(editor) : value;
+    },
     reset: (md) => {
       if (!editor) return;
       given.current = md;
       editor.commands.setContent(md, { contentType: 'markdown', emitUpdate: false });
       known.current = toMarkdown(editor);
+      unchecked.current = false;
     },
   }), [editor, value]);
 
   const onKeyDown = keyHandler<HTMLDivElement>({
     modEnter: () => {
+      settle();
       const p = live.current;
       if (p.onModEnter) return void p.onModEnter();
       // Submit the form around it, as a textarea would; prevented, so a form that listens for ⌘↵ does not too.
@@ -161,6 +186,9 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
   // Moving into the toolbar is not leaving.
   const onBlur = (e: FocusEvent<HTMLDivElement>) => {
     if (!editor || box.current?.contains(e.relatedTarget as Node | null)) return;
+    // The toolbar would stay up after one of its buttons was used: it then skips the next blur, which is this one.
+    if (!editor.isDestroyed) editor.view.dispatch(editor.state.tr.setMeta(bar, 'hide'));
+    settle();
     let changed = false;
     if (live.current.onBlur) {
       const md = toMarkdown(editor);
@@ -186,7 +214,7 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
       live.current.onFocus?.();
     }} onBlur={onBlur}>
       <EditorContent editor={editor} />
-      {editor && <Toolbar editor={editor} />}
+      {editor && <Toolbar editor={editor} pluginKey={bar} />}
     </div>
   );
 }
@@ -207,7 +235,7 @@ function useMarks(editor: Editor) {
 }
 
 /** Over a selection: bold, italic, strikethrough, code and a link. Its buttons keep the editor's focus and selection. */
-function Toolbar({ editor }: { editor: Editor }) {
+function Toolbar({ editor, pluginKey }: { editor: Editor; pluginKey: PluginKey }) {
   const marks = useMarks(editor);
   const [linking, setLinking] = useState(false);
   const [href, setHref] = useState('');
@@ -235,7 +263,7 @@ function Toolbar({ editor }: { editor: Editor }) {
   );
 
   return (
-    <BubbleMenu editor={editor} className="mde-bar" options={{ placement: 'top', offset: 8, flip: true, shift: { padding: 8 } }}
+    <BubbleMenu editor={editor} pluginKey={pluginKey} className="mde-bar" options={{ placement: 'top', offset: 8, flip: true, shift: { padding: 8 } }}
       shouldShow={({ editor: ed, state, from, to }) => (ed.view.hasFocus() || linking) && !state.selection.empty && !ed.isActive('codeBlock') && !!state.doc.textBetween(from, to).trim()}>
       {linking ? (
         <form className="mde-link" onSubmit={(e) => { e.preventDefault(); applyLink(); }}>
@@ -251,6 +279,12 @@ function Toolbar({ editor }: { editor: Editor }) {
           {mark('strike', 'Strikethrough (⌘⇧S)', <s>S</s>, marks.strike, () => editor.chain().focus().toggleStrike().run())}
           {mark('code', 'Code (⌘E)', <Icon d={I.code} size={14} />, marks.code, () => editor.chain().focus().toggleCode().run())}
           {mark('link', marks.link ? 'Edit link' : 'Link', <Icon d={I.link} size={14} />, marks.link, startLink)}
+          {marks.link && SAFE_URL.test(marks.href) && (
+            <button type="button" className="mde-btn" aria-label="Open link" title={`Open link (${isMac ? '⌘' : 'Ctrl'}-click)`} onMouseDown={keep}
+              onClick={() => window.open(marks.href, '_blank', 'noopener,noreferrer')}>
+              <Icon d={I.external} size={14} />
+            </button>
+          )}
         </>
       )}
     </BubbleMenu>

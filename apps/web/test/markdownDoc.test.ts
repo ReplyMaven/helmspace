@@ -1,6 +1,6 @@
 import { Editor, getHTMLFromFragment, type JSONContent } from '@tiptap/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { briefExtensions, toMarkdown } from '../src/components/markdownDoc';
+import { briefExtensions, draftMarkdown, toMarkdown } from '../src/components/markdownDoc';
 
 let editor: Editor | undefined;
 afterEach(() => editor?.destroy());
@@ -26,6 +26,8 @@ describe('brief markdown', () => {
     '```ts\nconst a = 1;\n```',
     '---',
     '- [ ] task\n- [x] done\n  - [ ] nested',
+    'Before\n\n- [ ] a\n- [x] b\n\nAfter the list.',
+    '- [ ] a\n  - [ ] nested\n- [ ] b\n\n## Next\n\n- [ ] c',
     'Hi @[actor:abc-1], over to you.',
     'https://bare.test/link and www.x.test and [named](https://n.test)',
   ])('reads and writes %j unchanged', (md) => {
@@ -55,6 +57,12 @@ describe('brief markdown', () => {
     expect(md).toContain('\\- not a list\n\\> not a quote\n1\\. not numbered');
     const again = open(md);
     expect(html(again)).toBe(html(ed));
+  });
+
+  it('gives the same markdown quickly, as typed, as it does checked', () => {
+    const md = '# Goal\n\nShip **it**, see [WIP] and snake_case.\n\n- a\n- b\n\n* [ ] c\n\n| a | b |\n| --- | --- |\n| 1 | 2 |';
+    const ed = open(md);
+    expect(draftMarkdown(ed)).toBe(toMarkdown(ed));
   });
 
   it('gives an empty editor as empty text', () => {

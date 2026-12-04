@@ -4,8 +4,9 @@ import { Link } from '@tiptap/extension-link';
 import { BulletList, TaskItem, TaskList } from '@tiptap/extension-list';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
-import { Markdown } from '@tiptap/markdown';
+import { Markdown, type MarkdownExtensionOptions } from '@tiptap/markdown';
 import StarterKit from '@tiptap/starter-kit';
+import { Marked } from 'marked';
 import type { ActorRef } from '../api';
 
 /** The links a brief may hold, as the renderer allows them: http(s) and mailto. */
@@ -76,22 +77,79 @@ const BriefBulletList = BulletList.extend({
     return afterList(this.parent?.(node, h, ctx) ?? '', ctx?.previousNode);
   },
 });
+const TASK_ITEM = /^\s*[-+*]\s+\[[ xX]\]\s+/;
+
+/**
+ * Where a checklist at the start of `src` surely ends: at the first line that is neither blank, indented, nor an item,
+ * which ends any checklist. Null when `src` does not open with one.
+ */
+function taskListEnd(src: string): number | null {
+  let at = 0;
+  let opened = false;
+  while (at < src.length) {
+    const nl = src.indexOf('\n', at);
+    const line = src.slice(at, nl < 0 ? undefined : nl);
+    if (TASK_ITEM.test(line)) opened = true;
+    else if (line.trim() !== '' && !/^\s/.test(line)) return opened ? at : null;
+    else if (!opened && line.trim() !== '') return null;
+    if (nl < 0) break;
+    at = nl + 1;
+  }
+  return opened ? src.length : null;
+}
+
+const stockTasks = TaskList.config.markdownTokenizer;
+
+/**
+ * Its tokenizer is the stock one, given only the checklist's own lines: the stock one splits all the text left into
+ * lines at every block, so a long brief took seconds to read.
+ */
 const BriefTaskList = TaskList.extend({
   renderMarkdown(node, h, ctx) {
     return afterList(this.parent?.(node, h, ctx) ?? '', ctx?.previousNode);
   },
+  markdownTokenizer: stockTasks && {
+    ...stockTasks,
+    tokenize: (src, tokens, lexer) => {
+      const end = taskListEnd(src);
+      return end == null ? undefined : stockTasks.tokenize(src.slice(0, end), tokens, lexer);
+    },
+  },
 });
 
-/** A table, without the blank lines it would otherwise add above and below itself. */
+/** A table's first two lines (head and `|---|` rule), found without splitting the rest of the text. */
+function tableHead(src: string): [string, string] | null {
+  const a = src.indexOf('\n');
+  if (a < 0) return null;
+  const b = src.indexOf('\n', a + 1);
+  return [src.slice(0, a), src.slice(a + 1, b < 0 ? undefined : b)];
+}
+
+/**
+ * A table, without the blank lines it would otherwise add above and below itself. Its `start` answers as the stock
+ * one does, but reads two lines: the stock one splits all the text left at every paragraph, so a long brief took
+ * seconds to read.
+ */
 const BriefTable = Table.extend({
   renderMarkdown(node, h, ctx) {
     return (this.parent?.(node, h, ctx) ?? '').replace(/^\n+|\n+$/g, '');
+  },
+  markdownTokenizer: Table.config.markdownTokenizer && {
+    ...Table.config.markdownTokenizer,
+    start: (src: string) => {
+      const head = tableHead(src);
+      if (!head) return -1;
+      const [first, sep] = head;
+      if (!/^[ \t|:]*-[ \t|:-]*$/.test(sep) || !sep.includes('|')) return -1;
+      return first.includes('|') ? 0 : -1;
+    },
   },
 });
 
 /**
  * What a brief can hold, and how it reads and writes markdown: what the renderer (marked, GFM, `breaks`) shows, so a
- * line break is a plain newline rather than two trailing spaces nobody sees. No underline: markdown has none.
+ * line break is a plain newline rather than two trailing spaces nobody sees. No underline: markdown has none. Call it
+ * once per editor: the list holds that editor's parser.
  */
 export function briefExtensions({ placeholder = '', names = {} }: { placeholder?: string | (() => string); names?: Names } = {}): AnyExtension[] {
   return [
@@ -122,7 +180,9 @@ export function briefExtensions({ placeholder = '', names = {} }: { placeholder?
     TableCell,
     Mention.configure({ names }),
     Placeholder.configure({ placeholder: typeof placeholder === 'function' ? () => placeholder() : placeholder }),
-    Markdown.configure({ markedOptions: { gfm: true, breaks: true } }),
+    // Its own parser: by default every editor adds its rules to the one shared `marked` again, and reading slows
+    // with each editor ever opened. (Typed as the shared one, whose static helpers Tiptap never calls.)
+    Markdown.configure({ marked: new Marked() as unknown as MarkdownExtensionOptions['marked'], markedOptions: { gfm: true, breaks: true } }),
   ];
 }
 
@@ -195,10 +255,13 @@ function serializeLight(m: Manager, doc: JSONContent): string {
 
 const tidy = (md: string) => md.replace(/^\n+/, '').trimEnd();
 
+/** Empty paragraphs at either end: the saved text is trimmed, so they are not kept, and do not count. */
+const trimEmpty = (html: string) => html.replace(/^(<p><\/p>)+|(<p><\/p>)+$/g, '');
+
 /** Whether markdown reads back as the document: compared as HTML, so how text nodes are split does not count. */
 function readsAs(editor: Editor, m: Manager, md: string, html: string): boolean {
   try {
-    return getHTMLFromFragment(editor.schema.nodeFromJSON(m.parse(md)).content, editor.schema) === html;
+    return trimEmpty(getHTMLFromFragment(editor.schema.nodeFromJSON(m.parse(md)).content, editor.schema)) === html;
   } catch {
     return false;
   }
@@ -214,10 +277,19 @@ export function toMarkdown(editor: Editor): string {
   if (!m) return '';
   const doc = editor.getJSON();
   const light = tidy(serializeLight(m, doc));
-  const html = getHTMLFromFragment(editor.state.doc.content, editor.schema);
+  const html = trimEmpty(getHTMLFromFragment(editor.state.doc.content, editor.schema));
   if (readsAs(editor, m, light, html)) return light;
   const strict = tidy(m.serialize(doc));
   return readsAs(editor, m, strict, html) ? strict : light;
+}
+
+/**
+ * The document as markdown, quickly: the light escaping without reading it back to check. A few ms however long the
+ * text, so it can run on every keystroke; `toMarkdown` is the checked version, for when the text is kept.
+ */
+export function draftMarkdown(editor: Editor): string {
+  const m = editor.markdown as unknown as Manager | undefined;
+  return m ? tidy(serializeLight(m, editor.getJSON())) : '';
 }
 
 /** A fragment (a copied selection) as markdown, for pasting into plain text. */

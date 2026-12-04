@@ -241,9 +241,10 @@ kbd {
 /* As a form's field (with doc-body): it scrolls past its max height, and a click anywhere in it types. */
 .mde.doc-body { overflow-y: auto; cursor: text; }
 .mde .ProseMirror { outline: none; cursor: text; }
+/* A click in a link edits it (⌘-click opens it), so it shows the text caret. */
+.mde .md a { cursor: text; }
 .mde .ProseMirror[contenteditable='false'] { cursor: default; opacity: 0.5; }
 .mde .is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--text-placeholder); pointer-events: none; }
-.mde .md a { cursor: pointer; }
 .mde .tableWrapper { overflow-x: auto; margin: 0 0 8px; }
 .mde .tableWrapper table { display: table; margin: 0; }
 .mde .selectedCell { background: color-mix(in srgb, var(--running) 14%, transparent); }
