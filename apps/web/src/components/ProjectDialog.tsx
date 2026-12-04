@@ -11,6 +11,9 @@ import { AccessChoice, ProjectMembers } from './ProjectAccess';
 import { ProjectIconPicker } from './ProjectIcon';
 
 /** A project as the form holds it. `icon` null follows the name until someone picks one. */
+/** The server's limit for a brief (projectBrief in packages/core). */
+const BRIEF_MAX = 20_000;
+
 type Draft = { name: string; color: string; icon: string | null; brief: string; isPrivate: boolean; memberIds: string[] };
 const shownIcon = (d: Draft) => d.icon ?? suggestProjectIcon(d.name);
 
@@ -25,6 +28,8 @@ function ProjectFields({ draft, set, error, privateLabel, name, briefLoading }: 
   /** The saved brief is still on its way, so it can't be edited yet. */
   briefLoading?: boolean;
 }) {
+  const { actors } = useWs();
+  const over = draft.brief.length - BRIEF_MAX;
   return (
     <>
       <div className="stack-sm">
@@ -34,9 +39,10 @@ function ProjectFields({ draft, set, error, privateLabel, name, briefLoading }: 
           aria-invalid={!!error || undefined} aria-describedby={error ? 'pf-error' : undefined}
           onChange={(e) => set({ name: e.target.value })} />
         {error && <ErrorText id="pf-error">{error}</ErrorText>}
-        <MarkdownField className="doc-body np-brief" label="Brief" disabled={briefLoading}
+        <MarkdownField className="doc-body np-brief" label="Brief" disabled={briefLoading} actors={actors}
           placeholder={briefLoading ? '' : 'Add a brief: goals and context for this project'} value={draft.brief}
           onChange={(brief) => set({ brief })} />
+        {over > 0 && <ErrorText>The brief is {over.toLocaleString()} characters over the limit of {BRIEF_MAX.toLocaleString()}.</ErrorText>}
       </div>
       <div className="np-access">
         <Caption>Who can see it</Caption>
@@ -80,7 +86,7 @@ export function NewProjectDialog({ onClose }: { onClose: () => void }) {
   const onSubmit = (e?: FormEvent) => { e?.preventDefault(); if (n) void form.submit(); };
 
   return (
-    <FormDialog title="New project" onClose={onClose} form={{ busy: form.busy, onSubmit }} canSubmit={!!n}
+    <FormDialog title="New project" onClose={onClose} form={{ busy: form.busy, onSubmit }} canSubmit={!!n && draft.brief.length <= BRIEF_MAX}
       submitLabel="Create project" busyLabel="Creating…" dirty={!!(n || draft.brief.trim() || draft.memberIds.length > 1)} bodyClassName="sf-body">
       <ProjectFields draft={draft} set={set} error={form.error} privateLabel="Only people you add" />
     </FormDialog>
@@ -140,7 +146,7 @@ function ProjectSettings({ project: p, projects, onClose }: { project: Project; 
   };
 
   return (
-    <FormDialog title="Project settings" onClose={onClose} form={{ busy: form.busy, onSubmit }} canSubmit={!!n && dirty}
+    <FormDialog title="Project settings" onClose={onClose} form={{ busy: form.busy, onSubmit }} canSubmit={!!n && dirty && draft.brief.length <= BRIEF_MAX}
       submitLabel="Save" busyLabel="Saving…" dirty={dirty} bodyClassName="sf-body"
       guard={{ confirm: { title: 'Discard your changes?', body: `Your edits to “${p.name}” are not saved yet.`, action: 'Discard', cancel: 'Keep editing' } }}
       start={(

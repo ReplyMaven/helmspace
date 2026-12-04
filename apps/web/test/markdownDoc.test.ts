@@ -80,6 +80,45 @@ describe('brief markdown', () => {
 
   it('never makes a link of a script address', () => {
     const ed = open('[js](javascript:alert(1)) and <a href="javascript:x">h</a>');
-    expect(ed.getHTML()).not.toContain('javascript:');
+    // The HTML is kept as written, as text: never an address.
+    const box = document.createElement('div');
+    box.innerHTML = ed.getHTML();
+    expect(box.querySelector('a[href^="javascript" i]')).toBeNull();
+    expect(toMarkdown(ed)).toContain('<a href="javascript:x">h</a>');
+  });
+
+  it.each([
+    'See ![logo](https://example.com/a.png "Logo") here',
+    'Before\n\n<!-- note for agents -->\n\nAfter',
+    'Press <kbd>Ctrl</kbd>+<kbd>C</kbd>, a <b>bold</b> word, a <!-- hidden --> note',
+    '<details>\n<summary>More</summary>\n\nInside\n\n</details>',
+    '[![badge](https://x.test/b.svg)](https://x.test)',
+  ])('keeps what it cannot show, as written: %j', (md) => {
+    expect(roundTrip(md)).toBe(md);
+  });
+
+  it('shows an image by its alt text, without loading it', () => {
+    const ed = open('![screenshot of the bug](https://x.test/bug.png)');
+    expect(ed.getHTML()).toContain('>Image: screenshot of the bug</span>');
+    expect(ed.getHTML()).not.toContain('<img');
+  });
+
+  it('writes no empty lines at the ends', () => {
+    const ed = typed([], [{ type: 'text', text: 'Pricing changes.' }], [], []);
+    expect(toMarkdown(ed)).toBe('Pricing changes.');
+    expect(draftMarkdown(ed)).toBe('Pricing changes.');
+  });
+
+  it('writes a link to its own address bare when it reads back the same', () => {
+    expect(roundTrip('https://x.test/a_b_c?q=1&r=2 and team@acme.test')).toBe('https://x.test/a_b_c?q=1&r=2 and team@acme.test');
+    // A link ending in what GFM leaves off a bare link is written in full.
+    const ed = typed([{ type: 'text', text: 'https://x.test/a.', marks: [{ type: 'link', attrs: { href: 'https://x.test/a.' } }] }]);
+    expect(toMarkdown(ed)).toBe('[https://x.test/a.](https://x.test/a.)');
+  });
+
+  it('makes headings down to h4, the smallest the renderer shows', () => {
+    const ed = open('Text');
+    expect(ed.can().toggleHeading({ level: 4 })).toBe(true);
+    expect(ed.can().toggleHeading({ level: 5 } as never)).toBe(false);
   });
 });

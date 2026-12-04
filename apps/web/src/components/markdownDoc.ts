@@ -1,4 +1,4 @@
-import { Node, getHTMLFromFragment, mergeAttributes, type AnyExtension, type Editor, type JSONContent } from '@tiptap/core';
+import { Extension, Node, getHTMLFromFragment, mergeAttributes, type AnyExtension, type Editor, type JSONContent } from '@tiptap/core';
 import { HardBreak } from '@tiptap/extension-hard-break';
 import { Link } from '@tiptap/extension-link';
 import { BulletList, TaskItem, TaskList } from '@tiptap/extension-list';
@@ -50,8 +50,77 @@ const Mention = Node.create<{ names: Names }>({
 });
 
 /**
- * A link whose text is its own address is written bare, as GFM links it again: no `[url](url)`. Only when the address
- * has nothing escaping would touch, so the bare text is the address exactly.
+ * Markdown the editor has no node for, kept exactly as it was written: an image (the app does not show images, and an
+ * agent's screenshot link must survive a person's edit), and HTML, a comment for agents included. Each shows as a
+ * token that can be deleted whole, and goes back to the markdown unchanged.
+ */
+const source = { default: '', parseHTML: (el: HTMLElement) => el.getAttribute('data-source') ?? '' };
+/** HTML inside a line: a comment, or a tag (open, close or empty). Not `<https://…>` or `<a@b.c>`: those are links. */
+const INLINE_HTML = /^(?:<!--[\s\S]*?-->|<\/[A-Za-z][\w:-]*\s*>|<[A-Za-z][\w-]*(?:\s+[A-Za-z_:][\w:.-]*(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*\s*\/?>)/;
+/** An image that is a link (a badge): one piece, or the link would be lost around it. */
+const LINKED_IMAGE = /^\[!\[([^\]\n]*)\]\([^)\n]*\)\]\([^)\n]*\)/;
+const firstOf = (...at: number[]) => Math.min(...at.map((i) => (i < 0 ? Infinity : i)));
+const imageLabel = (alt: string, src: string) => `Image: ${alt.trim() || src.split(/[/?#]/).filter(Boolean).pop() || 'image'}`;
+const RawInline = Node.create({
+  name: 'rawInline',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  addAttributes: () => ({ source, label: { default: '', parseHTML: (el) => el.getAttribute('data-label') ?? '' } }),
+  parseHTML: () => [{ tag: 'span[data-raw]' }],
+  renderHTML({ node }) {
+    const { source: src, label } = node.attrs as { source: string; label: string };
+    return ['span', { class: label ? 'md-raw image' : 'md-raw', 'data-raw': '', 'data-source': src, 'data-label': label || null, title: src }, label || src];
+  },
+  renderText: ({ node }) => node.attrs.source,
+  markdownTokenizer: {
+    name: 'rawInline',
+    level: 'inline',
+    start: (src) => {
+      const at = firstOf(src.indexOf('<'), src.indexOf('[!['));
+      return at === Infinity ? -1 : at;
+    },
+    tokenize(src) {
+      const html = INLINE_HTML.exec(src);
+      if (html) return { type: 'rawInline', raw: html[0] };
+      const linked = LINKED_IMAGE.exec(src);
+      return linked ? { type: 'rawInline', raw: linked[0], label: imageLabel(linked[1] ?? '', '') } : undefined;
+    },
+  },
+  parseMarkdown: (token) => ({ type: 'rawInline', attrs: { source: token.raw, label: token.label ?? '' } }),
+  renderMarkdown: (node) => node.attrs?.source ?? '',
+});
+/** `![alt](src)`, shown by its alt text (or its file's name). */
+const RawImage = Extension.create({
+  name: 'rawImage',
+  markdownTokenName: 'image',
+  parseMarkdown: (token) => ({ type: 'rawInline', attrs: { source: token.raw, label: imageLabel(String(token.text ?? ''), String(token.href ?? '')) } }),
+});
+/** A block of HTML (a comment on its own lines, a `<details>`…), shown as its source. */
+const RawBlock = Node.create({
+  name: 'rawBlock',
+  group: 'block',
+  atom: true,
+  addAttributes: () => ({ source }),
+  parseHTML: () => [{ tag: 'div[data-raw-block]' }],
+  renderHTML: ({ node }) => ['div', { class: 'md-raw-block', 'data-raw-block': '', 'data-source': node.attrs.source }, node.attrs.source],
+  renderText: ({ node }) => node.attrs.source,
+  markdownTokenName: 'html',
+  parseMarkdown: (token) => {
+    const src = String(token.raw ?? token.text ?? '').replace(/\s+$/, '');
+    if (!src) return [];
+    return token.block === false ? { type: 'rawInline', attrs: { source: src } } : { type: 'rawBlock', attrs: { source: src } };
+  },
+  renderMarkdown: (node) => node.attrs?.source ?? '',
+});
+
+/** Ends GFM leaves off an autolink (`.` `,` `)`…): a link ending in one is written in full, or it would read back shorter. */
+const AUTOLINK_TAIL = /[?!.,:*_~)'"]$/;
+export const EMAIL = /^[\w.+-]+@[\w-]+(?:\.[\w-]+)+$/;
+
+/**
+ * A link whose text is its own address (a URL, or an email for `mailto:`) is written bare, as GFM links it again: no
+ * `[url](url)`. Only when escaping would leave the text as it is, so the bare text is the address exactly.
  */
 const BriefLink = Link.extend({
   renderMarkdown: (node, h, ctx) => {
@@ -59,8 +128,10 @@ const BriefLink = Link.extend({
     const title: string = node.attrs?.title ?? '';
     const text = h.renderChildren(node);
     const shown: string | undefined = ctx?.meta?.markText;
-    const bare = !title && shown != null && !/[\\`*_~[\]<>&\s]/.test(shown)
-      && ((/^https?:\/\//i.test(shown) && shown === href) || (/^www\./i.test(shown) && href === `http://${shown}`));
+    const bare = !title && shown != null && !/[\s<>]/.test(shown) && !AUTOLINK_TAIL.test(shown)
+      && escapeText(shown, { start: false, end: false }) === shown
+      && ((/^https?:\/\//i.test(shown) && shown === href) || (/^www\./i.test(shown) && href === `http://${shown}`)
+        || (EMAIL.test(shown) && href === `mailto:${shown}`));
     if (bare) return text;
     return title ? `[${text}](${href} "${title}")` : `[${text}](${href})`;
   },
@@ -153,7 +224,8 @@ const BriefTable = Table.extend({
  */
 export function briefExtensions({ placeholder = '', names = {} }: { placeholder?: string | (() => string); names?: Names } = {}): AnyExtension[] {
   return [
-    StarterKit.configure({ underline: false, trailingNode: false, hardBreak: false, link: false, bulletList: false }),
+    // Headings to h4: the renderer shows no smaller ones.
+    StarterKit.configure({ underline: false, trailingNode: false, hardBreak: false, link: false, bulletList: false, heading: { levels: [1, 2, 3, 4] } }),
     BriefBulletList,
     // ⇧↵ breaks the line; ⌘↵ is the field's own (save, or submit the form).
     HardBreak.extend({
@@ -179,6 +251,9 @@ export function briefExtensions({ placeholder = '', names = {} }: { placeholder?
     TableHeader,
     TableCell,
     Mention.configure({ names }),
+    RawInline,
+    RawImage,
+    RawBlock,
     Placeholder.configure({ placeholder: typeof placeholder === 'function' ? () => placeholder() : placeholder }),
     // Its own parser: by default every editor adds its rules to the one shared `marked` again, and reading slows
     // with each editor ever opened. (Typed as the shared one, whose static helpers Tiptap never calls.)
@@ -255,6 +330,15 @@ function serializeLight(m: Manager, doc: JSONContent): string {
 
 const tidy = (md: string) => md.replace(/^\n+/, '').trimEnd();
 
+const isEmptyParagraph = (n?: JSONContent) => n?.type === 'paragraph' && !n.content?.length;
+/** Without the empty paragraphs at either end: kept, they would be written as `&nbsp;` lines. */
+function trimDoc(doc: JSONContent): JSONContent {
+  const content = [...(doc.content ?? [])];
+  while (isEmptyParagraph(content[0])) content.shift();
+  while (isEmptyParagraph(content[content.length - 1])) content.pop();
+  return { ...doc, content };
+}
+
 /** Empty paragraphs at either end: the saved text is trimmed, so they are not kept, and do not count. */
 const trimEmpty = (html: string) => html.replace(/^(<p><\/p>)+|(<p><\/p>)+$/g, '');
 
@@ -275,7 +359,7 @@ function readsAs(editor: Editor, m: Manager, md: string, html: string): boolean 
 export function toMarkdown(editor: Editor): string {
   const m = editor.markdown as unknown as Manager | undefined;
   if (!m) return '';
-  const doc = editor.getJSON();
+  const doc = trimDoc(editor.getJSON());
   const light = tidy(serializeLight(m, doc));
   const html = trimEmpty(getHTMLFromFragment(editor.state.doc.content, editor.schema));
   if (readsAs(editor, m, light, html)) return light;
@@ -289,11 +373,11 @@ export function toMarkdown(editor: Editor): string {
  */
 export function draftMarkdown(editor: Editor): string {
   const m = editor.markdown as unknown as Manager | undefined;
-  return m ? tidy(serializeLight(m, editor.getJSON())) : '';
+  return m ? tidy(serializeLight(m, trimDoc(editor.getJSON()))) : '';
 }
 
 /** A fragment (a copied selection) as markdown, for pasting into plain text. */
 export function sliceToMarkdown(editor: Editor, content: JSONContent[]): string {
   const m = editor.markdown as unknown as Manager | undefined;
-  return m ? tidy(serializeLight(m, { type: 'doc', content })) : '';
+  return m ? tidy(serializeLight(m, trimDoc({ type: 'doc', content }))) : '';
 }

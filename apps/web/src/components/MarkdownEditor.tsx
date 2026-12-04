@@ -3,11 +3,12 @@ import { PluginKey, TextSelection, type EditorState } from '@tiptap/pm/state';
 import { EditorContent, useEditor, useEditorState } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type FocusEvent, type ReactNode, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import type { ActorRef } from '../api';
 import { keyHandler, useFocusLater } from '../hooks';
 import { isMac } from '../shortcuts';
 import { I, Icon } from './icons';
-import { briefExtensions, draftMarkdown, SAFE_URL, sliceToMarkdown, toMarkdown, type Names } from './markdownDoc';
+import { briefExtensions, draftMarkdown, EMAIL, SAFE_URL, sliceToMarkdown, toMarkdown, type Names } from './markdownDoc';
 
 export interface MarkdownEditorHandle {
   focus: (at?: 'start' | 'end') => void;
@@ -168,17 +169,23 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
 
   const onKeyDown = keyHandler<HTMLDivElement>({
     modEnter: () => {
-      settle();
       const p = live.current;
-      if (p.onModEnter) return void p.onModEnter();
-      // Submit the form around it, as a textarea would; prevented, so a form that listens for ⌘↵ does not too.
+      if (p.onModEnter) {
+        settle();
+        return void p.onModEnter();
+      }
+      // Submit the form around it, as a textarea would; prevented, so a form that listens for ⌘↵ does not too. The
+      // checked text is rendered first, so the form sends it rather than the quick reading.
+      flushSync(settle);
       const form = box.current?.closest('form');
       if (!form) return false;
       form.requestSubmit();
     },
     escape: () => {
-      if (!live.current.onEscape) return false;
-      live.current.onEscape();
+      if (live.current.onEscape) return void live.current.onEscape();
+      // Escape goes on to what holds the editor (a dialog keeps a draft): with the checked text.
+      flushSync(settle);
+      return false;
     },
     stopEscape: true,
   });
@@ -230,25 +237,30 @@ function useMarks(editor: Editor) {
       code: ed.isActive('code'),
       link: ed.isActive('link'),
       href: (ed.getAttributes('link').href as string | undefined) ?? '',
+      empty: ed.state.selection.empty,
     }),
   });
 }
 
-/** Where a text selection starts, on its first line: the toolbar sits above it and runs right, as text reads. */
+/** Where a text selection (or the caret) starts, on its first line: the toolbar sits above it and runs right, as text reads. */
 function selectionStart(editor: Editor) {
   const { selection } = editor.state;
-  if (!(selection instanceof TextSelection) || selection.empty) return null;
+  if (!(selection instanceof TextSelection)) return null;
   const at = editor.view.coordsAtPos(selection.from, 1);
   const rect = new DOMRect(at.left, at.top, 0, at.bottom - at.top);
   // The editor stands in for the selection's place in the page: what scrolls or clips it does the same to the selection.
   return { getBoundingClientRect: () => rect, getClientRects: () => [rect], contextElement: editor.view.dom };
 }
 
-/** Over a selection: bold, italic, strikethrough, code and a link. Its buttons keep the editor's focus and selection. */
+/**
+ * Over a selection: bold, italic, strikethrough, code and a link. Over the caret in a link: the link's own buttons, so
+ * the keyboard can open or change it (Tab reaches them). Its buttons keep the editor's focus and selection.
+ */
 function Toolbar({ editor, pluginKey }: { editor: Editor; pluginKey: PluginKey }) {
   const marks = useMarks(editor);
   const [linking, setLinking] = useState(false);
   const [href, setHref] = useState('');
+  const [refused, setRefused] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const focusLater = useFocusLater();
   const keep = (e: { preventDefault: () => void }) => e.preventDefault();
@@ -257,8 +269,10 @@ function Toolbar({ editor, pluginKey }: { editor: Editor; pluginKey: PluginKey }
   // Fixed, so a field that scrolls, or a dialog's scrolling body, neither cuts it off nor pushes it below the line. It
   // follows the text when anything scrolls (Tiptap only watches the window), and hides when the text scrolls away.
   const shown = useRef(false);
-  const shouldShow = useCallback(({ editor: ed, state, from, to }: { editor: Editor; state: EditorState; from: number; to: number }) =>
-    (ed.view.hasFocus() || linking) && !state.selection.empty && !ed.isActive('codeBlock') && !!state.doc.textBetween(from, to).trim(), [linking]);
+  const shouldShow = useCallback(({ editor: ed, state, from, to }: { editor: Editor; state: EditorState; from: number; to: number }) => {
+    if (!(ed.view.hasFocus() || linking) || ed.isActive('codeBlock')) return false;
+    return state.selection.empty ? ed.isActive('link') : !!state.doc.textBetween(from, to).trim();
+  }, [linking]);
   // Made once: Tiptap sends its options again whenever this object is new.
   const options = useMemo(() => ({
     strategy: 'fixed' as const, placement: 'top-start' as const, offset: 8, flip: true, shift: { padding: 8 }, hide: true,
@@ -274,14 +288,19 @@ function Toolbar({ editor, pluginKey }: { editor: Editor; pluginKey: PluginKey }
 
   const startLink = () => {
     setHref(marks.href);
+    setRefused(false);
     setLinking(true);
     focusLater(input, { select: true });
   };
   const applyLink = () => {
-    const url = href.trim();
+    const typed = href.trim();
+    // An email address mails; a bare address is a web page. `host:port` is not a scheme.
+    const url = !typed ? '' : EMAIL.test(typed) ? `mailto:${typed}` : /^[a-z][a-z0-9+.-]*:(?!\d)/i.test(typed) ? typed : `https://${typed}`;
+    // Only the links a brief can show: anything else stays in the field, marked, rather than doing nothing.
+    if (url && !SAFE_URL.test(url)) return void setRefused(true);
     const chain = editor.chain().focus().extendMarkRange('link');
     if (!url) chain.unsetLink().run();
-    else chain.setLink({ href: /^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}` }).run();
+    else chain.setLink({ href: url }).run();
     setLinking(false);
   };
 
@@ -298,16 +317,21 @@ function Toolbar({ editor, pluginKey }: { editor: Editor; pluginKey: PluginKey }
       {linking ? (
         <form className="mde-link" onSubmit={(e) => { e.preventDefault(); applyLink(); }}>
           <input ref={input} type="text" inputMode="url" aria-label="Link address" placeholder="Paste or type a link" value={href}
-            onChange={(e) => setHref(e.target.value)}
+            aria-invalid={refused || undefined} title={refused ? 'Use a web address (http or https) or an email address' : undefined}
+            onChange={(e) => { setHref(e.target.value); setRefused(false); }}
             onKeyDown={keyHandler({ escape: () => { setLinking(false); editor.commands.focus(); }, stopEscape: true })}
             onBlur={() => setLinking(false)} />
         </form>
       ) : (
         <>
-          {mark('bold', 'Bold (⌘B)', <b>B</b>, marks.bold, () => editor.chain().focus().toggleBold().run())}
-          {mark('italic', 'Italic (⌘I)', <i>I</i>, marks.italic, () => editor.chain().focus().toggleItalic().run())}
-          {mark('strike', 'Strikethrough (⌘⇧S)', <s>S</s>, marks.strike, () => editor.chain().focus().toggleStrike().run())}
-          {mark('code', 'Code (⌘E)', <Icon d={I.code} size={14} />, marks.code, () => editor.chain().focus().toggleCode().run())}
+          {!marks.empty && (
+            <>
+              {mark('bold', 'Bold (⌘B)', <b>B</b>, marks.bold, () => editor.chain().focus().toggleBold().run())}
+              {mark('italic', 'Italic (⌘I)', <i>I</i>, marks.italic, () => editor.chain().focus().toggleItalic().run())}
+              {mark('strike', 'Strikethrough (⌘⇧S)', <s>S</s>, marks.strike, () => editor.chain().focus().toggleStrike().run())}
+              {mark('code', 'Code (⌘E)', <Icon d={I.code} size={14} />, marks.code, () => editor.chain().focus().toggleCode().run())}
+            </>
+          )}
           {mark('link', marks.link ? 'Edit link' : 'Link', <Icon d={I.link} size={14} />, marks.link, startLink)}
           {marks.link && SAFE_URL.test(marks.href) && (
             <button type="button" className="mde-btn" aria-label="Open link" title={`Open link (${isMac ? '⌘' : 'Ctrl'}-click)`} onMouseDown={keep}

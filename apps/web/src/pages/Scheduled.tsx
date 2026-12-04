@@ -281,7 +281,7 @@ function ScheduleDialog({ schedule: existing, onClose }: { schedule: Schedule | 
         )}>
         <div className="stack-sm">
           <DocTitle data-autofocus aria-label="Title" placeholder="Weekly trend report" maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} />
-          <MarkdownField className="doc-body sf-brief" label="Brief" placeholder="The brief every run gets" value={form.description}
+          <MarkdownField className="doc-body sf-brief" label="Brief" placeholder="The brief every run gets" value={form.description} actors={actors}
             onChange={(description) => set({ description })} />
         </div>
 
