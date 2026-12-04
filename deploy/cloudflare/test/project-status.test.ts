@@ -123,7 +123,7 @@ describe('project status, dates and lead', () => {
     expect((await listed(ws, owner, kept)).lead).not.toBeNull();
   });
 
-  it('lets agents set status, dates and lead over MCP, but not rename', async () => {
+  it('lets agents set status, dates, lead and name over MCP', async () => {
     const { ws, owner, ownerActorId } = await bootstrap();
     const agent = await connectAgent(ws, owner, 'Claude');
     const { tool, mustTool } = await mcpClient(ws, agent.token);
@@ -136,9 +136,9 @@ describe('project status, dates and lead', () => {
 
     expect((await tool('update_project', { projectId: made.id, leadId: 'nobody-here' })).isError).toBe(true);
     expect((await tool('update_project', { projectId: made.id, status: 'paused' })).isError).toBe(true);
-    // Renaming is for people: the tool does not take a name, and the API refuses agents that send one.
-    await mustTool('update_project', { projectId: made.id, name: 'Renamed' } as any);
-    expect((await listed(ws, owner, made.id)).name).toBe('Burton audit');
+    // An agent does what its person can, renaming included.
+    await mustTool('update_project', { projectId: made.id, name: 'Burton audit, phase 2' });
+    expect((await listed(ws, owner, made.id)).name).toBe('Burton audit, phase 2');
 
     await mustTool('update_project', { projectId: made.id, status: 'completed' });
     expect((await mustTool('list_projects')).items.find((x: any) => x.id === made.id).status).toBe('completed');

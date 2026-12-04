@@ -1,7 +1,7 @@
-import { McpServer, ProtocolError } from '@modelcontextprotocol/server';
+import { CLIENT_CAPABILITIES_META_KEY, inputRequired, inputResponse, McpServer, ProtocolError, type ServerContext } from '@modelcontextprotocol/server';
 import { z, ZodError } from 'zod';
 import {
-  agents, comments, Core, HelmspaceError, events, files, inbox, labels, people, projects, RPC, schedules, schemas as s, tasks, type Principal,
+  agents, comments, Core, HelmspaceError, events, files, github, inbox, labels, people, projects, RPC, schedules, schemas as s, shares, tasks, type Principal,
 } from '@helmspace/core';
 
 /** On every tool: which of the connection's agents is calling. */
@@ -17,7 +17,10 @@ Several agents can share one connection. If your instructions say "In Helmspace 
 Mention someone in a comment with @[actor:<actorId>] (ids from list_actors). Mark inbox items you handled with mark_read.
 When you open a pull request for a task, put the task's ref (e.g. MKT-12) in its title or branch name, or post the PR's link in a comment: Helmspace links it to the task (get_task lists it under github), and if the workspace connected GitHub, the task is marked done when the PR merges.
 Attach files with attach_file (base64, up to about 5 MB, works from any environment), attach_from_url (Helmspace downloads a public URL), or for big files request_upload, then the bytes (PUT to the upload URL, or base64 chunks with upload_chunk if your environment can't reach Helmspace directly), then finalize_upload.
-Helmspace offers MCP Events (task.assigned, task.mentioned, task.commented, review.answered). If your app can subscribe to events, subscribing to task.assigned means new work reaches you without anyone prompting you.`;
+Helmspace offers MCP Events (task.assigned, task.mentioned, task.commented, review.answered). If your app can subscribe to events, subscribing to task.assigned means new work reaches you without anyone prompting you.
+You work for your person (the member who connected you) and can do what they can: tasks, projects, labels, schedules, who sees what. Only workspace admin (members, invites, connections, settings) is left to the app.
+A few steps are a person's own: ticking their acceptance criteria, closing or archiving a task past them, answering a raised hand (add_comment with answer, or start_task). Take them only when your person asks: Helmspace then asks them to confirm in their chat app. If it can't, it tells you so with a link: give your person that link.
+Tasks and projects carry a url. Whenever someone needs to look at or do something in Helmspace, give them the link.`;
 
 type Handler<I> = (core: Core, p: Principal, input: I) => Promise<unknown>;
 
@@ -30,6 +33,21 @@ function result(value: unknown) {
   const structured = value === undefined || value === null ? { ok: true } : Array.isArray(value) ? { items: value } : (value as Record<string, unknown>);
   return { content: [{ type: 'text' as const, text: JSON.stringify(structured, null, 2) }], structuredContent: structured };
 }
+
+/** Their chat app can show a form to the person (MCP elicitation, protocol 2026-07-28): asked per request. */
+function canAsk(ctx: ServerContext | undefined): boolean {
+  const envelope = ctx?.mcpReq.envelope as Record<string, unknown> | undefined;
+  const caps = envelope?.[CLIENT_CAPABILITIES_META_KEY] as { elicitation?: { form?: object; url?: object } } | undefined;
+  const e = caps?.elicitation;
+  return !!e && (!!e.form || !e.url);
+}
+
+const CONFIRM = 'confirm';
+const CONFIRM_SCHEMA = {
+  type: 'object' as const,
+  properties: { confirm: { type: 'boolean' as const, title: 'Yes, do this', default: true } },
+  required: ['confirm'],
+};
 
 function failure(e: unknown) {
   const message =
@@ -65,10 +83,31 @@ export function buildMcpServer(core: Core, p: Principal): McpServer {
         inputSchema: inputSchema.extend(AGENT_FIELD),
         annotations: { readOnlyHint: !!hints.readOnly, destructiveHint: !!hints.destructive, idempotentHint: !!hints.idempotent || !!hints.readOnly, openWorldHint: !!hints.openWorld },
       },
-      (async ({ agent, ...input }: z.infer<S> & { agent?: string }) => {
+      (async ({ agent, ...input }: z.infer<S> & { agent?: string }, ctx?: ServerContext) => {
         try {
-          const out = await run(core, await agents.asAgent(core, p, agent), input as z.infer<S>);
-          return out instanceof Prebuilt ? out.value : result(out);
+          const caller = await agents.asAgent(core, p, agent);
+          // A step that is for the agent's person (core's needsPerson): their chat app asks them, and the call comes back
+          // with their answer. The agent never sees the form, so it cannot answer it; an app that answers on its own
+          // is the person's choice of app, as with any approval prompt.
+          const answer = inputResponse(ctx?.mcpReq.inputResponses, CONFIRM);
+          const confirmed = answer.kind === 'elicit' && answer.action === 'accept' && answer.content?.confirm !== false;
+          try {
+            const out = await run(core, confirmed ? { ...caller, confirmed: true } : caller, input as z.infer<S>);
+            return out instanceof Prebuilt ? out.value : result(out);
+          } catch (e) {
+            const ask = e instanceof HelmspaceError && typeof e.details?.confirm === 'string' ? e : null;
+            if (!ask) throw e;
+            const url = String(ask.details!.url);
+            if (answer.kind === 'elicit') {
+              return failure(new HelmspaceError('review_required', answer.action === 'decline'
+                ? `Your person said no to: ${ask.details!.confirm}`
+                : `Your person did not answer. Ask them in the chat, or give them this link: ${url}`, { url }));
+            }
+            if (!canAsk(ctx)) throw e;
+            return inputRequired({
+              inputRequests: { [CONFIRM]: inputRequired.elicit({ message: String(ask.details!.confirm), requestedSchema: CONFIRM_SCHEMA }) },
+            });
+          }
         } catch (e) {
           return failure(e);
         }
@@ -91,12 +130,12 @@ export function buildMcpServer(core: Core, p: Principal): McpServer {
   tool('create_subtask', 'Create a sub-task under a task.', s.createSubtaskInput, (c, pr, i) => tasks.createTask(c, pr, i));
   tool('assign_task', 'Add assignees: people, or agents that work for the same person as you (the member who connected you). Other people\'s agents are reached by assigning their person.', s.assignInput, (c, pr, i) => tasks.assign(c, pr, i), { idempotent: true });
   tool('unassign_task', 'Remove assignees.', s.assignInput, (c, pr, i) => tasks.unassign(c, pr, i), { destructive: true, idempotent: true });
-  tool('archive_task', 'Archive (or unarchive) a task. Not while it waits for a person: a raised hand or a person\'s criterion still open.', s.archiveTaskInput, (c, pr, i) => tasks.archiveTask(c, pr, i), { destructive: true, idempotent: true });
-  tool('set_criterion', 'Add an acceptance criterion, change or remove one, or mark one met/unmet. Criteria owned by a person are theirs to check: you cannot tick, change or remove them, and you cannot close the task while one is open; use request_review.', s.criterionInput, (c, pr, i) => tasks.setCriterion(c, pr, i));
+  tool('archive_task', 'Archive (or unarchive) a task. One that waits for a person (a raised hand, or their criterion open) needs your person to confirm.', s.archiveTaskInput, (c, pr, i) => tasks.archiveTask(c, pr, i), { destructive: true, idempotent: true });
+  tool('set_criterion', 'Add an acceptance criterion, change or remove one, or mark one met/unmet. Criteria owned by a person are theirs: when your person asks you to tick or change theirs, they confirm it in their chat app. Someone else\'s criteria, and closing past them, wait for that person; use request_review.', s.criterionInput, (c, pr, i) => tasks.setCriterion(c, pr, i));
   tool('request_review', 'Raise a hand: move the task to Needs attention with a message for people.', s.requestReviewInput, (c, pr, i) => tasks.requestReview(c, pr, i));
-  tool('start_task', 'Say you are working on a task now: it moves to Running, with an optional one-line note. Call it before you work a task. A task waiting for a person (needs_attention) stays with them.', s.startTaskInput, (c, pr, i) => tasks.startTask(c, pr, i), { idempotent: true });
+  tool('start_task', 'Say you are working on a task now: it moves to Running, with an optional one-line note. Call it before you work a task. A task waiting for a person (needs_attention) stays with them, unless your person says to go ahead (they confirm it).', s.startTaskInput, (c, pr, i) => tasks.startTask(c, pr, i), { idempotent: true });
   tool('complete_task', 'Mark a task done, optionally with a summary comment.', s.completeTaskInput, (c, pr, i) => tasks.completeTask(c, pr, i));
-  tool('add_comment', 'Post a comment (markdown) with optional attachments and a page anchor.', s.addCommentInput, (c, pr, i) => comments.addComment(c, pr, i));
+  tool('add_comment', 'Post a comment (markdown) with optional attachments and a page anchor. With answer: true on a task waiting for a person, it is your person\'s answer (they confirm it) and sends the task back to work.', s.addCommentInput, (c, pr, i) => comments.addComment(c, pr, i));
   tool('edit_comment', 'Edit one of your comments.', s.editCommentInput, (c, pr, i) => comments.editComment(c, pr, i), { idempotent: true });
   tool('delete_comment', 'Delete one of your comments.', s.deleteCommentInput, (c, pr, i) => comments.deleteComment(c, pr, i), { destructive: true, idempotent: true });
   tool('attach_file', 'Attach a file sent as base64, up to about 5 MB. Works from any environment.', s.attachFileInput, (c, pr, i) => files.attachFile(c, pr, i));
@@ -118,14 +157,22 @@ export function buildMcpServer(core: Core, p: Principal): McpServer {
   tool('list_actors', 'People, and the agents you can assign (those that work for the same person as you), with their actor ids. An agent\'s ownerId is the person it works for.', empty, (c, pr) => people.listActors(c, pr), { readOnly: true });
   tool('list_projects', 'Projects you can see, completed and canceled ones included, with status, start and target dates, lead, and progress (done and total top-level tasks; canceled ones not counted). A private project shows only to its members, and its tasks only to them and their agents; you see what your person sees.', empty, (c, pr) => projects.listProjects(c, pr), { readOnly: true });
   tool('get_project', "A project with its brief (goals and context for the work in it), status, dates, lead and progress.", s.projectIdInput, (c, pr, i) => projects.getProject(c, pr, i.projectId), { readOnly: true });
-  tool('create_project', 'Create a project, open to everyone in the workspace, optionally with a brief, a status, start and target dates and a lead. Only people can make a private one.', s.createProjectInput, (c, pr, i) => projects.createProject(c, pr, i));
-  tool('update_project', "Change a project's status, start or target date, or lead; only the fields you give change. Renaming, the brief, archiving and who can see it are for people.", s.updateProjectPlanInput, (c, pr, { projectId, ...i }) => projects.updateProject(c, pr, projectId, i), { idempotent: true });
+  tool('create_project', 'Create a project, open to everyone in the workspace or private (only its members and their agents see it; your person is in it), optionally with a brief, a status, start and target dates and a lead.', s.createProjectInput, (c, pr, i) => projects.createProject(c, pr, i));
+  tool('update_project', "Change a project: name, color, icon, brief (description), status, start or target date, lead, archived, or who can see it (private: true keeps the people working in it; false opens it to everyone). Only the fields you give change.", s.updateProjectToolInput, (c, pr, { projectId, ...i }) => projects.updateProject(c, pr, projectId, i), { idempotent: true });
+  tool('add_project_members', 'Add people to a private project; their agents come with them.', s.projectMembersToolInput, (c, pr, { projectId, ...i }) => projects.addProjectMembers(c, pr, projectId, i), { idempotent: true });
+  tool('remove_project_member', 'Take a person out of a private project. They and their agents come off its open tasks and schedules.', s.removeProjectMemberInput, (c, pr, i) => projects.removeProjectMember(c, pr, i.projectId, i.actorId), { destructive: true, idempotent: true });
   tool('list_labels', 'Labels in the workspace.', empty, (c, pr) => labels.listLabels(c, pr), { readOnly: true });
   tool('create_label', 'Create a label.', s.createLabelInput, (c, pr, i) => labels.createLabel(c, pr, i));
+  tool('update_label', 'Rename or recolor a label, or archive it (archived: true).', s.updateLabelToolInput, (c, pr, { labelId, ...i }) => labels.updateLabel(c, pr, labelId, i), { idempotent: true });
+  tool('set_task_access', "A task in a private project: open it and its sub-tasks to everyone in the workspace, or close it to the project's members again.", s.taskAccessInput, (c, pr, i) => shares.setOpen(c, pr, i.taskId, i.open), { idempotent: true });
+  tool('share_task', 'Make a public read-only link to a task and its sub-tasks: anyone with it sees the brief, criteria, files and conversation without signing in. Only when your person asks for one.', taskOnly, (c, pr, i) => shares.share(c, pr, i.taskId), { idempotent: true, openWorld: true });
+  tool('unshare_task', "Turn a task's public link off. It stops working at once.", taskOnly, (c, pr, i) => shares.unshare(c, pr, i.taskId), { destructive: true, idempotent: true });
+  tool('unlink_github', 'Take a linked pull request or issue off a task.', s.unlinkGithubInput, (c, pr, i) => github.unlink(c, pr, i.taskId, i.linkId), { destructive: true, idempotent: true });
   tool('list_schedules', 'Scheduled tasks (repeating and one-time).', empty, (c, pr) => schedules.listSchedules(c, pr), { readOnly: true });
   tool('create_schedule', 'Schedule a task: repeating (RRULE without DTSTART, e.g. FREQ=WEEKLY;BYDAY=MO;BYHOUR=9;BYMINUTE=0) or one-time (runOnceAt). Set timezone (IANA, e.g. America/New_York); it defaults to UTC. Give BYHOUR and BYMINUTE, or it runs at the minute the rule was set. At most hourly. Needs the schedules:write scope.', s.createScheduleInput, (c, pr, i) => schedules.createSchedule(c, pr, i));
   tool('update_schedule', 'Change a schedule: only the fields you give change. paused: true pauses it, paused: false resumes it. rrule and runOnceAt are mutually exclusive: giving one makes the schedule repeating or one-time. Needs the schedules:write scope.', s.updateScheduleInput, (c, pr, i) => schedules.updateSchedule(c, pr, i));
   tool('delete_schedule', 'Delete a schedule. Needs the schedules:write scope.', s.scheduleIdInput, (c, pr, i) => schedules.deleteSchedule(c, pr, i), { destructive: true, idempotent: true });
+  tool('run_schedule', 'Run a schedule now: it creates its task, and its next run stays as it was. Needs the schedules:write scope.', s.scheduleIdInput, (c, pr, i) => schedules.runScheduleNow(c, pr, i));
 
   return server;
 }

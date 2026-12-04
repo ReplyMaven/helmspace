@@ -113,6 +113,13 @@ export class Core {
     return parseSettings(ws.settings);
   }
 
+  /** The workspace's address in the app (https://…/w/acme): tasks and projects link under it. */
+  async appUrl(workspaceId: string): Promise<string> {
+    const ws = await this.k.selectFrom('workspaces').select('slug').where('id', '=', workspaceId).executeTakeFirst();
+    if (!ws) throw notFound('Workspace');
+    return `${this.ports.config.publicUrl}/w/${ws.slug}`;
+  }
+
   /** Loads a task in the principal's workspace that they can see, or throws not_found (also for a private project they are not in). */
   async task(p: Principal, taskId: string): Promise<TasksTable> {
     let q = this.k.selectFrom('tasks').selectAll().where('workspace_id', '=', p.workspaceId).where(canSee(viewerOf(p)));

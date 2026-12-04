@@ -37,6 +37,8 @@ export interface TaskSummary {
   completedAt: number | null;
   archived: boolean;
   sortKey: string;
+  /** The task in the app, to hand to a person. */
+  url: string;
 }
 
 export interface Criterion {
@@ -110,8 +112,9 @@ export async function taskSummaries(core: Core, workspaceId: string, tasks: Task
   if (tasks.length === 0) return [];
   const ids = tasks.map((t) => t.id);
   const parts = chunks(ids);
-  const [settings, actors, assignees, labels] = await Promise.all([
+  const [settings, base, actors, assignees, labels] = await Promise.all([
     core.settings(workspaceId),
+    core.appUrl(workspaceId),
     actorMap(core, workspaceId),
     Promise.all(parts.map((part) => core.k.selectFrom('task_assignees').select(['task_id', 'actor_id', 'assigned_at']).where('task_id', 'in', part).execute()))
       .then((rows) => rows.flat().sort((a, b) => a.assigned_at - b.assigned_at)),
@@ -140,6 +143,7 @@ export async function taskSummaries(core: Core, workspaceId: string, tasks: Task
     completedAt: t.completed_at,
     archived: t.archived_at !== null,
     sortKey: t.sort_key,
+    url: `${base}/t/${settings.key}-${t.number}`,
   }));
 }
 
@@ -159,4 +163,11 @@ export function attachmentView(
     commentId: a.comment_id,
     url,
   };
+}
+
+/** A task's ref (MKT-12) and its address in the app, for messages that send a person to it. */
+export async function taskLink(core: Core, task: Pick<TasksTable, 'workspace_id' | 'number' | 'title'>): Promise<{ ref: string; url: string; name: string }> {
+  const [settings, base] = await Promise.all([core.settings(task.workspace_id), core.appUrl(task.workspace_id)]);
+  const ref = `${settings.key}-${task.number}`;
+  return { ref, url: `${base}/t/${ref}`, name: `${ref} “${task.title}”` };
 }

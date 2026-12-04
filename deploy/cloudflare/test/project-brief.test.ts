@@ -4,7 +4,7 @@ import { bootstrap, call, connectAgent, mcpClient, ok, signIn } from './helpers'
 const BRIEF = '## Goal\nShip the spring launch by **May 1**.\n\nTone: plain, no hype.';
 
 describe('project brief', () => {
-  it('is written on create, edited by people, and read with the project and its tasks', async () => {
+  it('is written on create, edited by people and their agents, and read with the project and its tasks', async () => {
     const { ws, owner } = await bootstrap();
     const made = await ok(`/api/w/${ws}/projects`, { token: owner, body: { name: 'Spring launch', description: `${BRIEF}\n\n` } });
     expect(made.description).toBe(BRIEF);
@@ -21,13 +21,13 @@ describe('project brief', () => {
     const loose = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'No project' } });
     expect((await ok(`/api/w/${ws}/tasks/${loose.ref}`, { token: owner })).project).toBeNull();
 
-    // Agents read it with get_project and get_task, and can write one on a project they create, but not rewrite it.
+    // Agents read it with get_project and get_task, and write or rewrite it as their person could.
     const agent = await mcpClient(ws, (await connectAgent(ws, owner, 'Claude')).token);
     expect(await agent.mustTool('get_project', { projectId: made.id })).toMatchObject({ description: 'Ship by May 8.' });
     expect((await agent.mustTool('get_task', { taskId: task.ref })).project).toMatchObject({ description: 'Ship by May 8.' });
     expect(await agent.mustTool('create_project', { name: 'Research', description: 'Find 10 competitors.' })).toMatchObject({ description: 'Find 10 competitors.' });
-    await agent.tool('update_project', { projectId: made.id, description: 'Rewritten' });
-    expect((await ok(`/api/w/${ws}/projects/${made.id}`, { token: owner })).description).toBe('Ship by May 8.');
+    await agent.mustTool('update_project', { projectId: made.id, description: 'Ship by May 15.' });
+    expect((await ok(`/api/w/${ws}/projects/${made.id}`, { token: owner })).description).toBe('Ship by May 15.');
 
     // The activity log notes the change without copying the text.
     const feed = await agent.mustTool('get_updates', { since: 0 });

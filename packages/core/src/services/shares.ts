@@ -11,7 +11,7 @@ import { sql } from 'kysely';
 import type { TaskStatus, TasksTable } from '@helmspace/db';
 import type { Core } from '../core';
 import { forbidden, invalid, notFound } from '../errors';
-import { requireUser, type Principal } from '../principal';
+import { requirePerson, requireScope, type Principal } from '../principal';
 import { chunks, ipBucket, parseJson, randomToken, sha256 } from '../util';
 import { projectAccess } from './access';
 import { avatarUrl } from './avatars';
@@ -57,9 +57,10 @@ export async function sharedThrough(core: Core, task: Pick<TasksTable, 'id' | 'p
   return hit ? { taskId: hit.id, number: hit.number } : null;
 }
 
-/** Makes the task's public link, or returns the one it has. People only. */
+/** Makes the task's public link, or returns the one it has. */
 export async function share(core: Core, p: Principal, taskId: string): Promise<ShareView> {
-  requireUser(p);
+  requirePerson(p);
+  requireScope(p, 'tasks:write');
   const task = await core.task(p, taskId);
   if (!(await core.settings(p.workspaceId)).publicLinks) throw forbidden('Public links are turned off for this workspace');
   const actors = await actorMap(core, p.workspaceId);
@@ -79,7 +80,8 @@ export async function share(core: Core, p: Principal, taskId: string): Promise<S
 
 /** Turns the task's public link off. The link stops working at once; sharing again makes a new one. */
 export async function unshare(core: Core, p: Principal, taskId: string): Promise<void> {
-  requireUser(p);
+  requirePerson(p);
+  requireScope(p, 'tasks:write');
   const task = await core.task(p, taskId);
   const row = await core.k.selectFrom('task_shares').select('task_id').where('task_id', '=', task.id).executeTakeFirst();
   if (!row) return;
@@ -97,15 +99,16 @@ export async function openThrough(core: Core, task: Pick<TasksTable, 'parent_tas
 
 /**
  * Opens a task in a private project, and every sub-task under it, to everyone in the workspace, or closes it to the
- * project's members again. Its members decide: who can see work is for people, and only they can see it to begin with.
+ * project's members again. Its members decide (or their agents, for them): only they can see it to begin with.
  * New sub-tasks of an open task are open too; moving it to another project closes it.
  */
 export async function setOpen(core: Core, p: Principal, taskId: string, open: boolean): Promise<void> {
-  requireUser(p);
+  const person = requirePerson(p);
+  requireScope(p, 'tasks:write');
   const task = await core.task(p, taskId);
   const project = task.project_id ? await projectAccess(core, p.workspaceId, task.project_id) : null;
   if (!project?.private) throw invalid('Everyone in the workspace can already see this task.');
-  if (!project.members.has(p.userId!)) throw forbidden(`Only members of ${project.name} can change who sees its tasks.`);
+  if (!project.members.has(person)) throw forbidden(`Only members of ${project.name} can change who sees its tasks.`);
   if (!open && task.parent_task_id) {
     const through = await openThrough(core, task);
     if (through) throw invalid(`It is open because its parent task is. Close ${(await core.settings(p.workspaceId)).key}-${through.number} instead.`);

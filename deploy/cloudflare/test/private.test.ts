@@ -159,15 +159,11 @@ describe('private projects', () => {
     expect((await call(`/api/w/${ws}/tasks/${post.ref}`, { token: sam })).status).toBe(200);
   });
 
-  it('an agent cannot move a task out of a private project; a person can', async () => {
+  it("a member's agent moves a task out of a private project, as its person could", async () => {
     const { ws, sam, rebrand } = await team();
-    const agent = await connectAgent(ws, sam, 'Sam Claude');
-    const mcp = await mcpClient(ws, agent.token);
+    const mcp = await mcpClient(ws, (await connectAgent(ws, sam, 'Sam Claude')).token);
     const draft = await mcp.mustTool('create_task', { title: 'Draft names', projectId: rebrand.id });
-    const moved = await mcp.tool('update_task', { taskId: draft.ref, projectId: null });
-    expect(moved.isError).toBe(true);
-    expect(moved.text).toMatch(/Only a person can move a task out of a private project/);
-    await ok(`/api/w/${ws}/tasks/${draft.id}`, { method: 'PATCH', token: sam, body: { projectId: null } });
+    expect(await mcp.mustTool('update_task', { taskId: draft.ref, projectId: null })).toMatchObject({ projectId: null });
   });
 
   it("only the project's people move a task out of a private project, even one opened to the workspace", async () => {
@@ -177,6 +173,9 @@ describe('private projects', () => {
     // Dana can see it, but where it lives is for the project's people to decide.
     const moved = await call(`/api/w/${ws}/tasks/${secret.id}`, { method: 'PATCH', token: dana, body: { projectId: null } });
     expect([moved.status, moved.json.error.message]).toEqual([403, 'Only members of the private project can move this task out of it']);
+    // Nor can her agent.
+    const danaClaude = await mcpClient(ws, (await connectAgent(ws, dana, 'Claude')).token);
+    expect((await danaClaude.tool('update_task', { taskId: secret.id, projectId: null })).text).toBe('forbidden: Only members of the private project can move this task out of it');
     await ok(`/api/w/${ws}/tasks/${secret.id}`, { method: 'PATCH', token: sam, body: { projectId: null } });
   });
 

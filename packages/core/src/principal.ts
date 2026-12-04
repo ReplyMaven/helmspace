@@ -18,6 +18,11 @@ export interface Principal {
   /** Role of the person, or of the member who approved the agent. */
   role: Role;
   scopes: Scope[];
+  /**
+   * For an agent: its person confirmed this call in their chat app (an MCP elicitation they answered, not the agent),
+   * so a step that is for a person counts as theirs.
+   */
+  confirmed?: boolean;
 }
 
 export function requireScope(p: Principal, scope: Scope): void {
@@ -26,6 +31,23 @@ export function requireScope(p: Principal, scope: Scope): void {
 
 export function isAdmin(p: Pick<Principal, 'kind' | 'role'>): boolean {
   return p.kind === 'user' && (p.role === 'owner' || p.role === 'admin');
+}
+
+/** The person acting: a member, or for an agent, the member who connected it. Agents act with their person's rights. */
+export function personOf(p: Principal): string | undefined {
+  return p.kind === 'user' ? p.userId : p.kind === 'agent' ? p.ownerUserId : undefined;
+}
+
+/** A person, or an agent acting for one (never the system). Returns the person's user id. */
+export function requirePerson(p: Principal): string {
+  const id = personOf(p);
+  if (!id) throw new HelmspaceError('forbidden', 'Only people and their agents can do this');
+  return id;
+}
+
+/** A person, or an agent whose person confirmed this call: what it does counts as theirs (answering a raised hand). */
+export function actsAsPerson(p: Principal): boolean {
+  return p.kind === 'user' || (p.kind === 'agent' && !!p.confirmed);
 }
 
 export function requireUser(p: Principal): void {

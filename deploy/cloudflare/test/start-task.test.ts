@@ -21,7 +21,8 @@ describe('start_task', () => {
     await mustTool('request_review', { taskId: task.ref, message: 'Which hook?' });
     const res = await client.callTool({ name: 'start_task', arguments: { taskId: task.ref } }) as any;
     expect(res.isError).toBe(true);
-    expect(res.content[0].text).toMatch(/^review_required: This task is waiting for a person/);
+    // Its person confirms sending it back (in their chat app); an app that can't ask gets the link to hand them.
+    expect(res.content[0].text).toMatch(/^review_required: Send [A-Z]+-\d+ “.+” back to work\? It is waiting for a person to answer\. This is for your person to confirm: ask them, or give them this link: http\S+\/t\/[A-Z]+-\d+$/);
 
     // Any task its person can see, not only its own.
     const other = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Not assigned to it' } });
