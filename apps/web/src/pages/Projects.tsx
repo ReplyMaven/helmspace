@@ -1,10 +1,9 @@
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { api, wsPath, type Project, type ProjectStatus } from '../api';
 import { Avatar } from '../components/Avatar';
 import { Group } from '../components/Group';
 import { I } from '../components/icons';
-import { ProjectAccessMenu } from '../components/ProjectAccess';
 import { ProjectIcon, ProjectIconPicker, ProjectMark } from '../components/ProjectIcon';
 import { isClosed, isLate, PROJECT_STATUS, PROJECT_STATUS_ORDER, ProgressRing, ProjectStatusIcon } from '../components/ProjectStatus';
 import { RowMenu } from '../components/RowMenu';
@@ -12,7 +11,7 @@ import { PageHeader, useShell } from '../components/Shell';
 import { canOpen, useProjects, useWs } from '../data';
 import { useInlineEdit, useNamedEdits, useOptimisticSave, useQueryView, useSessionState, useWsAction } from '../hooks';
 import { shortDate } from '../lib';
-import { Button, Empty, ListRow, LoadError, MenuItem, MenuSep, Popover, PrivateMark, Skel, SkeletonRows, TextInput } from '../ui';
+import { Button, Empty, ListRow, LoadError, MenuItem, MenuSep, PrivateMark, Skel, SkeletonRows, TextInput } from '../ui';
 import { TabTitle } from '../components/Meta';
 
 type GroupKey = ProjectStatus | 'archived';
@@ -80,8 +79,7 @@ export function ProjectsPage() {
 
 function ProjectRow({ project: p, named }: { project: Project; named: Named }) {
   const { ws } = useWs();
-  const [access, setAccess] = useState(false);
-  const menu = useRef<HTMLSpanElement>(null);
+  const shell = useShell();
   const action = useWsAction();
   // The name a rename tried, for the message when another project already has it.
   const tried = useRef('');
@@ -136,12 +134,12 @@ function ProjectRow({ project: p, named }: { project: Project; named: Named }) {
       <span className="pl-progress">
         {member && <><ProgressRing progress={progress} size={12} /><span>{progress.done} of {progress.total}<span className="sr"> done</span></span></>}
       </span>
-      <span ref={menu} className="pl-menu">
+      <span className="pl-menu">
         <RowMenu label={`Options for ${p.name}`}>
           {(close) => member ? (
             <>
+              {!archived && <MenuItem label="Settings…" onSelect={() => { close(); shell.projectSettings(p.id); }} />}
               <MenuItem label="Rename" onSelect={() => { close(); name.start('all'); }} />
-              {!archived && <MenuItem label="Who can see it" onSelect={() => { close(); setAccess(true); }} />}
               <MenuSep />
               {archived
                 ? <MenuItem label="Restore" onSelect={() => { close(); archive(false); }} />
@@ -152,9 +150,6 @@ function ProjectRow({ project: p, named }: { project: Project; named: Named }) {
           )}
         </RowMenu>
       </span>
-      <Popover anchor={menu} open={access} onClose={() => setAccess(false)} label={`Who can see ${p.name}`} width={380} maxWidth={380} align="end">
-        <ProjectAccessMenu project={p} />
-      </Popover>
     </ListRow>
   );
 }

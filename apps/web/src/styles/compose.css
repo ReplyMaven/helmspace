@@ -71,7 +71,7 @@
 .menu-item.rail::before { content: ''; position: absolute; left: 17.5px; top: 0; bottom: 0; width: 1px; background: var(--line-strong); }
 .menu-item.rail.last::before { bottom: 50%; }
 /* A quieter row at the end of a menu: Connect an agent, the current choice before it opens. */
-.menu-item:is(.pk-quiet, .pa-quiet) { color: var(--text-3); }
+.menu-item.pk-quiet { color: var(--text-3); }
 
 /* Colours: round swatches, the picked one ringed. */
 .cp-swatches { display: flex; flex-wrap: wrap; gap: 10px; padding: 2px; }
@@ -99,10 +99,9 @@
 .switch.pi-follow { width: auto; height: 24px; gap: 8px; padding: 0 0 0 6px; border-radius: var(--r); color: var(--text-3); font: inherit; font-size: var(--fs-sm); }
 .switch.pi-follow:hover { color: var(--text); }
 
-/* Private projects: sidebar lock, access menu, new-project access, move prompt */
-.pa-btn { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 28px; margin-left: 2px; padding: 0 8px 0 7px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-3); cursor: pointer; }
-.pa-btn:hover, .pa-btn[aria-expanded='true'] { background: var(--bg-chip); color: var(--text-2); }
-/* Members, in a popover or a dialog: their rows fill as menu rows do. */
+/* Private projects: who can see it (New project, Project settings), the move prompt. The gear in a project's header. */
+.icon-btn.hdr-gear { margin-left: 2px; color: var(--text-3); }
+/* Members, in a dialog: their rows fill as menu rows do. */
 .pa-people { --hover: var(--hover-raised); display: flex; flex-direction: column; }
 /* Set off from the name and brief by a rule, as the schedule form's sections are. Its rows' fills reach 8px past the
    text column, so the label, the icons and the name above all start on one line. */
@@ -115,8 +114,10 @@
 .mv-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: var(--fs-md); font-weight: 500; color: var(--text); }
 .mv-faces { display: inline-flex; gap: 4px; flex: none; }
 
-/* The New project dialog: the icon sits above the name, flush with it, and the brief grows with what is typed. */
+/* New project and Project settings: the icon sits above the name, flush with it, and the brief grows with what is typed. */
 .icon-btn.np-icon { width: 32px; height: 32px; margin-bottom: 4px; border-radius: var(--r-md); background: var(--bg-field); }
+/* A long brief scrolls in its own box, so who can see it stays in view; the project page has room for the whole. */
+.doc-body.np-brief { max-height: min(40vh, 180px); }
 
 /* Phones */
 @media (max-width: 760px) {

@@ -19,6 +19,19 @@
 .nav-item .count { color: var(--text-4); font-size: var(--fs-sm); font-weight: 400; }
 .nav-item .count.attn { color: var(--attention-text); }
 button.nav-item { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+/* A place with a control of its own (a project's gear). The control takes the count's place while the row is hovered
+   or has keyboard focus, so the row never shifts; the name ends sooner to make room. Touch screens have no hover, so
+   there the control is left out and lives on the place's own page. */
+.nav-row { position: relative; }
+.nav-action { position: absolute; top: 50%; right: 3px; display: flex; opacity: 0; transform: translateY(-50%); }
+@media (hover: hover) {
+  .nav-row:is(:hover, :has(:focus-visible)) .nav-action { opacity: 1; }
+  .nav-row:is(:hover, :has(:focus-visible)) > .nav-item { padding-right: 32px; }
+  .nav-row:is(:hover, :has(:focus-visible)) > .nav-item .count { display: none; }
+  /* The pointer on the control leaves the link, but the row stays lit. */
+  .nav-row:hover > .nav-item:not(.active) { background: var(--bg-hover-2); color: var(--text); }
+}
+@media (hover: none) { .nav-action { display: none; } }
 
 /* A logo or photo beside its Add, Change and Remove buttons */
 .img-pick { display: flex; align-items: center; gap: 16px; }

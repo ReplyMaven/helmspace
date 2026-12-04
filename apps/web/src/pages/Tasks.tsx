@@ -13,10 +13,9 @@ import { useMenuSearch, useQueryView, useSessionState } from '../hooks';
 import { focusRow, rowsOf, taskNav, useHotkeys, useRowKeys } from '../shortcuts';
 import { toast } from '../toast';
 import {
-  Button, DateMenu, Empty, LinkButton, ListRow, LoadError, MenuEmpty, MenuHeading, MenuItem, MenuList, MenuSep, Popover, RemovableChip, SearchField, Skel,
+  Button, DateMenu, Empty, IconButton, LinkButton, ListRow, LoadError, MenuEmpty, MenuHeading, MenuItem, MenuList, MenuSep, Popover, RemovableChip, SearchField, Skel,
   SkeletonRows, usePopover,
 } from '../ui';
-import { ProjectAccessButton } from '../components/ProjectAccess';
 import { ProjectIcon, ProjectMark } from '../components/ProjectIcon';
 import { ProjectBrief, ProjectProperties } from '../components/ProjectProperties';
 import { HeaderActions, PageHeader, useNewTaskHere, useShell } from '../components/Shell';
@@ -29,6 +28,7 @@ type Patch = Record<string, string>;
 
 export function TasksPage({ view }: { view: View }) {
   const { ws } = useWs();
+  const shell = useShell();
   const { projectId } = useParams();
   const [params, setParams] = useSearchParams();
   const projects = useProjects(ws).data ?? [];
@@ -79,7 +79,9 @@ export function TasksPage({ view }: { view: View }) {
       <PageHeader
         title={title}
         icon={view === 'project' && project ? <ProjectMark project={project} size={14} /> : undefined}
-        afterTitle={view === 'project' && project && canOpen(project) ? <ProjectAccessButton project={project} /> : undefined}
+        afterTitle={view === 'project' && project && canOpen(project)
+          ? <IconButton className="hdr-gear" label={`Settings for ${project.name}`} icon={I.gear} iconSize={14} sw={1.3} onClick={() => shell.projectSettings(project.id)} />
+          : undefined}
       >
         {filtered && <FilterChips assignee={assignee} label={label} project={projectFilter} onChange={setParam} onClear={clear} />}
         <FilterMenu view={view} assignee={assignee} label={label} project={projectFilter} onChange={setParam} />

@@ -28,13 +28,15 @@ export function SuggestList<T>({ id, label, items, option, getKey, render, place
 }
 
 /** A place in a sidebar: its icon, its name, and a count (amber when it needs someone). */
-export function NavItem({ to, icon, label, count, countTone, countLabel, active, className, title, children }: {
+export function NavItem({ to, icon, label, count, countTone, countLabel, active, className, title, action, children }: {
   to: string; icon?: string | ReactNode; label: ReactNode; count?: number; countTone?: 'attn';
   /** What the count counts, for screen readers ("3 need you"). */
   countLabel?: (n: number) => string;
   active?: boolean; className?: string; title?: string; children?: ReactNode;
+  /** A control of the place's own (a project's gear): it takes the count's place while the row is hovered or focused. */
+  action?: ReactNode;
 }) {
-  return (
+  const link = (
     <Link to={to} className={['nav-item', active && 'active', className].filter(Boolean).join(' ')} aria-current={active ? 'page' : undefined} title={title}>
       {icon !== undefined && (typeof icon === 'string' ? <Icon d={icon} size={14} sw={1.5} /> : icon)}
       <span className="nav-label">{label}</span>
@@ -42,6 +44,8 @@ export function NavItem({ to, icon, label, count, countTone, countLabel, active,
       {!!count && <><span aria-hidden={countLabel ? true : undefined}><Count n={count} tone={countTone} /></span>{countLabel && <span className="sr">, {countLabel(count)}</span>}</>}
     </Link>
   );
+  // A button can't sit inside a link, so the two are siblings and the control is laid over the row's end.
+  return action ? <div className="nav-row">{link}<span className="nav-action">{action}</span></div> : link;
 }
 
 /** A run of places in a sidebar under a quiet heading ("Projects", "Account"). `action` sits at the heading's end. */
