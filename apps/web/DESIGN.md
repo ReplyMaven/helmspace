@@ -23,8 +23,9 @@ no new CSS for its fields, buttons, rows, menus, dialogs or states.
 2. **No inline `style` except for values that are truly dynamic.** Dynamic means a position, a size passed as a prop,
    a person's or label's colour, or a stagger index as `--i`. Everything else is a class.
 3. **Every text field is a primitive.** Use `TextInput`, `SearchField`, `DocTitle`, `DocBody`, `AutoTextarea`, or
-   `SmartTitle`, which takes `doc-title` type. Phones raise primitives to 16px through `--field-fs`. There is no
-   global input rule and no exclusion list.
+   `SmartTitle`, which takes `doc-title` type. Markdown (a brief, a description) is a `MarkdownField`: it shows the text
+   formatted while you type and keeps it as markdown; never a textarea of raw markdown. Phones raise primitives to 16px
+   through `--field-fs`. There is no global input rule and no exclusion list.
 4. **Every keyboard handler goes through `keyHandler`** (or a hook built on it). That gives one IME guard, and Escape
    and ⌘↵ behave the same everywhere.
 5. **Every mutation goes through `useWsAction`, `useOptimisticSave`, `useInlineEdit` or `useAsyncForm`.** That gives
@@ -125,7 +126,8 @@ DateRangePicker and TimePicker live there too.
 | `Field({ label, hint, error, layout: 'stack'\|'row', children })`. `children` may be `(wiring) => …` to get `id`, `aria-describedby` and `aria-invalid`. Also `ErrorText` and `Hint`. | `.s-field/.s-label/.s-note`, `.au-label/.au-hint/.au-error`, `.sf-label`, `.qa-error`, inline error margins |
 | `SearchField({ variant: 'menu'\|'bare'\|'bar', value, onChange, label, placeholder, icon, onEnter, onKeyDown, onClear, inputRef, autoFocus, end })`. `end` sits at the field's end (a key cap). | `MenuSearch`, `.menu-search` copies, `.pi-search`, `.palette-input` |
 | `AutoTextarea({ value, onModEnter, textareaRef })`. It grows with its text, and ⌘↵ submits its form. | the NewTask copy of `useFitHeight`, raw textareas |
-| `DocTitle({ size: 'dialog'\|'page', wrap })` and `DocBody`. `wrap` makes the title a growing textarea (a task's own title). | `.sf-title`, `.composer-st` type, `.sf-brief`, `.np-brief`, `.composer-brief`, `.td-brief-input` type |
+| `DocTitle({ size: 'dialog'\|'page', wrap })` and `DocBody`. `wrap` makes the title a growing textarea (a task's own title). | `.sf-title`, `.composer-st` type |
+| `MarkdownField({ value, onChange, onBlur, onModEnter, onEscape, holdWhileFocused, label, placeholder, actors })` (in `components/`, loaded on idle). Markdown in and out, formatted as it reads: typed markdown and the usual keys format it, a selection gets a toolbar, pasted markdown arrives formatted. With `doc-body` it is a form's field. `BriefEditor` is one that saves on leaving. | textareas of raw markdown, the brief's click-to-edit swap |
 | `Dialog({ open, onClose, label, width, guard: { dirty, mode: 'confirm'\|'keep', onKeep, confirm } })` with `Dialog.Head({ title } \| { crumbs })`, `Dialog.Body`, `Dialog.Foot({ start })`, `Dialog.Close` and `Dialog.Cancel`. Head and Close ask before losing input; Cancel never asks. | `DialogHead`, `.composer-head`, `.cn-close`, the dirty-guard copies |
 | `FormDialog({ title \| crumbs, form: useAsyncForm(…), canSubmit, submitLabel, busyLabel, cancelLabel, dirty, guard, start, width })`. The footer stays in view while a long dialog scrolls. | New project, New workspace, Scheduled task, and the form, busy, error and ⌘↵ wiring |
 | `MenuList`, `MenuItem({ icon, label, hint, kbd, checked, danger, role, onSelect, to, href, disabled, after, digit, selected, expanded, …optionProps })`, `MenuHeading({ className })`, `MenuEmpty`, `MenuSep`. `kbd` and `digit` set `aria-keyshortcuts`; `role="option"` sets `aria-selected`. | hand-written `menu-item` buttons, `.ctl-opt`, the 7 check columns, the empty texts that misuse `menu-heading` |

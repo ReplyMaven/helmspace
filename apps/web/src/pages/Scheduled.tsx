@@ -5,13 +5,14 @@ import { AvatarStack, Unassigned } from '../components/Avatar';
 import { Group } from '../components/Group';
 import { I, Icon, RunningIcon, StatusIcon } from '../components/icons';
 import { AssigneePicker, PriorityPicker, ProjectPicker, useInsiders } from '../components/pickers';
+import { MarkdownField } from '../components/MarkdownField';
 import { RowMenu } from '../components/RowMenu';
 import { PageHeader } from '../components/Shell';
 import { useSchedules, useWs } from '../data';
 import { useAsyncForm, useMenuSearch, useOptimisticSave, useQueryView, useWsAction } from '../hooks';
 import { assigneeUnits, browserTimezone, describeRule, joinNames, parseRule, unitLabel, wallParts, zonedTime } from '../lib';
 import {
-  Button, Caption, DatePicker, DocBody, DocTitle, Empty, ErrorText, Field, FormDialog, ListRow, LoadError, MenuEmpty, MenuItem, MenuList,
+  Button, Caption, DatePicker, DocTitle, Empty, ErrorText, Field, FormDialog, ListRow, LoadError, MenuEmpty, MenuItem, MenuList,
   Popover, RowText, SearchField, Select, Skel, SkeletonRows, Switch, TextInput, TimePicker, useConfirm, usePopover,
 } from '../ui';
 import { TabTitle } from '../components/Meta';
@@ -280,8 +281,8 @@ function ScheduleDialog({ schedule: existing, onClose }: { schedule: Schedule | 
         )}>
         <div className="stack-sm">
           <DocTitle data-autofocus aria-label="Title" placeholder="Weekly trend report" maxLength={200} value={form.title} onChange={(e) => set({ title: e.target.value })} />
-          <DocBody aria-label="Brief" placeholder="The brief every run gets, in markdown." rows={4} value={form.description}
-            onChange={(e) => set({ description: e.target.value })} />
+          <MarkdownField className="doc-body sf-brief" label="Brief" placeholder="The brief every run gets" value={form.description} actors={actors}
+            onChange={(description) => set({ description })} />
         </div>
 
         <div className="sf-section">
