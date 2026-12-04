@@ -38,3 +38,14 @@ describe('renderMarkdown', () => {
     expect(box.querySelector('span.mention')).toBeNull();
   });
 });
+
+describe('checklists', () => {
+  it('shows a checklist box that cannot be ticked, and no other input', () => {
+    const box = render('- [ ] open\n- [x] done\n\n<input type="text" value="x"><input type="checkbox" onclick="x()" name="n">');
+    const boxes = box.querySelectorAll('input');
+    expect([...boxes].every((b) => b.type === 'checkbox' && b.disabled)).toBe(true);
+    expect(boxes.length).toBe(3);
+    expect(boxes[1]?.checked).toBe(true);
+    expect(boxes[2]?.getAttributeNames().sort()).toEqual(['disabled', 'type']);
+  });
+});

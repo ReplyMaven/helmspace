@@ -4,8 +4,9 @@ import { suggestProjectIcon } from '@helmspace/core/project-icons';
 import { api, ApiError, wsPath, type Project } from '../api';
 import { useProject, useProjects, useWs } from '../data';
 import { useAsyncForm, useNamedEdits, useWsAction } from '../hooks';
-import { Button, Caption, DocBody, DocTitle, ErrorText, FormDialog } from '../ui';
+import { Button, Caption, DocTitle, ErrorText, FormDialog } from '../ui';
 import { SWATCHES } from './ColorPicker';
+import { MarkdownField } from './MarkdownField';
 import { AccessChoice, ProjectMembers } from './ProjectAccess';
 import { ProjectIconPicker } from './ProjectIcon';
 
@@ -33,9 +34,9 @@ function ProjectFields({ draft, set, error, privateLabel, name, briefLoading }: 
           aria-invalid={!!error || undefined} aria-describedby={error ? 'pf-error' : undefined}
           onChange={(e) => set({ name: e.target.value })} />
         {error && <ErrorText id="pf-error">{error}</ErrorText>}
-        <DocBody className="np-brief" aria-label="Brief" rows={2} maxLength={20_000} disabled={briefLoading}
+        <MarkdownField className="doc-body np-brief" label="Brief" disabled={briefLoading}
           placeholder={briefLoading ? '' : 'Add a brief: goals and context for this project'} value={draft.brief}
-          onChange={(e) => set({ brief: e.target.value })} />
+          onChange={(brief) => set({ brief })} />
       </div>
       <div className="np-access">
         <Caption>Who can see it</Caption>

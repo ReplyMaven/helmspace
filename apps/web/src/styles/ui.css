@@ -212,6 +212,58 @@ kbd {
 .md th, .md td { border: 1px solid var(--line-card); padding: 6px 10px; text-align: left; vertical-align: top; }
 .md th { color: var(--text); font-weight: 500; background: var(--bg-raised); }
 .md .mention { color: var(--running-text); font-weight: 500; }
+/* Checklists: the editor's (ul[data-type=taskList]) and the renderer's (a disabled box leading the item) look alike. */
+.md ul[data-type='taskList'] { padding-left: 0; list-style: none; }
+.md ul[data-type='taskList'] ul[data-type='taskList'] { padding-left: 24px; }
+.md ul[data-type='taskList'] > li { display: flex; align-items: flex-start; gap: 8px; }
+.md ul[data-type='taskList'] > li > label { flex: none; display: flex; align-items: center; height: 1lh; }
+.md ul[data-type='taskList'] > li > div { flex: 1 1 auto; min-width: 0; }
+.md li[data-checked='true'] > div { color: var(--text-4); }
+.md li:has(> input[type='checkbox']), .md li:has(> p:first-child > input[type='checkbox']) { list-style: none; margin-left: -18px; }
+.md input[type='checkbox'] {
+  appearance: none; position: relative; width: 14px; height: 14px; margin: 0 8px 0 0; vertical-align: -2px;
+  border: 1px solid var(--line-focus); border-radius: var(--r-sm); background: transparent;
+}
+/* The Checkbox primitive's look (.ctl-box): filled with the text colour, a tick cut out of it. */
+.md input[type='checkbox']:checked { background: var(--text); border-color: var(--text); }
+.md input[type='checkbox']:checked::after {
+  content: ''; position: absolute; left: 4px; top: 1px; width: 3px; height: 7px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.md ul[data-type='taskList'] input[type='checkbox'] { margin: 0; cursor: pointer; }
+.md ul[data-type='taskList'] input[type='checkbox']:hover:not(:checked) { border-color: var(--text-5); }
+.md :is(th, td) > p, .md ul[data-type='taskList'] li > div > p { margin: 0; }
+
+/*
+ * Markdown edited as it reads (MarkdownField). The text is the .md above, so it is set exactly as rendered markdown
+ * is; this adds the caret's needs: the placeholder, selected cells, a table's scroll, and the selection toolbar.
+ */
+.mde { position: relative; min-width: 0; }
+/* As a form's field (with doc-body): it scrolls past its max height, and a click anywhere in it types. */
+.mde.doc-body { overflow-y: auto; cursor: text; }
+.mde .ProseMirror { outline: none; cursor: text; }
+.mde .ProseMirror[contenteditable='false'] { cursor: default; opacity: 0.5; }
+.mde .is-editor-empty:first-child::before { content: attr(data-placeholder); float: left; height: 0; color: var(--text-placeholder); pointer-events: none; }
+.mde .md a { cursor: pointer; }
+.mde .tableWrapper { overflow-x: auto; margin: 0 0 8px; }
+.mde .tableWrapper table { display: table; margin: 0; }
+.mde .selectedCell { background: color-mix(in srgb, var(--running) 14%, transparent); }
+.mde .ProseMirror-gapcursor::after { border-top-color: var(--text); }
+.mde-bar {
+  z-index: 50; display: flex; align-items: center; gap: 2px; padding: 3px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-md); background: var(--bg-raised); box-shadow: var(--shadow-float);
+}
+.mde-btn {
+  flex: none; width: 28px; height: 28px; padding: 0; display: flex; align-items: center; justify-content: center;
+  border: 0; border-radius: var(--r); background: transparent; color: var(--text-2); font-size: var(--fs-md); cursor: pointer;
+}
+.mde-btn:hover { background: var(--hover-raised); color: var(--text); }
+.mde-btn[aria-pressed='true'] { color: var(--running-text); }
+.mde-btn > b { font-weight: 700; }
+.mde-btn > i { font-family: Georgia, serif; font-size: var(--fs-lg); }
+.mde-link input {
+  width: 260px; height: 28px; padding: 0 8px; border: 0; border-radius: var(--r); background: transparent;
+  color: var(--text); font-size: var(--field-fs);
+}
 
 /* Toggle switch */
 .switch { flex: none; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; }

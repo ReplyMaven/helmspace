@@ -6,7 +6,8 @@ import { keys, useWs } from '../data';
 import { keyHandler, useAsyncForm, useFocusAfterRemove } from '../hooks';
 import { newKey, PHONE, useMedia } from '../lib';
 import { toast } from '../toast';
-import { Button, Checkbox, DatePicker, Dialog, DocBody, ErrorText, RemovableChip } from '../ui';
+import { Button, Checkbox, DatePicker, Dialog, ErrorText, RemovableChip } from '../ui';
+import { MarkdownField } from './MarkdownField';
 import { AddRow, CriteriaList, CriterionRow } from './Criteria';
 import { I, Icon } from './icons';
 import { AssigneePicker, LabelsPicker, PriorityPicker, ProjectPicker, StatusPicker, useInsiders } from './pickers';
@@ -78,7 +79,7 @@ type Draft = {
 };
 
 export function NewTaskDialog({ open, onClose, defaults }: { open: boolean; onClose: () => void; defaults: TaskDefaults }) {
-  const { ws, info } = useWs();
+  const { ws, info, actors } = useWs();
   const navigate = useNavigate();
   const insiders = useInsiders();
   const { draft: begun, ...place } = defaults;
@@ -177,8 +178,8 @@ export function NewTaskDialog({ open, onClose, defaults }: { open: boolean; onCl
         <div className="composer-scroll">
           <div className="composer-body">
             {st.field({ className: 'doc-title composer-st', placeholder: 'Task title', label: 'Title', autoFocus: true, onEnter: submit, onEdit: create.clearError })}
-            <DocBody className="composer-brief" aria-label="Description" placeholder="Add a description" rows={2}
-              value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+            <MarkdownField className="doc-body composer-brief" label="Description" placeholder="Add a description" actors={actors}
+              value={form.description} onChange={(description) => setForm((f) => ({ ...f, description }))} />
           </div>
 
           <div className="composer-criteria" ref={critList}>
