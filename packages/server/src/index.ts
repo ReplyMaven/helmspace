@@ -98,7 +98,7 @@ export function buildApp<E extends Env = Env>(o: AppOptions<E>): Hono<AppEnv<E>>
     if (!token) return c.json({ error: { code: 'unauthorized', message: 'Sign this machine in again from Helmspace' } }, 401);
     // Asking for work is not the agent doing something: it does not count as the agent being active.
     const principal = await oauth.accessPrincipal(core, token, c.req.param('ws'), { quiet: true });
-    return c.json(await runners.poll(core, principal, await runnerJson(c)), 200, { 'Cache-Control': 'no-store' });
+    return c.json(await runners.poll(core, principal, await runnerJson(c), c.req.raw.signal), 200, { 'Cache-Control': 'no-store' });
   });
 
   /** Realtime: the app opens a WebSocket here and refetches what it shows whenever a { cursor } nudge arrives. */

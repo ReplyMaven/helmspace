@@ -85,7 +85,7 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
   const wakeable = (id: string) => (WAKE_APPS.has(id) ? connected(id).filter((a) => isAdmin(info.you.role) || a.approvedById === me.user.id) : []);
   const wakeState = (a: Agent) => {
     const r = a.runner;
-    if (r) return r.failedSince && r.online ? { text: `Sessions failing on ${r.machine}`, warn: true } : { text: `Starts on ${r.machine} when it gets work${r.online ? '' : ' · offline'}`, warn: false };
+    if (r) return r.failedSince ? { text: `Sessions failing on ${r.machine}`, warn: true } : { text: `Starts on ${r.machine} when it gets work${r.online ? '' : ' · offline'}`, warn: false };
     const k = a.wakeup;
     if (k?.failedSince) return { text: 'Wake-ups failing', warn: true };
     if (k) return { text: k.lastSentAt ? `Starts when it gets work · last started ${when(k.lastSentAt)}` : 'Starts when it gets work', warn: false };

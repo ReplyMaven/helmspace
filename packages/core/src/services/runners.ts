@@ -14,7 +14,7 @@ import { z } from 'zod';
 import type { Core } from '../core';
 import type { InboxReason } from '../batch';
 import { forbidden, HelmspaceError, invalid } from '../errors';
-import type { Principal } from '../principal';
+import { requireScope, type Principal } from '../principal';
 import { ipBucket, randomToken, sha256 } from '../util';
 import { projectAccess } from './access';
 import { mintGrant } from './oauth/token';
@@ -184,6 +184,8 @@ const pollInput = z.object({
   started: z.boolean().optional(),
   /** The test session at setup: it started, or it reached Helmspace. */
   test: z.enum(['started', 'ok']).optional(),
+  /** Only say how things stand and hold the request: sent until the machine's setup test has passed, so it takes no work before it can do it. */
+  idle: z.boolean().optional(),
   /** Why the last session could not start or failed; null after one that worked. */
   error: text(300).nullable().optional(),
 });
@@ -204,8 +206,11 @@ async function itemsAfter(core: Core, workspaceId: string, actorId: string, curs
     .innerJoin('workspaces', 'workspaces.id', 'tasks.workspace_id')
     .leftJoin('activity_events', (j) => j.onRef('activity_events.workspace_id', '=', 'inbox_items.workspace_id').onRef('activity_events.cursor', '=', 'inbox_items.event_cursor'))
     .leftJoin('actors', 'actors.id', 'activity_events.actor_id')
+    .leftJoin('agents as fromAgent', 'fromAgent.id', 'actors.agent_id')
     .select(['inbox_items.reason', 'inbox_items.event_cursor', 'tasks.id as taskId', 'tasks.number', 'tasks.title', 'tasks.status', 'tasks.deleted_at', 'tasks.project_id', 'tasks.open_to_workspace',
-      'workspaces.slug', 'actors.display_name as fromName'])
+      'workspaces.slug', 'actors.display_name as fromName', 'actors.user_id as fromUserId', 'fromAgent.approved_by_user_id as fromOwnerId'])
+    .select((eb) => eb.exists(eb.selectFrom('task_assignees').select('task_assignees.task_id')
+      .whereRef('task_assignees.task_id', '=', 'tasks.id').where('task_assignees.actor_id', '=', actorId)).as('assigned'))
     .where('inbox_items.workspace_id', '=', workspaceId).where('inbox_items.actor_id', '=', actorId)
     .where('inbox_items.event_cursor', '>', cursor).where('inbox_items.reason', 'in', [...RUN_REASONS])
     .orderBy('inbox_items.event_cursor').limit(MAX_ITEMS).execute();
@@ -217,6 +222,10 @@ async function itemsAfter(core: Core, workspaceId: string, actorId: string, curs
     if (r.deleted_at) continue;
     // A task moved back to the backlog since is parked: only a mention still starts a run.
     if (r.status === 'backlog' && r.reason !== 'mentioned') continue;
+    // An agent works for its person: only they (or their other agents) can hand it work, the same rule as assigning.
+    // A mention from anyone else starts a session on their machine only on a task the agent is already assigned to;
+    // otherwise it waits in the agent's inbox like any other mention.
+    if (r.reason === 'mentioned' && !r.assigned && r.fromUserId !== ownerUserId && r.fromOwnerId !== ownerUserId) continue;
     if (r.project_id && !r.open_to_workspace) {
       if (!projects.has(r.project_id)) projects.set(r.project_id, await projectAccess(core, workspaceId, r.project_id));
       const project = projects.get(r.project_id);
@@ -239,9 +248,13 @@ const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
  * nothing waiting, the request is held open and answers as soon as work lands (looked for every few seconds), so the
  * machine needs no address anyone can call. Each request also says the machine is online.
  */
-export async function poll(core: Core, p: Principal, raw: unknown): Promise<{ items: RunItem[]; through: number }> {
+export async function poll(core: Core, p: Principal, raw: unknown, signal?: AbortSignal): Promise<{ items: RunItem[]; through: number }> {
   if (p.kind !== 'agent' || !p.agentId || !p.grantId || !p.ownerUserId) throw new RunnerGone();
+  // What comes back names tasks: the same permission as reading them.
+  requireScope(p, 'tasks:read');
   const input = pollInput.parse(raw ?? {});
+  // A runner asks a few times a minute. Far more than that is not a runner.
+  await core.rateLimit(`runner-poll:${p.grantId}`, 90, MINUTE, 'Too many requests for work. Wait a minute.');
   const k = core.k;
   const mine = () => k.selectFrom('agent_runners').select(['cursor', 'pending_since', 'failed_since']).where('agent_id', '=', p.agentId!).where('grant_id', '=', p.grantId!).executeTakeFirst();
   const row = await mine();
@@ -251,7 +264,8 @@ export async function poll(core: Core, p: Principal, raw: unknown): Promise<{ it
   const cursor = Math.max(row.cursor, input.ack ?? 0);
   await core.db.batch([
     k.updateTable('agent_runners').set({
-      last_seen_at: now, cursor,
+      // Never backwards: an earlier request that lands late must not undo a later one.
+      last_seen_at: now, cursor: sql<number>`MAX(cursor, ${cursor})`,
       ...(input.folder ? { folder: input.folder } : {}),
       ...(input.started ? { last_started_at: now } : {}),
       ...(input.test === 'started' ? { test_started_at: now } : {}),
@@ -263,7 +277,8 @@ export async function poll(core: Core, p: Principal, raw: unknown): Promise<{ it
 
   // The first look always reads the inbox, whatever the waiting mark says; while waiting, only the mark is read.
   const deadline = Date.now() + input.wait * 1000;
-  let look = true;
+  const idle = input.idle === true;
+  let look = !idle;
   for (;;) {
     if (look) {
       const found = await itemsAfter(core, p.workspaceId, p.actorId, cursor, p.ownerUserId);
@@ -276,10 +291,12 @@ export async function poll(core: Core, p: Principal, raw: unknown): Promise<{ it
             .where('inbox_items.event_cursor', '>', cursor).where('inbox_items.reason', 'in', [...RUN_REASONS])))).compile(),
       ]);
     }
-    if (Date.now() + WAIT_STEP > deadline) return { items: [], through: cursor };
+    // A runner that hung up (it had something to say and asked again) is not waited for.
+    if (Date.now() + WAIT_STEP > deadline || signal?.aborted) return { items: [], through: cursor };
     await sleep(WAIT_STEP);
+    if (signal?.aborted) return { items: [], through: cursor };
     const next = await mine();
     if (!next) throw new RunnerGone();
-    look = next.pending_since !== null;
+    look = !idle && next.pending_since !== null;
   }
 }

@@ -252,7 +252,7 @@ const runnerCommand = (mcpUrl: string, code: string) => `npx -y ${window.locatio
  * machine opens on that machine's state.
  */
 /** The command's one-time code per agent, kept while this page is open: looking at the other way to start it and coming back must not break a command already copied. */
-const pairings = new Map<string, { code: string; expiresAt: number }>();
+const pairings = new Map<string, { code: string; expiresAt: number; at: number }>();
 const PAIR_TTL = 15 * 60_000;
 /** A code is used up once a machine connects with it, and when the machine is turned off. */
 export const forgetPairing = (agentId: string) => { pairings.delete(agentId); };
@@ -273,9 +273,10 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const agents = useAgents(ws, { staleTime: 2_000, refetchInterval: 2_500 });
-  const live = agents.data?.find((a) => a.id === agent.id)?.runner ?? null;
+  const live = (agents.data?.find((a) => a.id === agent.id) ?? agent).runner ?? null;
   const fresh = !!live && live.connectedAt > before.current;
-  const setup = moving && !fresh;
+  // Also when the machine it was on is gone (turned off from elsewhere while this is open).
+  const setup = !live || (moving && !fresh);
 
   // The command carries a one-time code: made when the steps show, and again when it runs out.
   useEffect(() => {
@@ -285,13 +286,14 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
     setError('');
     const kept = pairings.get(agent.id);
     // Still good: not about to run out, and no machine has connected since it was made (that would have used it).
-    const good = kept && kept.expiresAt - Date.now() > 2 * 60_000 && before.current < kept.expiresAt - PAIR_TTL;
-    (good ? Promise.resolve(kept) : api.post<{ code: string; expiresAt: number }>(wsPath(ws, `/agents/${agent.id}/runner`), {}))
+    // Its age is counted on this computer's clock from when it arrived, so a clock that is off changes nothing.
+    const good = kept && Date.now() - kept.at < PAIR_TTL - 2 * 60_000 && before.current < kept.expiresAt - PAIR_TTL;
+    (good ? Promise.resolve(kept) : api.post<{ code: string; expiresAt: number }>(wsPath(ws, `/agents/${agent.id}/runner`), {}).then((p) => ({ ...p, at: Date.now() })))
       .then((p) => {
         pairings.set(agent.id, p);
         if (stale) return;
         setPairing(p);
-        timer = setTimeout(() => { pairings.delete(agent.id); setAttempt((n) => n + 1); }, Math.max(30_000, p.expiresAt - Date.now() - 5_000));
+        timer = setTimeout(() => { pairings.delete(agent.id); setAttempt((n) => n + 1); }, Math.max(30_000, PAIR_TTL - 30_000 - (Date.now() - p.at)));
       })
       .catch((e) => { if (!stale) { setPairing(null); setError(errorMessage(e)); } });
     return () => { stale = true; clearTimeout(timer); };
@@ -329,7 +331,9 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
             ? <ErrorText>The last session on {live.machine} didn’t work: {live.lastError.replace(/[.\s]+$/, '')}. Run claude there to see what it needs.</ErrorText>
             : <p className="muted wk-note">Keep the command running on {live.machine}. Work waits while it is offline.</p>}
         <div className="wk-foot">
-          {canPair && <Button variant="ghost" className="wk-skip" onClick={() => { before.current = live.connectedAt; pairings.delete(agent.id); setPairing(null); setMoving(true); }}>Use another machine</Button>}
+          {canPair
+            ? <Button variant="ghost" className="wk-skip" onClick={() => { before.current = live.connectedAt; pairings.delete(agent.id); setPairing(null); setMoving(true); }}>Use another machine</Button>
+            : onCloud ? <Button variant="link" onClick={onCloud}>Start it in Claude’s cloud instead</Button> : <span />}
           <Button variant="primary" size="lg" onClick={onDone} data-autofocus>{doneLabel}</Button>
         </div>
       </>
@@ -360,10 +364,11 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
       <div className="wk-foot">
         {pairing
           ? <span className="wk-status" role="status"><RunningIcon small /><span>Waiting for a machine to connect…</span></span>
-          : <Button variant="ghost" className="wk-skip" onClick={onCancel}>{cancelLabel}</Button>}
-        {pairing && (onCloud
-          ? <Button variant="link" onClick={onCloud}>Start it in Claude’s cloud instead</Button>
-          : <Button variant="ghost" onClick={onCancel}>{cancelLabel}</Button>)}
+          : <span />}
+        <span className="wk-acts">
+          {onCloud && <Button variant="link" onClick={onCloud}>Start it in Claude’s cloud instead</Button>}
+          <Button variant="ghost" onClick={onCancel}>{cancelLabel}</Button>
+        </span>
       </div>
     </>
   );
@@ -400,7 +405,9 @@ export function WakeupDialog({ agent, onClose, own }: { agent: Agent; onClose: (
   own: boolean;
 }) {
   const [where, setWhere] = useState<'cloud' | 'machine'>(agent.runner ? 'machine' : 'cloud');
-  if (MACHINE_APPS.has(agent.app) && (own || agent.runner)) {
+  // Chosen when it opens: saving a link here ends the machine, and the dialog must not change shape under the person.
+  const [split] = useState(MACHINE_APPS.has(agent.app) && (own || !!agent.runner));
+  if (split) {
     const places = [['cloud', 'Claude’s cloud'], ['machine', 'Your own machine']] as const;
     return (
       <Dialog onClose={onClose} label={`Start ${agent.display_name} when it gets work`} width={780} className="cn">

@@ -141,15 +141,21 @@ async function pair(code) {
 }
 
 let refreshing = null;
-/** One refresh at a time: the refresh token changes with each use, and the new one is saved before anything else. */
-function refresh() {
+/**
+ * One refresh at a time: the refresh token changes with each use, and the new one is saved before anything else.
+ * `stale` is the access token a call was refused with: if it has been replaced since, that newer one is the answer,
+ * and refreshing again would only end it.
+ */
+function refresh(stale) {
+  if (stale && state.access !== stale) return Promise.resolve(state.access);
   refreshing ??= (async () => {
-    // A lost answer is safe to ask for again for a short while: Helmspace gives the same one back.
+    // A lost answer is safe to ask for again for half a minute: Helmspace gives the same one back. The tries stay
+    // inside that time, because a used refresh token sent later than that ends the sign-in.
     for (let attempt = 0; ; attempt++) {
       try {
         const res = await fetch(`${origin}/oauth/token`, {
           method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': `helmspace-runner/${VERSION}` },
-          body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: state.refresh, client_id: state.clientId }), signal: AbortSignal.timeout(20_000),
+          body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: state.refresh, client_id: state.clientId }), signal: AbortSignal.timeout(8_000),
         });
         const json = await res.json().catch(() => null);
         if (res.status === 200 && json?.access_token) {
@@ -162,8 +168,8 @@ function refresh() {
         if (res.status === 400 || res.status === 401) throw new SignedOut();
         throw new Error(`Helmspace answered ${res.status}`);
       } catch (e) {
-        if (e instanceof SignedOut || attempt >= 3) throw e;
-        await sleep(2_000 * (attempt + 1));
+        if (e instanceof SignedOut || attempt >= 2) throw e;
+        await sleep(1_000 * (attempt + 1));
       }
     }
   })().finally(() => { refreshing = null; });
@@ -213,8 +219,9 @@ const server = createServer(async (req, res) => {
     const headers = { 'User-Agent': `helmspace-runner/${VERSION}` };
     for (const h of FORWARD) if (req.headers[h]) headers[h] = req.headers[h];
     const send = async (token) => fetch(link, { method: 'POST', redirect: 'error', headers: { ...headers, Authorization: `Bearer ${token}` }, body, signal: AbortSignal.timeout(120_000) });
-    let up = await send(await accessToken());
-    if (up.status === 401) up = await send(await refresh());
+    const token = await accessToken();
+    let up = await send(token);
+    if (up.status === 401) up = await send(await refresh(token));
     const answer = Buffer.from(await up.arrayBuffer());
     if (up.ok && !proxy.sawWork) noteWorkCheck(body, answer);
     const out = {};
@@ -298,10 +305,21 @@ function runClaude({ prompt, sessionId, resume, name, limitMs = opts.maxMinutes 
       children.delete(child);
       done({ ok: false, missing: e.code === 'ENOENT', detail: e.code === 'ENOENT' ? `Claude Code was not found (looked for "${opts.claude}").` : e.message });
     });
-    child.on('close', (code) => {
+    // The session is over when Claude Code exits. Something it left running (a dev server, a watcher) can keep its
+    // output open for good, so that is given a moment and no longer.
+    let finished = false;
+    let grace;
+    child.on('exit', (code) => { grace = setTimeout(() => finish(code), 2_000); });
+    child.on('close', (code) => finish(code));
+    const finish = (code) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(grace);
       clearTimeout(limit);
       clearTimeout(force);
       children.delete(child);
+      child.stdout.destroy();
+      child.stderr.destroy();
       if (timedOut) {
         done({ ok: false, timedOut: true, detail: `It ran for more than ${duration(limitMs)} and was stopped`, sessionId: null });
         return;
@@ -318,7 +336,7 @@ function runClaude({ prompt, sessionId, resume, name, limitMs = opts.maxMinutes 
       const ok = code === 0 && !!result && !result.is_error;
       const detail = ok ? '' : oneLine(result?.is_error ? result.result : err.trim().split('\n').at(-1) || out.trim().split('\n').at(-1) || `Claude Code exited with ${code}`, 280);
       done({ ok, detail, sessionId: result?.session_id ?? null });
-    });
+    };
     child.stdin.on('error', () => {});
     child.stdin.end(prompt);
   });
@@ -380,15 +398,24 @@ async function work(taskId, items) {
 
   const name = `Helmspace ${ref}`;
   let sessionId = known?.sessionId ?? randomUUID();
+  // Kept before it runs: a session cut short (stopped here, or over its time) is picked up again, not started over.
+  // Whether Claude Code got as far as saving it is not known yet, so a failed pick-up starts the task fresh.
+  if (!known) {
+    state.sessions[taskId] = { sessionId, ref, at: now, unsure: true };
+    save();
+  }
   let r = await runClaude({ prompt: taskPrompt(items, { resumed: !!known, workspace: state.workspace }), sessionId, resume: !!known, name });
   if (stopping) return;
-  if (!r.ok && known && /no conversation found|session.*not found|could not find/i.test(r.detail)) {
+  if (!r.ok && !r.timedOut && known && (known.unsure || /no conversation found|session.*not found|could not find/i.test(r.detail))) {
     // The session's transcript is gone from this machine: start the task fresh.
     sessionId = randomUUID();
+    state.sessions[taskId] = { sessionId, ref, at: Date.now(), unsure: true };
+    save();
     r = await runClaude({ prompt: taskPrompt(items, { resumed: false, workspace: state.workspace }), sessionId, resume: false, name });
     if (stopping) return;
   }
   if (r.ok || r.sessionId) state.sessions[taskId] = { sessionId: r.sessionId ?? sessionId, ref, at: Date.now() };
+  else if (!known && !r.timedOut) delete state.sessions[taskId];
   if (r.ok) {
     retries.delete(taskId);
     done();
@@ -433,18 +460,26 @@ async function test() {
 
 // ---------------------------------------------------------------- asking for work
 
+/** What the request in flight is carrying, so a stop can wait for it to be said. */
+let sendingNow = {};
+const said = async (ms) => {
+  for (const end = Date.now() + ms; Date.now() < end && (Object.keys(report).length || Object.keys(sendingNow).length);) await sleep(200);
+};
+
 async function ask() {
   const sending = report;
+  sendingNow = sending;
   report = {};
   wake = new AbortController();
   const timeout = setTimeout(() => wake.abort(), POLL_TIMEOUT);
   try {
-    const r = await postJson(`${link}/runner/poll`, { ack: state.through, wait: HOLD_SECONDS, folder: shownFolder, ...sending }, { token: await accessToken(), signal: wake.signal });
+    const token = await accessToken();
+    const r = await postJson(`${link}/runner/poll`, { ack: state.through, wait: HOLD_SECONDS, folder: shownFolder, idle: !ready, ...sending }, { token, signal: wake.signal });
     if (r.status === 200 && r.json) return r.json;
     // Not delivered: say it again next time.
     report = { ...sending, ...report };
     if (r.status === 401) {
-      await refresh();
+      await refresh(token);
       return null;
     }
     if (r.status === 409) throw new Stop(messageOf(r));
@@ -454,6 +489,7 @@ async function ask() {
     if (e.name === 'AbortError' || e.name === 'TimeoutError') return null;
     throw e;
   } finally {
+    sendingNow = {};
     clearTimeout(timeout);
   }
 }
@@ -502,6 +538,7 @@ function stop(message, code = 0) {
 }
 process.on('SIGINT', () => stop('\nStopped. Work that arrives waits in Helmspace until you run this again.'));
 process.on('SIGTERM', () => stop(''));
+process.on('SIGHUP', () => stop(''));
 
 const again = 'Copy the command again from Helmspace: Settings > Agents > Start it when it gets work > Your own machine.';
 
@@ -516,11 +553,21 @@ try {
         state.sessions = before.sessions ?? {};
         state.starts = before.starts ?? {};
         state.queue = before.queue ?? [];
+        state.through = before.through ?? 0;
         save();
+      } else if (before) {
+        // This folder now starts another agent: the sign-in it had for the one before is ended, not left behind.
+        await fetch(`${origin}/oauth/revoke`, {
+          method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ token: before.refresh, client_id: before.clientId }), signal: AbortSignal.timeout(10_000),
+        }).catch(() => {});
       }
     } catch (e) {
       if (!before) throw e;
       state = before;
+      // The same command run again is the ordinary case; anything else is said as it is.
+      const usedUp = /setup code/.test(e.message);
+      say(`${usedUp ? 'This setup code was used already.' : oneLine(e.message, 200)} Carrying on as ${state.agent}, with the sign-in this folder already has.`);
     }
   }
   if (!state) throw new Stop(`This folder is not signed in yet. ${again}`);
@@ -533,12 +580,15 @@ try {
     const passed = await test();
     if (ended) throw ended;
     if (!passed && !stopping) {
-      await sleep(1_500);
+      // Helmspace is told why before this stops, so Settings shows it.
+      await said(8_000);
       stop('', 1);
     }
   }
   if (!stopping) {
     ready = true;
+    // The request held open so far took no work: ask again, for work this time.
+    wake?.abort();
     say(`Ready. ${state.agent} starts here when it gets work. Keep this running; Ctrl-C stops it.`);
     pump();
   }

@@ -194,6 +194,45 @@ describe('starting an agent on your own machine', () => {
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM agent_runners').first<{ n: number }>())!.n).toBe(0);
   });
 
+  it("starts on a mention from the agent's person, and from others only on a task it is assigned to", async () => {
+    const s = await setup();
+    await invite(s.ws, s.owner, 'maya@acme.test');
+    const maya = await signIn('maya@acme.test');
+    const m = await s.machine();
+    const mention = `Have a look @[actor:${s.claude.actorId}]`;
+    // Maya's own task: she cannot assign the owner's agent, and her mention does not start it on the owner's machine.
+    const hers = await ok(`/api/w/${s.ws}/tasks`, { token: maya, body: { title: 'Maya wants a hand' } });
+    await ok(`/api/w/${s.ws}/tasks/${hers.id}/comments`, { token: maya, body: { body: mention } });
+    await settle();
+    const first = (await s.poll(m.access_token)).json;
+    expect(first.items).toEqual([]);
+    // The owner's mention does.
+    await ok(`/api/w/${s.ws}/tasks/${hers.id}/comments`, { token: s.owner, body: { body: mention } });
+    await settle();
+    const second = (await s.poll(m.access_token, { ack: first.through })).json;
+    expect(second.items.map((i: any) => [i.ref, i.reason])).toEqual([[hers.ref, 'mentioned']]);
+    // On a task the agent is assigned to, anyone's mention does.
+    const task = await s.assign('Assigned to Claude');
+    const third = (await s.poll(m.access_token, { ack: second.through })).json;
+    await ok(`/api/w/${s.ws}/tasks/${task.id}/comments`, { token: maya, body: { body: mention } });
+    await settle();
+    const fourth = (await s.poll(m.access_token, { ack: third.through })).json;
+    expect(fourth.items.map((i: any) => [i.ref, i.reason])).toEqual([[task.ref, 'mentioned']]);
+  });
+
+  it('takes no work while the machine is still being set up, and needs the scope to read tasks', async () => {
+    const s = await setup();
+    const m = await s.machine();
+    const task = await s.assign('Waits for the setup test');
+    expect((await s.poll(m.access_token, { idle: true, test: 'started' })).json.items).toEqual([]);
+    expect((await s.agentRow()).runner.testStartedAt).not.toBeNull();
+    expect((await s.poll(m.access_token)).json.items.map((i: any) => i.ref)).toEqual([task.ref]);
+    // A token narrowed to something else gets no task names.
+    const narrowed = await form('/oauth/token', { grant_type: 'refresh_token', refresh_token: m.refresh_token, client_id: m.client_id, scope: 'comments:write' });
+    expect(narrowed.status, narrowed.text).toBe(200);
+    expect((await s.poll(narrowed.json.access_token)).status).toBe(403);
+  });
+
   it('is for the person who connected the agent: nobody else can put it on their machine', async () => {
     const s = await setup();
     await invite(s.ws, s.owner, 'maya@acme.test');

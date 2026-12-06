@@ -40,12 +40,14 @@ interface WakeLine { text: string; warn: boolean; fix?: boolean; session?: strin
 function wakeLine(agent: Agent): WakeLine | null {
   const r = agent.runner;
   if (r) {
-    // A machine that is off is ordinary; it is a problem once work is waiting for it.
+    const failing = r.failedSince ? `Sessions failing on ${r.machine} since ${clock(r.failedSince)}: ${r.lastError ?? 'Claude Code could not run'}` : null;
+    // A machine that is off is ordinary; it is a problem once work is waiting for it, or its last session failed.
+    if (!r.online && failing) return { text: failing, warn: true, fix: true };
     if (!r.online) {
       const since = `offline since ${clock(r.lastSeenAt ?? r.connectedAt)}`;
       return r.waiting ? { text: `${r.machine} has been ${since} · work is waiting.`, warn: true, fix: true } : { text: `Starts on ${r.machine} when it gets work · ${since}`, warn: false };
     }
-    if (r.failedSince) return { text: `Sessions failing on ${r.machine} since ${clock(r.failedSince)}: ${r.lastError ?? 'Claude Code could not run'}`, warn: true, fix: true };
+    if (failing) return { text: failing, warn: true, fix: true };
     return { text: r.lastStartedAt ? `Starts on ${r.machine} when it gets work · last started ${when(r.lastStartedAt)}` : `Starts on ${r.machine} when it gets work`, warn: false };
   }
   const k = agent.wakeup;
