@@ -21,3 +21,7 @@ deploy/node/data/
 
 # Secrets for wrangler deploy --secrets-file (docs/configuration.md#rotating-the-signing-secret)
 deploy/cloudflare/secrets.json
+
+# The packed runner, written at build time (packages/runner/pack.mjs)
+apps/web/public/runner-*.tgz
+packages/runner/dist/

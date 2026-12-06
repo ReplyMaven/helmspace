@@ -116,6 +116,12 @@ export interface AgentWakeupsTable {
   next_attempt_at: number; lease_id: string | null; attempts: number; last_sent_at: number | null; last_session_url: string | null;
   last_status: number | null; last_error: string | null; failed_since: number | null; hour_started_at: number; sent_this_hour: number;
 }
+export interface AgentRunnersTable {
+  agent_id: string; workspace_id: string; actor_id: string; set_by_user_id: string; created_at: number;
+  pair_hash: string | null; pair_expires_at: number | null; grant_id: string | null; machine: string | null; folder: string | null;
+  connected_at: number | null; last_seen_at: number | null; cursor: number; pending_since: number | null; last_work_at: number | null;
+  last_started_at: number | null; test_started_at: number | null; tested_at: number | null; last_error: string | null; failed_since: number | null;
+}
 export type GithubState = 'open' | 'draft' | 'merged' | 'closed' | 'unknown';
 export interface GithubConnectionsTable {
   workspace_id: string; actor_id: string; webhook_secret: string; token: string | null; close_on_merge: number; created_by_user_id: string;
@@ -166,6 +172,7 @@ export interface DB {
   event_subscriptions: EventSubscriptionsTable;
   event_deliveries: EventDeliveriesTable;
   agent_wakeups: AgentWakeupsTable;
+  agent_runners: AgentRunnersTable;
   github_connections: GithubConnectionsTable;
   github_links: GithubLinksTable;
   task_shares: TaskSharesTable;

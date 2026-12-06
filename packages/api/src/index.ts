@@ -7,7 +7,7 @@ import { parseJsonObject } from './json';
 import { oauthRoutes } from './oauth/routes';
 import { clearSession, clientIp, endSession, principalForUser, requireUser, sameOrigin, setSession, startSession } from './session';
 
-export { authenticateSocket, type CoreEnv } from './session';
+export { authenticateSocket, clientIp, type CoreEnv } from './session';
 
 type ApiEnv = { Variables: { core: Core; principal: Principal } };
 
@@ -245,6 +245,8 @@ export function createApi(getCore: (c: Context) => Core) {
   w.post('/agents/:id/agents', async (c) => c.json(await agents.addAgent(...P(c), c.req.param('id'), (await body<{ name: string }>(c)).name ?? ''), 201));
   w.put('/agents/:id/wakeup', async (c) => c.json(await agents.setAgentWakeup(...P(c), c.req.param('id'), await body(c))));
   w.delete('/agents/:id/wakeup', async (c) => { await agents.removeAgentWakeup(...P(c), c.req.param('id')); return ok(c); });
+  w.post('/agents/:id/runner', async (c) => c.json(await agents.startAgentRunner(...P(c), c.req.param('id')), 201));
+  w.delete('/agents/:id/runner', async (c) => { await agents.removeAgentRunner(...P(c), c.req.param('id')); return ok(c); });
 
   w.get('/github', async (c) => c.json(await github.getSettings(...P(c))));
   /** Connects GitHub, or changes the connection: { closeOnMerge?, token? } (token null removes it). Admins only. */

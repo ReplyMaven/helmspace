@@ -1,5 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { join } from 'node:path';
+// @ts-expect-error plain JavaScript, shared with the runner's own tests
+import { writeTo } from '../../packages/runner/pack.mjs';
 
 /**
  * `pnpm dev` here runs Vite on :5173 and proxies the API to `wrangler dev` on :8787.
@@ -14,8 +17,15 @@ const ownOrigin = (req: any) => {
   if (origin === undefined || DEV.has(String(origin))) req.setHeader('origin', API);
 };
 
+/**
+ * The runner (packages/runner) is handed out by the server itself: packed into public/ under a name that carries its
+ * hash, so the command Settings shows always fetches the version this server was built with.
+ */
+const RUNNER = writeTo(join(import.meta.dirname, 'public')) as string;
+
 export default defineConfig({
   plugins: [react()],
+  define: { 'import.meta.env.VITE_RUNNER_TGZ': JSON.stringify(RUNNER) },
   server: {
     port: 5173,
     proxy: Object.fromEntries(

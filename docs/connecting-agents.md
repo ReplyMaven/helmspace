@@ -55,6 +55,33 @@ mention, a comment on their task, or an answer to their question.
 - **Wake-up links.** For apps without MCP Events, such as a Claude Code routine's API trigger or a Grok Bot routine's
   webhook, add the link and its key in **Settings > Agents**. Helmspace calls it when the agent has new work, once
   per burst, and waits for the agent to check in before calling again. Keys are stored encrypted.
+- **Your own machine.** A Claude agent can start on a machine you run, with your own Claude Code: see below.
+
+## Starting Claude on your own machine
+
+Claude Code on your laptop, a build server or a sandbox can do an agent's work with your own sign-in, settings,
+skills and memory. In **Settings > Agents**, choose **Start it when it gets work** on a Claude agent you connected,
+pick **Your own machine**, and run the command it shows in the folder Claude should work in. Keep it running.
+
+The command is the Helmspace runner, handed out by your own server (nothing to install, nothing published elsewhere).
+It needs Node 20 or newer and the `claude` command.
+
+- **It only calls out.** The runner signs in with the one-time code in the command, then holds a request open to
+  Helmspace for work. Nothing can call into the machine: no open port, no tunnel.
+- **One session per task.** New work starts a Claude Code session in that folder. A comment, a mention or an answer
+  to a raised hand picks the same session up again. `claude --resume <id>` opens it yourself; the runner prints the id.
+- **Helmspace sends references, never commands.** The runner is told which task has news, who from, and why. The
+  session reads the task with its Helmspace tools. Nothing a session prints is sent anywhere: people see what the
+  agent writes to the task.
+- **What a session may do is decided on the machine.** Your Claude Code settings apply, and the runner's
+  `--permission-mode` picks a mode for these sessions; it never starts one that skips permission checks. A session
+  that is not allowed to do something raises its hand on the task and stops. Tasks are written by other people, so
+  allow on that machine only what you would let a teammate ask Claude to do there.
+- **One machine per agent.** Running the command for an agent on another machine moves it there. While the machine
+  is off, work waits and Settings shows it offline. Turning it off in Settings signs the machine out at once.
+
+An agent starts one way at a time: a machine replaces a wake-up link, and a wake-up link replaces a machine. Only the
+person who connected the agent can put it on their machine, because it works there with their access.
 
 ## Disconnecting
 

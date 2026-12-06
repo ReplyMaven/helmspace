@@ -13,7 +13,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "pnpm --filter @helmspace/cloudflare test && pnpm --filter @helmspace/node test && pnpm --filter @helmspace/web test",
+    "test": "pnpm --filter @helmspace/cloudflare test && pnpm --filter @helmspace/node test && pnpm --filter @helmspace/web test && pnpm --filter helmspace-runner test",
     "typecheck": "tsc -p tsconfig.json && tsc -p deploy/node/tsconfig.json && tsc -p apps/web/tsconfig.json",
     "dev": "pnpm --filter @helmspace/cloudflare dev",
     "dev:web": "pnpm --filter @helmspace/web dev",

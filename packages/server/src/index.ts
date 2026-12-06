@@ -6,9 +6,9 @@ import { Hono, type Context, type Env } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { createMcpHandler } from '@modelcontextprotocol/server';
-import { authenticateSocket, createApi, errorResponse } from '@helmspace/api';
+import { authenticateSocket, clientIp, createApi, errorResponse } from '@helmspace/api';
 import { buildMcpServer } from '@helmspace/mcp';
-import { auth, Core, DEFAULT_AGENT_SCOPES, HelmspaceError, RPC, events, files, notify, oauth, schedules, secrets, wakeups, type Principal } from '@helmspace/core';
+import { auth, Core, DEFAULT_AGENT_SCOPES, HelmspaceError, RPC, events, files, notify, oauth, runners, schedules, secrets, wakeups, type Principal } from '@helmspace/core';
 
 /** Who an authenticated live-updates socket belongs to, so it can be closed when the session ends or the person leaves. */
 export interface SocketIdentity { workspaceId: string; userId: string; sessionHash: string; expiresAt: number }
@@ -30,7 +30,7 @@ export function buildApp<E extends Env = Env>(o: AppOptions<E>): Hono<AppEnv<E>>
   app.use('*', async (c, next) => {
     const path = c.req.path;
     if (c.req.method === 'GET' || c.req.method === 'HEAD' || path.startsWith('/uploads/')) return next();
-    const maxSize = path.startsWith('/mcp/') ? MCP_MAX_BODY + 64 * 1024 : /\/(avatar|logo)$/.test(path) ? 3 * 1024 * 1024 : 1024 * 1024;
+    const maxSize = /^\/mcp\/[^/]+\/runner\//.test(path) ? 16 * 1024 : path.startsWith('/mcp/') ? MCP_MAX_BODY + 64 * 1024 : /\/(avatar|logo)$/.test(path) ? 3 * 1024 * 1024 : 1024 * 1024;
     return bodyLimit({
       maxSize,
       onError: (c) => c.json({ error: { code: 'too_large', message: 'The request body is too large' } }, 413),
@@ -68,6 +68,37 @@ export function buildApp<E extends Env = Env>(o: AppOptions<E>): Hono<AppEnv<E>>
       onerror: (e) => console.error('mcp', e),
     });
     return handler.fetch(c.req.raw, { authInfo: { token, clientId: principal.agentId!, scopes: principal.scopes } });
+  });
+
+  /**
+   * The Helmspace runner (packages/runner), on a machine a person runs. It is given the workspace's MCP URL and works
+   * from there: `pair` trades the one-time code from Settings for the machine's own sign-in, and `poll` is held open
+   * until there is work for the agent. Both are JSON, called by the runner and never by a browser page.
+   */
+  const runnerJson = async (c: Context<AppEnv<E>>): Promise<unknown> => {
+    const text = await c.req.text();
+    if (!text) return {};
+    if (!(c.req.header('Content-Type') ?? '').toLowerCase().startsWith('application/json')) throw new HelmspaceError('invalid', 'Send the body as application/json');
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new HelmspaceError('invalid', 'The body is not valid JSON');
+    }
+  };
+  app.post('/mcp/:ws/runner/pair', async (c) => {
+    const core = o.coreFor(c);
+    c.set('core', core);
+    return c.json(await runners.pair(core, c.req.param('ws'), await runnerJson(c), clientIp(c)), 200, { 'Cache-Control': 'no-store' });
+  });
+  app.post('/mcp/:ws/runner/poll', async (c) => {
+    const core = o.coreFor(c);
+    c.set('core', core);
+    const token = bearer(c);
+    // 401 tells the runner its sign-in is over (revoked, or its person left): it stops and says so.
+    if (!token) return c.json({ error: { code: 'unauthorized', message: 'Sign this machine in again from Helmspace' } }, 401);
+    // Asking for work is not the agent doing something: it does not count as the agent being active.
+    const principal = await oauth.accessPrincipal(core, token, c.req.param('ws'), { quiet: true });
+    return c.json(await runners.poll(core, principal, await runnerJson(c)), 200, { 'Cache-Control': 'no-store' });
   });
 
   /** Realtime: the app opens a WebSocket here and refetches what it shows whenever a { cursor } nudge arrives. */

@@ -242,6 +242,8 @@ export async function approve(core: Core, userId: string, req: AuthRequest, raw:
       .where((w) => w.or([w('id', '=', agentId), w('connection_agent_id', '=', agentId)]));
     b.add(core.k.deleteFrom('event_subscriptions').where('agent_id', 'in', previous));
     b.add(core.k.deleteFrom('agent_wakeups').where('agent_id', 'in', previous));
+    // A machine the previous person set up to start them goes too; its sign-in is revoked with their others below.
+    b.add(core.k.deleteFrom('agent_runners').where('agent_id', 'in', previous));
     b.add(core.k.updateTable('agents').set({ status: 'active', approved_by_user_id: userId, scopes: scopes.join(' '), oauth_client_id: req.client.id }).where('id', '=', agentId));
     // The agents added under it work through this sign-in: they come back with it, for the same person and scopes.
     b.add(core.k.updateTable('agents').set({ status: 'active', approved_by_user_id: userId, scopes: scopes.join(' ') })

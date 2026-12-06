@@ -68,7 +68,7 @@ export const prefetchProject = (qc: QueryClient, ws: string, id: string) => void
 export const useLabels = (ws: string) => useQuery({ queryKey: keys.labels(ws), queryFn: () => api.get<Label[]>(wsPath(ws, '/labels')), staleTime: 60_000 });
 export const useAllLabels = (ws: string) =>
   useQuery({ queryKey: keys.labelsAll(ws), queryFn: () => api.get<(Label & { archived_at: number | null })[]>(wsPath(ws, '/labels?archived=true')) });
-export const useAgents = (ws: string, opts: { staleTime?: number; refetchInterval?: number | false } = {}) =>
+export const useAgents = (ws: string, opts: { staleTime?: number; refetchInterval?: number | false | ((q: { state: { data?: Agent[] } }) => number | false) } = {}) =>
   useQuery({ queryKey: keys.agents(ws), queryFn: () => api.get<Agent[]>(wsPath(ws, '/agents')), staleTime: 15_000, ...opts });
 export const useMembers = (ws: string) => useQuery({ queryKey: keys.members(ws), queryFn: () => api.get<Member[]>(wsPath(ws, '/members')), staleTime: 30_000 });
 export const useInvites = (ws: string, enabled: boolean) =>

@@ -537,3 +537,35 @@ CREATE TABLE task_shares (
   created_by_actor_id TEXT NOT NULL REFERENCES actors(id),
   created_at INTEGER NOT NULL
 );
+
+-- Agents that start on a machine their person runs. The Helmspace runner there signs in with a one-time code, holds a
+-- request open for work, and starts the machine's own Claude Code. One per agent.
+CREATE TABLE agent_runners (
+  agent_id TEXT PRIMARY KEY REFERENCES agents(id),
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+  actor_id TEXT NOT NULL REFERENCES actors(id),
+  set_by_user_id TEXT NOT NULL REFERENCES users(id),
+  created_at INTEGER NOT NULL,
+  -- SHA-256 of the one-time code in the command the person copies; NULL once a machine used it.
+  pair_hash TEXT UNIQUE,
+  pair_expires_at INTEGER,
+  -- The machine's sign-in (oauth_grants.id); NULL until a machine connects.
+  grant_id TEXT,
+  machine TEXT,
+  folder TEXT,
+  connected_at INTEGER,
+  -- When the runner last asked for work. It asks every few seconds, so this says whether the machine is online.
+  last_seen_at INTEGER,
+  -- The activity cursor of the last inbox item the runner took.
+  cursor INTEGER NOT NULL DEFAULT 0,
+  -- Work that landed and the runner has not taken yet; NULL when nothing is waiting.
+  pending_since INTEGER,
+  last_work_at INTEGER,
+  last_started_at INTEGER,
+  -- The test session at setup: when it started, and when it reached Helmspace.
+  test_started_at INTEGER,
+  tested_at INTEGER,
+  last_error TEXT,
+  failed_since INTEGER
+);
+CREATE INDEX agent_runners_actor ON agent_runners (actor_id);

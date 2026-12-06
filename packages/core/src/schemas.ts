@@ -41,7 +41,7 @@ export const updateTaskInput = z.object({
   dueDate: isoDate.nullable().optional(),
   projectId: id.nullable().optional(),
   labels: z.array(labelName).max(30).optional(),
-  statusNote: z.string().max(140).nullable().optional().describe('One short line on progress, shown next to the task in lists, e.g. "Rendering clip 2 of 3". null clears it'),
+  statusNote: z.string().max(140).nullable().optional().describe('One short line on where the task stands, shown next to the task in lists, e.g. "Rendering clip 2 of 3" or "Waiting on Sam: budget". null clears it'),
   sortAfter: taskRef.nullable().optional().describe('Move the task right after this one (null = top)'),
   expectedUpdatedAt: z.number().int().optional().describe('Fail with a conflict if the task changed since this timestamp'),
   outsiders: z.enum(['add', 'unassign']).optional().describe('Moving into a private project whose members do not include every assignee: "unassign" takes them off; "add" adds their people to the project'),

@@ -108,6 +108,12 @@ export interface Agent {
   watching: { events: string[]; lastDeliveryAt: number | null; lastError: string | null; failedSince: number | null } | null;
   /** Set when a wake-up link is saved: Helmspace calls it when work lands in the agent's inbox. */
   wakeup: AgentWakeup | null;
+  /** Set when a machine is connected to start this agent: its person's own, running the Helmspace runner. */
+  runner: AgentRunner | null;
+}
+export interface AgentRunner {
+  machine: string; folder: string | null; connectedAt: number; lastSeenAt: number | null; online: boolean; lastStartedAt: number | null;
+  testStartedAt: number | null; testedAt: number | null; waiting: boolean; lastError: string | null; failedSince: number | null;
 }
 export interface AgentWakeup {
   kind: 'claude_routine' | 'webhook'; host: string; lastSentAt: number | null; lastSessionUrl: string | null; checkedInAt: number | null;
