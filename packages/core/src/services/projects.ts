@@ -55,12 +55,12 @@ export async function listProjects(core: Core, p: Principal) {
   });
 }
 
-/** One project as listProjects shows it, with its summary and brief. A private project shows only to its members. */
+/** One project as listProjects shows it, with its brief. A private project shows only to its members. */
 export async function getProject(core: Core, p: Principal, projectId: string) {
   const project = (await listProjects(core, p)).find((x) => x.id === projectId && x.member);
   if (!project) throw notFound('Project');
-  const row = await core.k.selectFrom('projects').select(['summary', 'description_md']).where('id', '=', project.id).executeTakeFirstOrThrow();
-  return { ...project, summary: row.summary, description: row.description_md };
+  const row = await core.k.selectFrom('projects').select(['description_md']).where('id', '=', project.id).executeTakeFirstOrThrow();
+  return { ...project, description: row.description_md };
 }
 
 /** User ids for actor ids of people who are active members of the workspace. */
@@ -126,14 +126,14 @@ export async function createProject(core: Core, p: Principal, raw: z.input<typeo
     : null;
   const b = core.batch(p).add(core.k.insertInto('projects').values({
     id, workspace_id: p.workspaceId, name: input.name, color, icon, created_at: now, archived_at: null, private: input.private ? 1 : 0,
-    status, start_date: startDate, target_date: targetDate, lead_actor_id: leadId, summary: input.summary ?? '',
+    status, start_date: startDate, target_date: targetDate, lead_actor_id: leadId,
     description_md: input.description?.trimEnd() ?? '',
   }));
   for (const userId of memberUserIds) b.add(core.k.insertInto('project_members').values({ project_id: id, user_id: userId, added_by_user_id: person, created_at: now }));
   await b.event('project_created', null, { projectId: id, name: input.name, private: !!input.private, status, startDate, targetDate, leadId }).commit();
   const lead = leadId ? (await actorMap(core, p.workspaceId)).get(leadId) ?? null : null;
   return {
-    id, name: input.name, color, icon, private: !!input.private, status, startDate, targetDate, lead, summary: input.summary ?? '',
+    id, name: input.name, color, icon, private: !!input.private, status, startDate, targetDate, lead,
     description: input.description?.trimEnd() ?? '',
     url: `${await core.appUrl(p.workspaceId)}/projects/${id}`,
   };
@@ -146,13 +146,12 @@ export async function updateProject(core: Core, p: Principal, projectId: string,
   const project = await visibleProject(core, p, projectId);
   const now = core.now();
   const set: {
-    name?: string; color?: string; icon?: string; summary?: string; description_md?: string; archived_at?: number | null; private?: number;
+    name?: string; color?: string; icon?: string; description_md?: string; archived_at?: number | null; private?: number;
     status?: ProjectStatus; start_date?: string | null; target_date?: string | null; lead_actor_id?: string | null;
   } = {};
   if (input.name !== undefined) set.name = input.name;
   if (input.color !== undefined) set.color = input.color;
   if (input.icon !== undefined) set.icon = input.icon;
-  if (input.summary !== undefined) set.summary = input.summary;
   if (input.description !== undefined) set.description_md = input.description.trimEnd();
   if (input.archived !== undefined) set.archived_at = input.archived ? now : null;
   if (input.status !== undefined) set.status = input.status;
