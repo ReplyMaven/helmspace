@@ -269,6 +269,8 @@ function AddAgent({ connection, onBack, onTask, onAnother }: { connection: Agent
   const me = info.actors.find((a) => a.id === info.you.actorId);
   const app = APP_NAMES[connection.app] ?? 'the app';
   const routine = connection.app === 'claude';
+  // The other way to start it: on the person's own machine, once it has a name.
+  const [machine, setMachine] = useState(false);
   // A fresh form ("Add another agent") starts in the name field, as the dialog does when it opens.
   useEffect(() => focusLater(input, { preventScroll: true }), [focusLater]);
 
@@ -329,12 +331,19 @@ function AddAgent({ connection, onBack, onTask, onAnother }: { connection: Agent
     <AddedReady agent={created} wakes={wakes} checkedIn={s.checkedIn} checkedInAt={s.checkedInAt} onBack={onBack} onTask={() => onTask(created)} onAnother={onAnother} />
   );
 
+  if (wakes && machine && created) {
+    return (
+      <MachinePanel agent={created} onCloud={() => setMachine(false)} onCancel={onBack} cancelLabel="Set up later"
+        onDone={() => onTask(created)} doneLabel={`Give ${created.display_name} a task`} />
+    );
+  }
   if (wakes) {
     const draft = created ?? ({ ...connection, id: madeId ?? '', actorId: '', display_name: shown, connectionId: connection.id, wakeup: null, watching: null, last_seen_at: null } as Agent);
     return (
       <WakeupPanel agent={draft} head={head} identity={clean ? identityLine(clean) : undefined} before={nameStep} ensureAgent={commit} beforeCopy={named}
         ready={(s) => ready(s)} onSkip={() => void commit().then((a) => { if (a) onBack(); })}
-        onDone={() => created && onTask(created)} doneLabel={`Give ${shown} a task`} skipLabel="Set up wake-ups later" />
+        onDone={() => created && onTask(created)} doneLabel={`Give ${shown} a task`} skipLabel="Set up wake-ups later"
+        onMachine={MACHINE_APPS.has(connection.app) ? () => void commit().then((a) => { if (a) setMachine(true); }) : undefined} />
     );
   }
   // Apps Helmspace doesn't wake: the line in its instructions, then its first call.
