@@ -14,7 +14,7 @@ import type { Principal } from '../principal';
 import { RPC } from '../rpc';
 import { base64ToBytes, chunks, parseJson, randomToken, sha256, timingSafeEqual } from '../util';
 import { isPrivateHost } from './safe-fetch';
-import { projectAccess, visibleProject } from './access';
+import { mentionReaches, projectAccess, visibleProject } from './access';
 
 // ---------------------------------------------------------------- catalog
 
@@ -446,7 +446,7 @@ async function stillAllowed(core: Core, agentId: string): Promise<string | null>
 async function payloadFor(core: Core, workspaceId: string, inboxItemId: string, ownerUserId: string) {
   const item = await core.k.selectFrom('inbox_items')
     .innerJoin('activity_events', (j) => j.onRef('activity_events.workspace_id', '=', 'inbox_items.workspace_id').onRef('activity_events.cursor', '=', 'inbox_items.event_cursor'))
-    .select(['inbox_items.task_id', 'inbox_items.reason', 'inbox_items.created_at', 'activity_events.actor_id', 'activity_events.payload'])
+    .select(['inbox_items.task_id', 'inbox_items.reason', 'inbox_items.created_at', 'inbox_items.actor_id as toActorId', 'activity_events.actor_id', 'activity_events.payload'])
     .where('inbox_items.id', '=', inboxItemId).where('inbox_items.workspace_id', '=', workspaceId).executeTakeFirst();
   if (!item?.task_id) return null;
   const task = await core.k.selectFrom('tasks').innerJoin('workspaces', 'workspaces.id', 'tasks.workspace_id')
@@ -461,7 +461,13 @@ async function payloadFor(core: Core, workspaceId: string, inboxItemId: string, 
     if (project?.private && !project.members.has(ownerUserId)) return null;
   }
   const settings = await core.settings(workspaceId);
-  const from = await core.k.selectFrom('actors').select(['id', 'display_name', 'kind']).where('id', '=', item.actor_id).executeTakeFirst();
+  const from = await core.k.selectFrom('actors').leftJoin('agents', 'agents.id', 'actors.agent_id')
+    .select(['actors.id', 'actors.display_name', 'actors.kind', 'actors.user_id as fromUserId', 'agents.approved_by_user_id as fromOwnerId'])
+    .where('actors.id', '=', item.actor_id).executeTakeFirst();
+  if (item.reason === 'mentioned') {
+    const assigned = await core.k.selectFrom('task_assignees').select('task_id').where('task_id', '=', task.id).where('actor_id', '=', item.toActorId).executeTakeFirst();
+    if (!mentionReaches({ assigned, fromUserId: from?.fromUserId ?? null, fromOwnerId: from?.fromOwnerId ?? null }, ownerUserId)) return null;
+  }
   const commentId = parseJson<{ commentId?: string }>(item.payload, {}).commentId;
   const comment = commentId
     ? await core.k.selectFrom('comments').select(['id', 'body_md']).where('id', '=', commentId).where('deleted_at', 'is', null).executeTakeFirst()

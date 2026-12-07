@@ -8,7 +8,7 @@ import { addCommentInput, anchor, deleteCommentInput, editCommentInput, listActi
 import { chunks, opKey, parseJson, uuid7 } from '../util';
 import { actorMap, attachmentView, taskLink, type ActorRef, type AttachmentView } from './views';
 import { signedFileUrl } from './files';
-import { outsiders, outsiderSentence, taskProject } from './access';
+import { agentOwnerFor, ANY_OWNER, outsiders, outsiderSentence, taskProject } from './access';
 import { linkFromText, syncAfterCommit } from './github';
 
 const MENTION = /@\[actor:([A-Za-z0-9-]{1,64})\]/g;
@@ -96,11 +96,26 @@ export async function notifyReviewAnswered(core: Core, b: Batch, task: TasksTabl
 async function validateMentions(core: Core, p: Principal, task: TasksTable, mentioned: string[], alreadyMentioned: string[] = []) {
   if (mentioned.length > MAX_MENTIONS) throw invalid(`Mention at most ${MAX_MENTIONS} people or agents in one comment`);
   if (!mentioned.length) return;
-  const found = await core.k.selectFrom('actors').select('id').where('workspace_id', '=', p.workspaceId).where('id', 'in', mentioned).where('kind', '!=', 'system').execute();
+  const found = await core.k.selectFrom('actors').leftJoin('agents', 'agents.id', 'actors.agent_id').leftJoin('users as owner', 'owner.id', 'agents.approved_by_user_id')
+    .select(['actors.id', 'actors.display_name', 'agents.approved_by_user_id as agentOwner', 'owner.name as ownerName'])
+    .where('actors.workspace_id', '=', p.workspaceId).where('actors.id', 'in', mentioned).where('actors.kind', '!=', 'system').execute();
   const missing = mentioned.filter((m) => !found.some((f) => f.id === m));
   if (missing.length) throw invalid(`Unknown mention: ${missing.join(', ')}`);
+  const added = mentioned.filter((m) => !alreadyMentioned.includes(m));
+  // An agent works for its person, the same rule as assigning: a teammate reaches it on a task it is assigned to, and
+  // through its person anywhere else.
+  const owner = agentOwnerFor(p);
+  const theirs = found.filter((f) => added.includes(f.id) && f.agentOwner && owner !== ANY_OWNER && f.agentOwner !== owner);
+  if (theirs.length) {
+    const onTask = await assignedAgents(core, task.id);
+    const off = theirs.find((f) => !onTask.includes(f.id));
+    if (off) {
+      const who = off.ownerName ?? 'the person who connected it';
+      throw forbidden(`${off.display_name} works for ${who} and is not on this task. Mention ${who} instead.`);
+    }
+  }
   const project = await taskProject(core, task);
-  const out = await outsiders(core, p.workspaceId, project, mentioned.filter((m) => !alreadyMentioned.includes(m)));
+  const out = await outsiders(core, p.workspaceId, project, added);
   if (out.length) throw invalid(`${outsiderSentence(out, project!)}, so they can't see this task. Add them to the project first.`);
 }
 

@@ -95,10 +95,16 @@ export async function getMyWork(core: Core, p: Principal, raw: z.input<typeof ge
     .where('tasks.status', 'in', WORK_STATUSES)
     // Urgent first; "no priority" (0) sorts last, in SQL, so the limit never cuts urgent work.
     .orderBy(sql`CASE WHEN tasks.priority = 0 THEN 9 ELSE tasks.priority END`, 'asc').orderBy('tasks.sort_key', 'desc').limit(limit).execute();
+  // A teammate's mention reaches an agent only while it is on the task, as when its work is handed out (mentionReaches).
+  const owner = p.kind === 'agent' && p.ownerUserId
+    ? (await core.k.selectFrom('actors').select('id').where('workspace_id', '=', p.workspaceId).where('user_id', '=', p.ownerUserId).executeTakeFirst())?.id
+    : undefined;
+  const reaches = (i: InboxEntry) => i.reason !== 'mentioned' || !owner || i.from?.id === owner || i.from?.ownerId === owner
+    || !!i.task?.assignees.some((a) => a.id === p.actorId);
   return {
     assigned: (await taskSummaries(core, p.workspaceId, tasks)).map((t) => t.status === 'todo' ? { ...t, next: 'Call start_task when you begin it.' } : t),
     // A task parked since an item arrived waits too; a mention still asks the agent directly.
-    unread: (await entries(core, p, { unreadOnly: true, limit })).filter((i) => i.task?.status !== 'backlog' || i.reason === 'mentioned'),
+    unread: (await entries(core, p, { unreadOnly: true, limit })).filter((i) => (i.task?.status !== 'backlog' || i.reason === 'mentioned') && reaches(i)),
     hint: 'Call start_task on a task before you work it, get_task for details, then mark_read for inbox items you handled. Tasks in needs_attention are waiting on a person.',
   };
 }

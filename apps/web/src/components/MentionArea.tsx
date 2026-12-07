@@ -2,7 +2,7 @@ import { useMemo, useState, type ClipboardEvent, type KeyboardEvent, type RefObj
 import type { ActorRef, TaskDetail } from '../api';
 import { useActiveActors, useProjects, useWs } from '../data';
 import { keyHandler, useActiveOption, useFocusLater } from '../hooks';
-import { MENTION } from '../lib';
+import { actorName, MENTION } from '../lib';
 import { AutoTextarea, SuggestList } from '../ui';
 import { Avatar } from './Avatar';
 
@@ -16,11 +16,15 @@ export function toStored(text: string, mentions: Mentions): string {
   return body;
 }
 
+/** A mention as it is typed. A teammate's agent carries its person's name ("Sam's Claude"), so it is not taken for your own. */
+const typedName = (a: ActorRef, meId: string, actors: Map<string, ActorRef>) => (a.id === meId ? a.name : actorName(a, meId, actors));
+
 /** A stored comment as it is typed: @Name, with the names it mentions. */
-export function toTyped(body: string, actors: Map<string, ActorRef>): { text: string; mentions: Mentions } {
+export function toTyped(body: string, actors: Map<string, ActorRef>, meId: string): { text: string; mentions: Mentions } {
   const mentions: Mentions = new Map();
   const text = body.replace(MENTION, (_m, id: string) => {
-    const name = actors.get(id)?.name ?? 'someone';
+    const a = actors.get(id);
+    const name = a ? typedName(a, meId, actors) : 'someone';
     mentions.set(name, id);
     return `@${name}`;
   });
@@ -37,7 +41,7 @@ export function MentionArea({ id, className, task, area, value, onChange, mentio
   mentions: Mentions; onMentionsChange: (m: Mentions) => void; placeholder?: string; rows?: number;
   onKeyDown?: (e: KeyboardEvent<HTMLTextAreaElement>) => void; onModEnter?: () => void; onPaste?: (e: ClipboardEvent<HTMLTextAreaElement>) => void;
 }) {
-  const { ws, info } = useWs();
+  const { ws, info, actors } = useWs();
   const active = useActiveActors(ws).data ?? [];
   const projects = useProjects(ws).data ?? [];
   const focusLater = useFocusLater();
@@ -51,18 +55,21 @@ export function MentionArea({ id, className, task, area, value, onChange, mentio
     const project = projects.find((p) => p.id === task.projectId);
     const open = !project?.private || task.openToWorkspace || !!task.openThrough;
     const sees = (a: ActorRef) => open || (project?.memberIds ?? []).includes(a.kind === 'agent' ? a.ownerId ?? '' : a.id);
-    return active.filter((a) => a.id !== info.you.actorId && sees(a) && a.name.toLowerCase().includes(q))
+    // A teammate's agent is not in your list of agents; it can be mentioned on a task it is assigned to.
+    const theirs = task.assignees.filter((a) => a.kind === 'agent' && !a.inactive && !active.some((b) => b.id === a.id));
+    return [...active, ...theirs].filter((a) => a.id !== info.you.actorId && sees(a) && typedName(a, info.you.actorId, actors).toLowerCase().includes(q))
       .sort((a, b) => Number(assigned.has(b.id)) - Number(assigned.has(a.id))).slice(0, 6);
-  }, [suggest, info, active, task.assignees, projects, task.projectId, task.openToWorkspace, task.openThrough]);
+  }, [suggest, info, actors, active, task.assignees, projects, task.projectId, task.openToWorkspace, task.openThrough]);
   const listId = `${id}-mentions`;
 
   const pick = (a: ActorRef) => {
     if (!suggest) return;
     const caret = area.current?.selectionStart ?? value.length;
-    onChange(`${value.slice(0, suggest.start)}@${a.name} ${value.slice(caret)}`);
-    onMentionsChange(new Map(mentions).set(a.name, a.id));
+    const name = typedName(a, info.you.actorId, actors);
+    onChange(`${value.slice(0, suggest.start)}@${name} ${value.slice(caret)}`);
+    onMentionsChange(new Map(mentions).set(name, a.id));
     setSuggest(null);
-    focusLater(area, { caret: suggest.start + a.name.length + 2 });
+    focusLater(area, { caret: suggest.start + name.length + 2 });
   };
   const options = useActiveOption({ items: candidates, getKey: (a) => a.id, wrap: true, pickOnTab: true, onPick: pick });
   const open = candidates.length > 0;
@@ -101,7 +108,7 @@ export function MentionArea({ id, className, task, area, value, onChange, mentio
         render={(a) => (
           <>
             <Avatar actor={a} />
-            <span className="ellipsis grow">{a.name}</span>
+            <span className="ellipsis grow">{typedName(a, info.you.actorId, actors)}</span>
             {task.assignees.some((x) => x.id === a.id) && <span className="hint">Assignee</span>}
           </>
         )} />

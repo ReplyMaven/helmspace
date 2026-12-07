@@ -353,6 +353,30 @@ describe('Wake-up links: failures', () => {
     expect((await agentRow(claude.agentId)).wakeup).toMatchObject({ lastError: null, waiting: false });
   });
 
+  it('does not wake an agent for a teammate’s mention once it is off the task', async () => {
+    const { ws, owner, grok, setWakeup, tool, assign, hitsTo, hook, nextAttemptAt } = await setup();
+    await ok(`/api/w/${ws}/invites`, { token: owner, body: { email: 'maya@acme.test' } });
+    const maya = await signIn('maya@acme.test');
+    await setWakeup(grok.agentId, GROK_URL, GROK_KEY);
+    await tool(grok.token, 'get_my_work');
+    advance(SECOND);
+    await assign('Launch thread', grok.actorId);
+    expect(hitsTo(GROK_URL)).toHaveLength(2);
+    advance(SECOND);
+    await tool(grok.token, 'get_my_work');
+    // Maya's mention fails to go out; the owner takes the agent off the task before the retry.
+    hook.respond = () => new Response('down', { status: 503 });
+    advance(SECOND);
+    await ok(`/api/w/${ws}/tasks/MKT-1/comments`, { token: maya, body: { body: `@[actor:${grok.actorId}] can you review?` } });
+    await settle();
+    expect(hitsTo(GROK_URL)).toHaveLength(3);
+    hook.respond = () => null;
+    await ok(`/api/w/${ws}/tasks/MKT-1/unassign`, { token: owner, body: { actorIds: [grok.actorId] } });
+    setNow(await nextAttemptAt());
+    await runScheduled();
+    expect(hitsTo(GROK_URL)).toHaveLength(3);
+  });
+
   it('a revoked agent loses its wake-up link', async () => {
     const { ws, owner, claude, setWakeup } = await setup();
     await setWakeup(claude.agentId, CLAUDE_URL, CLAUDE_KEY);

@@ -14,7 +14,7 @@ import type { InboxReason } from '../batch';
 import { invalid } from '../errors';
 import type { Principal } from '../principal';
 import { chunks, parseJson, randomToken } from '../util';
-import { projectAccess } from './access';
+import { mentionReaches, projectAccess } from './access';
 import { removeRunnerStatements } from './runners';
 import { isPrivateHost } from './safe-fetch';
 
@@ -247,7 +247,11 @@ async function waitingItems(core: Core, workspaceId: string, actorId: string, si
     .innerJoin('workspaces', 'workspaces.id', 'tasks.workspace_id')
     .innerJoin('activity_events', (j) => j.onRef('activity_events.workspace_id', '=', 'inbox_items.workspace_id').onRef('activity_events.cursor', '=', 'inbox_items.event_cursor'))
     .leftJoin('actors', 'actors.id', 'activity_events.actor_id')
-    .select(['inbox_items.reason', 'tasks.id as taskId', 'tasks.number', 'tasks.project_id', 'tasks.open_to_workspace', 'workspaces.slug', 'actors.display_name as fromName'])
+    .leftJoin('agents as fromAgent', 'fromAgent.id', 'actors.agent_id')
+    .select(['inbox_items.reason', 'tasks.id as taskId', 'tasks.number', 'tasks.project_id', 'tasks.open_to_workspace', 'workspaces.slug', 'actors.display_name as fromName',
+      'actors.user_id as fromUserId', 'fromAgent.approved_by_user_id as fromOwnerId'])
+    .select((eb) => eb.exists(eb.selectFrom('task_assignees').select('task_assignees.task_id')
+      .whereRef('task_assignees.task_id', '=', 'tasks.id').where('task_assignees.actor_id', '=', actorId)).as('assigned'))
     .where('inbox_items.workspace_id', '=', workspaceId).where('inbox_items.actor_id', '=', actorId)
     .where('inbox_items.read_at', 'is', null).where('inbox_items.created_at', '>=', since)
     .where('inbox_items.reason', 'in', [...WAKE_REASONS]).where('tasks.deleted_at', 'is', null)
@@ -258,6 +262,7 @@ async function waitingItems(core: Core, workspaceId: string, actorId: string, si
   const key = (await core.settings(workspaceId)).key;
   const items: WakeItem[] = [];
   for (const r of rows.reverse()) {
+    if (r.reason === 'mentioned' && !mentionReaches(r, ownerUserId)) continue;
     if (r.project_id && !r.open_to_workspace) {
       const project = await projectAccess(core, workspaceId, r.project_id);
       if (project?.private && !project.members.has(ownerUserId)) continue;

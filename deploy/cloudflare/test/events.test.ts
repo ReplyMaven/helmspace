@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { testing } from '../src';
-import { advance, bootstrap, call, connectAgent, ok, runScheduled, setNow, settle, T0 } from './helpers';
+import { advance, bootstrap, call, connectAgent, ok, runScheduled, setNow, settle, signIn, T0 } from './helpers';
 
 const HOOK = 'https://receiver.test/mcp-events/cb_1';
 const MINUTE = 60_000;
@@ -345,6 +345,26 @@ describe('MCP Events: webhook delivery', () => {
     await assign('Fresh');
     await settle();
     expect(hook.events.map((e) => e.body.data.title)).toEqual(['Fresh']);
+  });
+
+  it('drops a teammate’s mention once the agent is off the task', async () => {
+    const { ws, owner, agent, hook, subscribe, assign } = await setup();
+    await ok(`/api/w/${ws}/invites`, { token: owner, body: { email: 'maya@acme.test' } });
+    const maya = await signIn('maya@acme.test');
+    await subscribe('task.mentioned');
+    const task = await assign('Newsletter');
+    await settle();
+    // Maya's mention is queued while the receiver is down; the owner takes the agent off the task before the retry.
+    hook.respond = () => new Response('busy', { status: 503 });
+    await ok(`/api/w/${ws}/tasks/${task.id}/comments`, { token: maya, body: { body: `@[actor:${agent.actorId}] can you add the pricing table?` } });
+    await settle();
+    expect(await delivery()).toMatchObject({ status: 'pending', last_status: 503 });
+    hook.respond = () => null;
+    await ok(`/api/w/${ws}/tasks/${task.id}/unassign`, { token: owner, body: { actorIds: [agent.actorId] } });
+    setNow(T0 + MINUTE);
+    await runScheduled();
+    expect(hook.events).toHaveLength(0);
+    expect(await delivery()).toMatchObject({ status: 'abandoned' });
   });
 
   it('stops when access ends: a revoked agent gets nothing, its receiver is told, and it loses its subscriptions', async () => {

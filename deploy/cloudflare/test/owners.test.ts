@@ -78,6 +78,38 @@ describe('agents work for their person', () => {
     expect(await row(sam)).toBeUndefined();
   });
 
+  it('a teammate’s agent is mentioned only on a task it is assigned to', async () => {
+    const { ws, owner, sam, oliviaClaude, samClaude } = await team();
+    const t = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Q1 report' } });
+    const comments = `/api/w/${ws}/tasks/${t.ref}/comments`;
+    const mention = `Have a look @[actor:${samClaude.actorId}]`;
+    const refused = await call(comments, { token: owner, body: { body: mention } });
+    expect(refused.status).toBe(403);
+    expect(refused.json.error.message).toBe('Claude works for Sam Ortiz and is not on this task. Mention Sam Ortiz instead.');
+    // Olivia's agent is refused the same way; it mentions Olivia's own agents freely.
+    const mcp = await mcpClient(ws, oliviaClaude.token);
+    expect((await mcp.tool('add_comment', { taskId: t.ref, body: mention })).isError).toBe(true);
+    await mcp.mustTool('add_comment', { taskId: t.ref, body: `Noted @[actor:${oliviaClaude.actorId}]` });
+    // Sam mentions his own agent anywhere.
+    await ok(comments, { token: sam, body: { body: mention } });
+
+    // Once Sam puts it on the task, anyone there can.
+    await ok(`/api/w/${ws}/tasks/${t.ref}/assign`, { token: sam, body: { actorIds: [samClaude.actorId] } });
+    const { commentId } = await ok(comments, { token: owner, body: { body: mention } });
+    await mcp.mustTool('add_comment', { taskId: t.ref, body: mention });
+    const plain = await ok(comments, { token: owner, body: { body: 'Any update?' } });
+    const mentionsFor = async () => ((await (await mcpClient(ws, samClaude.token)).mustTool('get_my_work')) as any).unread
+      .filter((i: any) => i.reason === 'mentioned').map((i: any) => i.from.name).sort();
+    expect(await mentionsFor()).toEqual(['Claude', 'Olivia', 'Sam Ortiz']);
+    // Off the task again: a comment that already mentions it can still be edited, but a new mention is refused.
+    await ok(`/api/w/${ws}/tasks/${t.ref}/unassign`, { token: sam, body: { actorIds: [samClaude.actorId] } });
+    await ok(`/api/w/${ws}/comments/${commentId}`, { method: 'PATCH', token: owner, body: { body: `${mention}, please` } });
+    expect((await call(comments, { token: owner, body: { body: mention } })).status).toBe(403);
+    expect((await call(`/api/w/${ws}/comments/${plain.commentId}`, { method: 'PATCH', token: owner, body: { body: mention } })).status).toBe(403);
+    // The mentions teammates wrote while it was on the task no longer reach it; its person's does.
+    expect(await mentionsFor()).toEqual(['Sam Ortiz']);
+  });
+
   it('an agent assigns its own person’s agents, not anyone else’s', async () => {
     const { ws, oliviaClaude, samClaude, samFact } = await team();
     const mcp = await mcpClient(ws, samClaude.token);
