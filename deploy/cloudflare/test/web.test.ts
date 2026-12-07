@@ -80,6 +80,19 @@ describe('API for the web app', () => {
     expect((await call(`/api/w/${ws}/labels/nope`, { method: 'PATCH', token: owner, body: { name: 'x' } })).status).toBe(404);
   });
 
+  it('deletes a label for good: it comes off its tasks and its name is free again', async () => {
+    const { ws, owner } = await bootstrap();
+    const labels = `/api/w/${ws}/labels`;
+    const l = await ok(labels, { token: owner, body: { name: 'linkedin', color: '#5EEAD4' } });
+    const keep = await ok(labels, { token: owner, body: { name: 'blog' } });
+    const t = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Launch post', labels: ['linkedin', 'blog'] } });
+    await ok(`${labels}/${l.id}`, { method: 'DELETE', token: owner });
+    expect((await ok(`${labels}?archived=true`, { token: owner })).map((x: any) => x.id)).toEqual([keep.id]);
+    expect((await ok(`/api/w/${ws}/tasks/${t.ref}`, { token: owner })).labels.map((x: any) => x.name)).toEqual(['blog']);
+    expect((await call(`${labels}/${l.id}`, { method: 'DELETE', token: owner })).status).toBe(404);
+    await ok(labels, { token: owner, body: { name: 'LinkedIn' } });
+  });
+
   it('changes a profile name everywhere and lists or withdraws invites', async () => {
     const { ws, owner, ownerActorId } = await bootstrap();
     await ok('/api/me', { method: 'PATCH', token: owner, body: { name: 'Olivia Reyes' } });

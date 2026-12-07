@@ -79,6 +79,8 @@
 .cp-swatch { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: var(--swatch); cursor: pointer; }
 .cp-swatch[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--bg-raised), 0 0 0 4px var(--swatch); }
 .cp-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--swatch); }
+.cp-custom { margin-top: 10px; }
+.cp-custom .field { width: 100%; }
 .btn.cp-btn { width: var(--h-lg); padding: 0; justify-content: center; }
 
 /* ---------------------------------------------------------------- Projects */
@@ -93,6 +95,8 @@
 .pi-section { display: flex; flex-direction: column; gap: 2px; }
 .pi-head { display: flex; align-items: center; height: 24px; padding: 0 2px; color: var(--text-4); font-size: var(--fs-sm); }
 .pi-head > span { flex: 1 1 auto; }
+/* Sixteen colours over the icons: two even rows, edge to edge. */
+.pi-top .cp-swatches { display: grid; grid-template-columns: repeat(8, 22px); justify-content: space-between; }
 .pi-grid { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 2px; }
 .pi-cell { height: 30px; display: flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--r); background: transparent; cursor: pointer; }
 .pi-cell:hover { background: var(--bg-hover-2); }

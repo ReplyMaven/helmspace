@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { AppTile, Avatar } from './Avatar';
-import { SWATCHES } from './ColorPicker';
+import { SWATCH } from './ColorPicker';
 import { BrandMark, HandIcon, I, Icon, RunningIcon } from './icons';
 
 /**
@@ -41,8 +41,8 @@ function AgentsAside() {
               <div className="stage-nav on"><Icon d={I.list} size={14} /><span>All tasks</span></div>
               <div className="stage-nav"><Icon d={I.clock} size={14} /><span>Scheduled</span></div>
               <div className="stage-group">Projects</div>
-              <div className="stage-nav"><i className="stage-dot" style={{ background: SWATCHES[0] }} /><span>Newsletter</span></div>
-              <div className="stage-nav"><i className="stage-dot" style={{ background: SWATCHES[1] }} /><span>Launch</span></div>
+              <div className="stage-nav"><i className="stage-dot" style={{ background: SWATCH.Sky }} /><span>Newsletter</span></div>
+              <div className="stage-nav"><i className="stage-dot" style={{ background: SWATCH.Violet }} /><span>Launch</span></div>
             </div>
 
             <div className="stage-main">

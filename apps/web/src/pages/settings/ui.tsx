@@ -70,10 +70,13 @@ export function InlineForm({ label, hideLabel, hint, error, onSubmit, className,
 type Named = { id: string; name: string; archived_at: number | null };
 type NamedKind = 'projects' | 'labels';
 
-/** `picker` gets the name typed so far, so a project's glyph can follow it. `onAdd` throws when it fails. */
-export function AddNamed({ one, placeholder, picker, onAdd, clash }: {
+/**
+ * The line that adds one, shown once it is asked for: it stays open for the next one, until Done or Escape. `picker`
+ * gets the name typed so far, so a project's glyph can follow it. `onAdd` throws when it fails.
+ */
+export function AddNamed({ one, placeholder, picker, onAdd, clash, onClose }: {
   one: string; placeholder: string; picker: (name: string) => ReactNode; onAdd: (name: string) => Promise<unknown>;
-  clash: (e: unknown, name: string) => string | undefined;
+  clash: (e: unknown, name: string) => string | undefined; onClose: () => void;
 }) {
   const [name, setName] = useState('');
   const typed = name.trim();
@@ -87,23 +90,24 @@ export function AddNamed({ one, placeholder, picker, onAdd, clash }: {
     onDone: (n) => setName((cur) => (cur.trim() === n ? '' : cur)),
   });
   return (
-    <Section title={`Add a ${one}`}>
-      <InlineForm label={`New ${one} name`} hideLabel error={form.error} onSubmit={(e) => { e.preventDefault(); if (typed) void form.submit(); }}>
-        {(w) => (
-          <>
-            {picker(name)}
-            <TextInput {...w} maxLength={80} placeholder={placeholder} value={name} onChange={(e) => { setName(e.target.value); form.clearError(); }} />
-            <Button type="submit" variant="primary" size="lg" disabled={!typed || form.busy}>Add {one}</Button>
-          </>
-        )}
-      </InlineForm>
-    </Section>
+    <InlineForm label={`New ${one} name`} hideLabel error={form.error} onSubmit={(e) => { e.preventDefault(); if (typed) void form.submit(); }}>
+      {(w) => (
+        <>
+          {picker(name)}
+          <TextInput {...w} autoFocus maxLength={80} placeholder={placeholder} value={name} onChange={(e) => { setName(e.target.value); form.clearError(); }}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }} />
+          <Button type="submit" variant="primary" size="lg" disabled={!typed || form.busy}>Add {one}</Button>
+          <Button variant="ghost" size="lg" onClick={onClose}>Done</Button>
+        </>
+      )}
+    </InlineForm>
   );
 }
 
-/** The open ones, then the archived ones. */
-export function NamedLists<T extends Named>({ title, kind, query, emptyGlyph, row }: {
+/** The open ones, then the archived ones. `action` sits beside the title ("Add label"); `adding` is the line it opens, over the list. */
+export function NamedLists<T extends Named>({ title, kind, query, emptyGlyph, row, action, adding }: {
   title: string; kind: NamedKind; query: UseQueryResult<T[]>; emptyGlyph: ReactNode; row: (r: T) => ReactNode;
+  action?: ReactNode; adding?: ReactNode;
 }) {
   const rows = query.data ?? [];
   const active = rows.filter((r) => !r.archived_at);
@@ -111,7 +115,8 @@ export function NamedLists<T extends Named>({ title, kind, query, emptyGlyph, ro
   const view = useQueryView(query, (d) => d.every((r) => r.archived_at));
   return (
     <>
-      <Section title={title} count={query.data ? active.length : undefined}>
+      <Section title={title} count={query.data ? active.length : undefined} action={action}>
+        {adding}
         {view === 'error' ? <LoadError what={kind} error={query.error!} onRetry={() => void query.refetch()} /> : (
           <Card>
             {view === 'loading' && <CardLoading label={`Loading ${kind}…`} />}
@@ -130,12 +135,14 @@ export function NamedLists<T extends Named>({ title, kind, query, emptyGlyph, ro
 }
 
 /**
- * A project or label: its picker, its name (edited in place), and Rename / Archive. `save` throws when it fails;
+ * A project or label: its picker, its name (edited in place), and Rename / Archive (and Delete, for a label). `save` throws when it fails;
  * `clash` says what a name clash means.
  */
-export function NamedRow({ row: r, picker, save, clash, onArchive }: {
+export function NamedRow({ row: r, picker, save, clash, onArchive, onDelete }: {
   row: Named; picker: ReactNode; save: (patch: { name: string }) => Promise<unknown>;
   clash: (e: unknown, name: string) => string | undefined; onArchive: (archived: boolean) => void;
+  /** Deleting for good, where the thing can be (a label). It asks first. */
+  onDelete?: () => void;
 }) {
   const tried = useRef('');
   const name = useInlineEdit<HTMLInputElement>({
@@ -157,7 +164,8 @@ export function NamedRow({ row: r, picker, save, clash, onArchive }: {
             <MenuSep />
             {isArchived
               ? <MenuItem label="Restore" onSelect={() => { close(); onArchive(false); }} />
-              : <MenuItem label="Archive" danger onSelect={() => { close(); onArchive(true); }} />}
+              : <MenuItem label="Archive" danger={!onDelete} onSelect={() => { close(); onArchive(true); }} />}
+            {onDelete && <MenuItem label="Delete…" danger onSelect={() => { close(); onDelete(); }} />}
           </>
         )}
       </RowMenu>
