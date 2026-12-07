@@ -188,6 +188,7 @@ export function createApi(getCore: (c: Context) => Core) {
   w.get('/labels', async (c) => c.json(await labels.listLabels(...P(c), { includeArchived: c.req.query('archived') === 'true' })));
   w.post('/labels', async (c) => c.json(await labels.createLabel(...P(c), await body(c)), 201));
   w.patch('/labels/:id', async (c) => { await labels.updateLabel(...P(c), c.req.param('id'), await body(c)); return ok(c); });
+  w.delete('/labels/:id', async (c) => { await labels.deleteLabel(...P(c), c.req.param('id')); return ok(c); });
 
   w.get('/tasks', async (c) => {
     const q = c.req.query();

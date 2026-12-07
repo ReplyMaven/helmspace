@@ -36,3 +36,14 @@ export async function updateLabel(core: Core, p: Principal, labelId: string, raw
   if (Object.keys(set).length === 0) return;
   await core.batch(p).add(core.k.updateTable('labels').set(set).where('id', '=', labelId)).event('label_updated', null, { labelId, ...input }).commit();
 }
+
+/** Deletes a label for good: it comes off every task that has it. Archiving keeps it on its tasks instead. */
+export async function deleteLabel(core: Core, p: Principal, labelId: string): Promise<void> {
+  requireScope(p, 'tasks:write');
+  const row = await core.k.selectFrom('labels').select(['id', 'name']).where('id', '=', labelId).where('workspace_id', '=', p.workspaceId).executeTakeFirst();
+  if (!row) throw notFound('Label');
+  await core.batch(p)
+    .add(core.k.deleteFrom('task_labels').where('label_id', '=', labelId))
+    .add(core.k.deleteFrom('labels').where('id', '=', labelId))
+    .event('label_deleted', null, { labelId, name: row.name }).commit();
+}
