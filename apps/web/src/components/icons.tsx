@@ -27,6 +27,7 @@ export const I = {
   back: 'M10 4L6 8l4 4',
   plus: 'M8 3.5v9M3.5 8h9',
   arrowUp: 'M8 13V3M3.5 7.5 8 3l4.5 4.5',
+  sort: 'M2.5 4h4M2.5 8h7.5M2.5 12h11',
   filter: 'M2.5 4h11M4.5 8h7M6.5 12h3',
   display: 'M3 5h6M12 5h1M3 11h1M7 11h6M10.5 3.5v3M5.5 9.5v3',
   link: 'M7 9a3 3 0 0 0 4.2.3l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2-.3l-2 2a3 3 0 0 0 4.2 4.2l.8-.8',
