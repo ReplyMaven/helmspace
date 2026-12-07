@@ -10,7 +10,7 @@
  *     this machine is decided here (your settings, --permission-mode), and nothing in Helmspace can change it.
  *   - The session reaches Helmspace through a proxy this process runs on 127.0.0.1: Claude Code is given a local
  *     address and a key that is only good on this machine while this runs, never the machine's sign-in. That is kept
- *     in a file only you can read (~/.helmspace/runner), like other sign-ins on this machine.
+ *     on this machine, in a file only the user who ran this can read (~/.helmspace/runner).
  *   - Nothing a session prints is sent anywhere. People see what the agent writes to the task with its tools.
  *
  * No dependencies: Node 20 or newer, and the `claude` command.
