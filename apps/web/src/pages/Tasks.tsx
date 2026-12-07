@@ -20,8 +20,9 @@ import { ProjectIcon, ProjectMark } from '../components/ProjectIcon';
 import { ProjectTabs } from '../components/ProjectTabs';
 import { HeaderActions, PageHeader, useNewTaskHere, useShell } from '../components/Shell';
 import { canOpen, prefetchTaskOnHover, useActiveActors, useLabels, useProjects, useTasks, useWs } from '../data';
-import { ago, APP_NAMES, fullTime, STATUS, STATUS_ORDER } from '../lib';
+import { ago, APP_NAMES, fullTime, isClosed, shortDate, sortTasks, STATUS, STATUS_ORDER, TASK_SORTS, type TaskSort } from '../lib';
 import { TabTitle } from '../components/Meta';
+import { longDay, todayIso } from '../ui/controls/dates';
 
 type View = 'all' | 'attention' | 'project';
 type Patch = Record<string, string>;
@@ -37,6 +38,7 @@ export function TasksPage({ view }: { view: View }) {
   const assignee = params.get('assignee') ?? '';
   const label = params.get('label') ?? '';
   const projectFilter = view === 'project' ? '' : params.get('project') ?? '';
+  const sort = TASK_SORTS.find((x) => x.id === params.get('sort'))?.id ?? 'urgency';
 
   const base: Record<string, string> = {};
   if (view === 'project' && projectId) base.project = projectId;
@@ -87,6 +89,7 @@ export function TasksPage({ view }: { view: View }) {
         tabs={inProject && <ProjectTabs project={inProject} tab="tasks" />}
       >
         {filtered && <FilterChips assignee={assignee} label={label} project={projectFilter} onChange={setParam} onClear={clear} />}
+        <SortMenu value={sort} onChange={(v) => setParam({ sort: v === 'urgency' ? '' : v })} />
         <FilterMenu view={view} assignee={assignee} label={label} project={projectFilter} onChange={setParam} />
         {view !== 'attention' && <DisplayMenu showDone={showDone} onChange={(v) => setParam({ done: v ? '' : 'hide' })} />}
         <HeaderActions projectId={view === 'project' ? projectId : undefined} />
@@ -94,7 +97,7 @@ export function TasksPage({ view }: { view: View }) {
       {inProject && <ProjectTabs row project={inProject} tab="tasks" />}
       {filtered && <FilterChips row assignee={assignee} label={label} project={projectFilter} onChange={setParam} onClear={clear} />}
       {stale ? (
-        <div aria-busy="true" className="list-stale"><TaskGroups tasks={stale} showDone={withDone} byOwner={view === 'attention'} /></div>
+        <div aria-busy="true" className="list-stale"><TaskGroups tasks={stale} sort={sort} showDone={withDone} byOwner={view === 'attention'} /></div>
       ) : state === 'loading' ? (
         <ListSkeleton />
       ) : state === 'error' ? (
@@ -119,10 +122,10 @@ export function TasksPage({ view }: { view: View }) {
         )
       ) : (
         <>
-          <TaskGroups tasks={rows} showDone={withDone} byOwner={view === 'attention'} />
+          <TaskGroups tasks={rows} sort={sort} showDone={withDone} byOwner={view === 'attention'} />
           {(tasks.data?.more || closed.data?.more) && (
             <p className="list-note">
-              {tasks.data?.more ? 'Showing the first 900 open tasks. Use a filter or search to find the rest.' : 'Showing the 90 most recently finished tasks.'}
+              {tasks.data?.more ? 'Showing the 900 newest open tasks. Use a filter or search to find the rest.' : 'Showing the 90 most recently finished tasks.'}
             </p>
           )}
         </>
@@ -140,21 +143,22 @@ const rowOf = (el: Element | null) => (el instanceof HTMLElement ? el.closest<HT
 /**
  * ↑ ↓ (or J K) move through the rows; the focused row takes the task shortcuts. When a change takes the row away
  * (archived, deleted, moved to a folded group), focus goes to the task now in its place, so you can keep going.
+ * When a change only moves the row within its group (the sort placing it elsewhere), focus stays on it.
  */
-function TaskGroups({ tasks, showDone = true, byOwner = false }: { tasks: TaskSummary[]; showDone?: boolean; byOwner?: boolean }) {
+function TaskGroups({ tasks, sort, showDone = true, byOwner = false }: { tasks: TaskSummary[]; sort: TaskSort; showDone?: boolean; byOwner?: boolean }) {
   const { ws, info } = useWs();
   // Kept for the session, so coming back to the list (or changing a filter) keeps the groups as they were.
   const [collapsed, setCollapsed] = useSessionState<Record<string, boolean>>('tasks:folded', { done: true, canceled: true });
   const groups = useMemo((): TaskGroup[] => {
-    const all = byOwner ? ownerGroups(tasks, info.you) : STATUS_ORDER.filter((s) => showDone || (s !== 'done' && s !== 'canceled'))
+    const all = byOwner ? ownerGroups(tasks, info.you) : STATUS_ORDER.filter((s) => showDone || !isClosed(s))
       .map((s) => ({ key: s, label: STATUS[s].label, icon: <StatusIcon status={s} />, rows: tasks.filter((t) => t.status === s) }));
-    return all.filter((g) => g.rows.length > 0);
-  }, [tasks, showDone, byOwner, info.you]);
+    return all.filter((g) => g.rows.length > 0).map((g) => ({ ...g, rows: sortTasks(g.rows, sort) }));
+  }, [tasks, showDone, byOwner, info.you, sort]);
   const list = useRef<HTMLDivElement>(null);
   const [activeRef, setActiveRef] = useState<string | null>(null);
   const active = tasks.find((t) => t.ref === activeRef);
-  // The row that last had focus, and its place. Cleared when you click somewhere else.
-  const last = useRef<{ ref: string; index: number; el: HTMLElement } | null>(null);
+  // The row that last had focus, its place and the rows on either side of it. Cleared when you click somewhere else.
+  const last = useRef<{ ref: string; index: number; el: HTMLElement; above?: HTMLElement; below?: HTMLElement } | null>(null);
 
   useRowKeys(list, ROW, (rows) => rows.find((r) => r.dataset.ref === last.current?.ref));
 
@@ -164,7 +168,9 @@ function TaskGroups({ tasks, showDone = true, byOwner = false }: { tasks: TaskSu
     const onIn = (e: FocusEvent) => {
       const row = rowOf(e.target as Element);
       if (!row || !el.contains(row)) return;
-      last.current = { ref: row.dataset.ref!, index: rowsOf(el, ROW).indexOf(row), el: row };
+      const rows = rowsOf(el, ROW);
+      const index = rows.indexOf(row);
+      last.current = { ref: row.dataset.ref!, index, el: row, above: rows[index - 1], below: rows[index + 1] };
       setActiveRef(row.dataset.ref!);
     };
     const onDown = (e: MouseEvent) => {
@@ -181,14 +187,25 @@ function TaskGroups({ tasks, showDone = true, byOwner = false }: { tasks: TaskSu
 
   useEffect(() => {
     taskNav.ws = ws;
-    taskNav.order = rowsOf(list.current, ROW).map((r) => r.dataset.ref!);
+    const rows = rowsOf(list.current, ROW);
+    taskNav.order = rows.map((r) => r.dataset.ref!);
+    const l = last.current;
+    if (!l) return;
+    const now = document.activeElement;
+    const lost = !now || now === document.body;
+    if (l.el.isConnected) {
+      // Still on the page. The sort may have moved it past a neighbour, which can drop its focus: it keeps it, and the
+      // page follows it. Rows added or removed around it move nothing, so the page stays put.
+      const index = rows.indexOf(l.el);
+      const moved = (!!l.above && rows.indexOf(l.above) > index) || (!!l.below?.isConnected && rows.indexOf(l.below) < index);
+      if (lost) l.el.focus({ preventScroll: true });
+      if (moved && (lost || now === l.el)) l.el.scrollIntoView({ block: 'nearest' });
+      Object.assign(l, { index, above: rows[index - 1], below: rows[index + 1] });
+      return;
+    }
     // The focused row went away (archived, deleted, moved to another group): focus that task where it is now, or
     // the one that took its place.
-    const l = last.current;
-    const now = document.activeElement;
-    if (!l || l.el.isConnected || (now && now !== document.body)) return;
-    const rows = rowsOf(list.current, ROW);
-    focusRow(rows.find((r) => r.dataset.ref === l.ref) ?? rows[Math.min(l.index, rows.length - 1)]);
+    if (lost) focusRow(rows.find((r) => r.dataset.ref === l.ref) ?? rows[Math.min(l.index, rows.length - 1)]);
   });
 
   return (
@@ -271,21 +288,33 @@ function RowCommands({ task }: { task: TaskSummary }) {
   );
 }
 
-/** Priority, then the task's line, its labels, who has it and when it last changed. */
+/** Priority, then the task's line, its labels, its due date while it is open, who has it and when it last changed. */
 function TaskRow({ task }: { task: TaskSummary }) {
   const { ws } = useWs();
   const qc = useQueryClient();
-  const live = task.status !== 'done' && task.status !== 'canceled';
+  const live = !isClosed(task.status);
+  const tone = task.dueDate ? dueTone(task.dueDate) : '';
   return (
     <ListRow as="link" to={`/w/${ws}/t/${task.ref}`} data-ref={task.ref} {...prefetchTaskOnHover(qc, ws, task.ref)}>
       <span className="t-prio"><PriorityIcon priority={task.priority} /></span>
       <TaskLine status={task.status} assignees={task.assignees} taskRef={task.ref} title={task.title}
         note={live ? task.statusNote : null} noteColor={STATUS[task.status].chip} />
       {task.labels.length > 0 && <span className="t-labels hide-sm"><LabelList labels={task.labels} max={3} /></span>}
+      {live && task.dueDate && (
+        <span className={`t-due${tone ? ` ${tone}` : ''}`} title={`Due ${longDay(task.dueDate)}`}>
+          <span className="sr">{tone === 'late' ? 'Late, due ' : 'Due '}</span>{shortDate(task.dueDate)}
+        </span>
+      )}
       <span className="t-who">{task.assignees.length > 0 ? <AvatarStack actors={task.assignees} /> : <Unassigned />}</span>
       <span className="t-when hide-sm" title={fullTime(task.updatedAt)}>{ago(task.updatedAt)}</span>
     </ListRow>
   );
+}
+
+/** Late dates stand out; today's reads a step brighter than the rest. */
+function dueTone(iso: string): 'late' | 'today' | '' {
+  const today = todayIso();
+  return iso < today ? 'late' : iso === today ? 'today' : '';
 }
 
 const SKELETON = [62, 48, 70, 40, 56, 66, 44];
@@ -451,6 +480,28 @@ function FilterMenu({ view, assignee, label, project, onChange }: { view: View; 
               <MenuItem icon={I.x} label="Clear filters" onSelect={() => { onChange({ assignee: '', label: '', project: '' }); pop.close(); }} />
             </>
           )}
+        </MenuList>
+      </Popover>
+    </>
+  );
+}
+
+/** How the tasks inside each group are ordered. A sort other than urgency shows in the button's label. */
+function SortMenu({ value, onChange }: { value: TaskSort; onChange: (v: TaskSort) => void }) {
+  const pop = usePopover();
+  const current = value === 'urgency' ? null : TASK_SORTS.find((s) => s.id === value);
+  return (
+    <>
+      <Button ref={pop.anchor} variant="ghost" icon={I.sort} className={current ? 'hdr-sort on' : 'hdr-sort'} aria-label={current ? `Sort: ${current.label}` : undefined}
+        aria-haspopup="menu" aria-expanded={pop.open} onClick={pop.toggle}>
+        <span className="hdr-label">Sort{current && <span className="hdr-sort-val">: {current.label}</span>}</span>
+      </Button>
+      <Popover anchor={pop.anchor} open={pop.open} onClose={pop.close} role="presentation" width={260} align="end">
+        <MenuList label="Sort by">
+          <MenuHeading>Sort by</MenuHeading>
+          {TASK_SORTS.map((s) => (
+            <MenuItem key={s.id} role="menuitemradio" checked={s.id === value} label={s.label} hint={s.hint} onSelect={() => { onChange(s.id); pop.close(); }} />
+          ))}
         </MenuList>
       </Popover>
     </>

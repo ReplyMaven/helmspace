@@ -35,6 +35,54 @@ export const PRIORITIES = [
 ] as const;
 export const priorityMeta = (p: number) => PRIORITIES.find((x) => x.value === p) ?? PRIORITIES[4];
 
+/** Done and canceled: the task is finished, so its due date and what is urgent about it no longer count. */
+export const isClosed = (status: string) => status === 'done' || status === 'canceled';
+
+export type TaskSort = 'urgency' | 'due' | 'priority' | 'created' | 'updated';
+type Sortable = { status: string; dueDate: string | null; priority: number; sortKey: string; createdAt: number; updatedAt: number; completedAt: number | null };
+type Compare = (a: Sortable, b: Sortable) => number;
+
+// Soonest first; a task with no due date comes after every dated one.
+const byDue: Compare = (a, b) => {
+  if (!a.dueDate || !b.dueDate) return Number(!a.dueDate) - Number(!b.dueDate);
+  return a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0;
+};
+// In the order of PRIORITIES: urgent first, no priority last.
+const priorityRank = (p: number) => PRIORITIES.findIndex((x) => x.value === p);
+const byPriority: Compare = (a, b) => priorityRank(a.priority) - priorityRank(b.priority);
+// The order the list was given: newest first, unless someone moved the task (a higher key sits higher).
+const byOrder: Compare = (a, b) => (a.sortKey < b.sortKey ? 1 : a.sortKey > b.sortKey ? -1 : 0);
+const byCreated: Compare = (a, b) => b.createdAt - a.createdAt;
+const byUpdated: Compare = (a, b) => b.updatedAt - a.updatedAt;
+// A canceled task has no finished time: it goes by its last change.
+const byFinished: Compare = (a, b) => (b.completedAt ?? b.updatedAt) - (a.completedAt ?? a.updatedAt);
+
+/** The sorts a list offers, in menu order. Each compares in turn until two tasks differ; tasks that tie keep the order they were given. */
+const SORTS: Record<TaskSort, { label: string; hint?: string; by: Compare[] }> = {
+  urgency: { label: 'Urgency', hint: 'Due date, then priority', by: [byDue, byPriority, byOrder] },
+  due: { label: 'Due date', by: [byDue, byOrder] },
+  priority: { label: 'Priority', by: [byPriority, byOrder] },
+  created: { label: 'Created', by: [byCreated] },
+  updated: { label: 'Last updated', by: [byUpdated] },
+};
+export const TASK_SORTS = (Object.keys(SORTS) as TaskSort[]).map((id) => ({ id, label: SORTS[id].label, hint: SORTS[id].hint }));
+
+/**
+ * One group's rows in the order asked for. Each task is placed by its own properties, never its sub-tasks'.
+ * Finished tasks show no due date, so by urgency or due date they list what was finished last.
+ */
+export function sortTasks<T extends Sortable>(rows: T[], sort: TaskSort): T[] {
+  const finished = (sort === 'urgency' || sort === 'due') && rows.every((r) => isClosed(r.status));
+  const by = finished ? [byFinished] : SORTS[sort].by;
+  return [...rows].sort((a, b) => {
+    for (const compare of by) {
+      const d = compare(a, b);
+      if (d) return d;
+    }
+    return 0;
+  });
+}
+
 export const APP_NAMES: Record<string, string> = { claude: 'Claude', grokbot: 'Grok Bot', muse: 'Muse', dots: 'Dots', other: 'Other app', github: 'GitHub' };
 
 export const APP_LOGOS: Record<string, { src: string; filter?: string }> = {

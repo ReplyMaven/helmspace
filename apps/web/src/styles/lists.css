@@ -13,6 +13,10 @@ button.group-head:hover { background: var(--bg-hover-2); }
 .list-stale { opacity: 0.55; }
 .t-prio { flex: none; display: flex; width: 14px; }
 .t-labels { flex: none; display: flex; }
+/* A task's due date: late ones in the late colour, today's a step brighter than the rest. */
+.t-due { flex: none; color: var(--text-4); font-size: var(--fs-sm); white-space: nowrap; }
+.t-due.today { color: var(--text-2); }
+.t-due.late { color: var(--attention-text); }
 .t-who { flex: none; display: flex; align-items: center; }
 /* The empty seat lines up with the first face of a stack. */
 .t-who > .unassigned { margin-left: 6px; }
@@ -114,14 +118,16 @@ a.sched-last:hover { color: var(--text); }
 .ptab[aria-current='page'] { color: var(--text); }
 /* Under the bar, once the bar has no room for them: their labels line up with the page's 16px inset. */
 .ptabs.row { display: none; padding: 8px; border-bottom: 1px solid var(--line); }
-@container page (width <= 760px) {
+@container page (width <= 844px) {
   .topbar > .ptabs { display: none; }
   .ptabs.row { display: flex; }
 }
-/* The tabs take about 130px of the bar, so its search steps down sooner than on other pages: to its short form, then
-   to an icon, before the project's name has to shorten. */
-@container page (760px < width < 960px) { .topbar .hdr-search { width: 132px; } }
-@container page (760px < width < 860px) {
+/* The tabs take about 130px of the bar, so its actions step down sooner than on other pages: Sort stops naming its
+   sort, then the search goes to its short form, then to an icon, before the project's name has to shorten. The steps
+   are sized for the Tasks tab (Sort, Filter, Display); Overview follows them, so the tabs stay put between the two. */
+@container page (844px < width < 1140px) { .topbar .hdr-sort-val { display: none; } }
+@container page (844px < width < 1044px) { .topbar .hdr-search { width: 132px; } }
+@container page (844px < width < 944px) {
   .topbar .hdr-search { display: none; }
   .topbar .hdr-search-icon { display: inline-flex; }
 }
@@ -171,6 +177,8 @@ a.sched-last:hover { color: var(--text); }
 
 /* Phones */
 @media (max-width: 760px) {
+  /* No room for every due date: a row keeps the ones that are late or due today. */
+  .t-due:not(.late, .today) { display: none; }
   .sched-sm { display: block; }
   .topbar > .ptabs + .spacer { display: none; }
   .po { padding: 24px 16px 40px; }

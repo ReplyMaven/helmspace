@@ -93,10 +93,22 @@ button.nav-item { width: 100%; border: 0; background: none; font: inherit; text-
 .hdr-search > span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
 .hdr-search:hover { background: var(--bg-active); color: var(--text); }
 /* As the bar narrows its actions compact in steps instead of squeezing: the search box to its short form, then to an
-   icon, then New task to an icon. The steps are sized for the fullest bar, All tasks with a filter on. */
+   icon, then New task to an icon. The steps are sized for a bar with Filter and Display, with a filter on. */
 @container topbar (max-width: 729px) { .topbar .hdr-search { width: 132px; } }
 @container topbar (max-width: 621px) { .topbar .hdr-search { display: none; } .topbar .hdr-search-icon { display: inline-flex; } }
 @container topbar (max-width: 519px) { .topbar .hdr-new { display: none; } .topbar .hdr-new-icon { display: inline-flex; } }
+/* A task list's bar has Sort too, 84px with its gap, so there each step comes 84px sooner. Before any of them Sort
+   stops naming its sort: the longest name, ": Last updated", takes about 96px. */
+@container topbar (max-width: 909px) { .topbar .hdr-sort-val { display: none; } }
+@container topbar (max-width: 813px) { .topbar:has(.hdr-sort) .hdr-search { width: 132px; } }
+@container topbar (max-width: 705px) {
+  .topbar:has(.hdr-sort) .hdr-search { display: none; }
+  .topbar:has(.hdr-sort) .hdr-search-icon { display: inline-flex; }
+}
+@container topbar (max-width: 603px) {
+  .topbar:has(.hdr-sort) .hdr-new { display: none; }
+  .topbar:has(.hdr-sort) .hdr-new-icon { display: inline-flex; }
+}
 
 /* Keyboard shortcuts sheet */
 .ks-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 32px; padding: 0 20px 18px; }
