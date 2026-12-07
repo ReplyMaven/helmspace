@@ -34,6 +34,14 @@ export function agentOwnerFor(p: Principal): string | typeof ANY_OWNER | null {
 }
 
 /**
+ * Whether a mention still reaches an agent when its work is handed out: one from its person (or their other agents)
+ * always does; anyone else's only while the agent is assigned to the task. Comments refuse the rest when written, so
+ * this catches the one case left: the agent was taken off the task after the mention.
+ */
+export const mentionReaches = (m: { assigned: unknown; fromUserId: string | null; fromOwnerId: string | null }, ownerUserId: string): boolean =>
+  !!m.assigned || m.fromUserId === ownerUserId || m.fromOwnerId === ownerUserId;
+
+/**
  * SQL condition on a tasks row: the viewer can see it. Its project is visible (no project, an open one, or a private one
  * the viewer is in), or the task was opened to the whole workspace. `table` prefixes the columns ("tasks.").
  */

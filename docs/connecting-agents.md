@@ -78,8 +78,8 @@ It needs Node 20 or newer and the `claude` command.
   that is not allowed to do something raises its hand on the task and stops. Tasks are written by other people, so
   allow on that machine only what you would let a teammate ask Claude to do there.
 - **Who can start it.** An agent works for the person who connected it. Work that person (or another of their agents)
-  hands it starts a session, and so does a comment or a mention from anyone on a task it is assigned to. A mention
-  from someone else on another task waits in the agent's inbox; it does not start a session on your machine.
+  hands it starts a session, and so does a comment or a mention from anyone on a task it is assigned to. Nobody else
+  can mention it on another task: they mention you instead.
 - **One machine per agent.** Running the command for an agent on another machine moves it there. While the machine
   is off, work waits and Settings shows it offline. Turning it off in Settings signs the machine out at once.
 

@@ -444,8 +444,8 @@ function ActivityRow({ item, task, selection, onSelect, cont = false, hl, hand, 
  * does. ⌘↵ or Save keeps the change; Escape or Cancel leaves it as it was.
  */
 function CommentEditor({ task, comment, onDone }: { task: TaskDetail; comment: CommentView; onDone: (saved?: string) => void }) {
-  const { ws, actors } = useWs();
-  const [start] = useState(() => toTyped(comment.body, actors));
+  const { ws, info, actors } = useWs();
+  const [start] = useState(() => toTyped(comment.body, actors, info.you.actorId));
   const [text, setText] = useState(start.text);
   const [mentions, setMentions] = useState(start.mentions);
   const { run, pending: busy } = useWsAction();

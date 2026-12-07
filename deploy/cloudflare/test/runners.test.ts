@@ -200,9 +200,9 @@ describe('starting an agent on your own machine', () => {
     const maya = await signIn('maya@acme.test');
     const m = await s.machine();
     const mention = `Have a look @[actor:${s.claude.actorId}]`;
-    // Maya's own task: she cannot assign the owner's agent, and her mention does not start it on the owner's machine.
+    // Maya's own task: she cannot assign the owner's agent, nor mention it there.
     const hers = await ok(`/api/w/${s.ws}/tasks`, { token: maya, body: { title: 'Maya wants a hand' } });
-    await ok(`/api/w/${s.ws}/tasks/${hers.id}/comments`, { token: maya, body: { body: mention } });
+    expect((await call(`/api/w/${s.ws}/tasks/${hers.id}/comments`, { token: maya, body: { body: mention } })).status).toBe(403);
     await settle();
     const first = (await s.poll(m.access_token)).json;
     expect(first.items).toEqual([]);
@@ -218,6 +218,11 @@ describe('starting an agent on your own machine', () => {
     await settle();
     const fourth = (await s.poll(m.access_token, { ack: third.through })).json;
     expect(fourth.items.map((i: any) => [i.ref, i.reason])).toEqual([[task.ref, 'mentioned']]);
+    // A mention of hers that the agent has not taken yet does not start it once it is off the task.
+    await ok(`/api/w/${s.ws}/tasks/${task.id}/comments`, { token: maya, body: { body: mention } });
+    await ok(`/api/w/${s.ws}/tasks/${task.id}/unassign`, { token: s.owner, body: { actorIds: [s.claude.actorId] } });
+    await settle();
+    expect((await s.poll(m.access_token, { ack: fourth.through })).json.items).toEqual([]);
   });
 
   it('takes no work while the machine is still being set up, and needs the scope to read tasks', async () => {

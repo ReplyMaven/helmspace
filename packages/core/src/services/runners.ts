@@ -16,7 +16,7 @@ import type { InboxReason } from '../batch';
 import { forbidden, HelmspaceError, invalid } from '../errors';
 import { requireScope, type Principal } from '../principal';
 import { ipBucket, randomToken, sha256 } from '../util';
-import { projectAccess } from './access';
+import { mentionReaches, projectAccess } from './access';
 import { mintGrant } from './oauth/token';
 
 const MINUTE = 60_000;
@@ -220,10 +220,7 @@ async function itemsAfter(core: Core, workspaceId: string, actorId: string, curs
     if (r.deleted_at) continue;
     // A task moved back to the backlog since is parked: only a mention still starts a run.
     if (r.status === 'backlog' && r.reason !== 'mentioned') continue;
-    // An agent works for its person: only they (or their other agents) can hand it work, the same rule as assigning.
-    // A mention from anyone else starts a session on their machine only on a task the agent is already assigned to;
-    // otherwise it waits in the agent's inbox like any other mention.
-    if (r.reason === 'mentioned' && !r.assigned && r.fromUserId !== ownerUserId && r.fromOwnerId !== ownerUserId) continue;
+    if (r.reason === 'mentioned' && !mentionReaches(r, ownerUserId)) continue;
     if (r.project_id && !r.open_to_workspace) {
       if (!projects.has(r.project_id)) projects.set(r.project_id, await projectAccess(core, workspaceId, r.project_id));
       const project = projects.get(r.project_id);
