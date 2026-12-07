@@ -1,3 +1,4 @@
+import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { bootstrap, call, connectAgent, mcpClient, ok, signIn } from './helpers';
 
@@ -43,6 +44,38 @@ describe('agents work for their person', () => {
 
     expect((await ok(`/api/w/${ws}/agents`, { token: sam })).map((a: any) => a.actorId).sort()).toEqual([samClaude.actorId, samFact.actorId].sort());
     expect((await ok(`/api/w/${ws}/agents`, { token: owner })).map((a: any) => a.actorId)).toEqual(expect.arrayContaining([oliviaClaude.actorId, samClaude.actorId]));
+  });
+
+  it('an admin sees a teammate’s agent and can remove it, but not how it starts, and cannot change it', async () => {
+    const { ws, owner, sam, samClaude, samFact } = await team();
+    const agents = `/api/w/${ws}/agents`;
+    // Sam's Claude starts on his machine and its app listens for events; his Grok Bot agent has a wake-up link.
+    const code = await ok(`${agents}/${samClaude.agentId}/runner`, { method: 'POST', token: sam, body: {} });
+    await ok(`/mcp/${ws}/runner/pair`, { body: { code: code.code, machine: 'sams-mac' } });
+    const ids = (await env.DB.prepare('SELECT agents.workspace_id AS ws, agents.approved_by_user_id AS user FROM agents WHERE id = ?').bind(samClaude.agentId).first<{ ws: string; user: string }>())!;
+    await env.DB.prepare("INSERT INTO event_subscriptions (id, workspace_id, agent_id, actor_id, name, url, secret, verified_at, expires_at) VALUES ('sub-1', ?, ?, ?, 'task.assigned', 'https://sam.example/hook', 'x', 0, ?)")
+      .bind(ids.ws, samClaude.agentId, samClaude.actorId, Date.now() + 86_400_000).run();
+    await env.DB.prepare("INSERT INTO agent_wakeups (agent_id, workspace_id, actor_id, kind, url, key, set_by_user_id, created_at, updated_at) VALUES (?, ?, ?, 'webhook', 'https://sam.example/wake', 'x', ?, 0, 0)")
+      .bind(samFact.agentId, ids.ws, samFact.actorId, ids.user).run();
+    const row = async (token: string, id = samClaude.agentId) => (await ok(agents, { token })).find((a: any) => a.id === id);
+    expect(await row(sam)).toMatchObject({ runner: { machine: 'sams-mac', online: true }, watching: { events: ['task.assigned'] } });
+    expect((await row(sam, samFact.agentId)).wakeup).toMatchObject({ host: 'sam.example' });
+    expect(await row(owner)).toMatchObject({ display_name: 'Claude', approvedBy: 'Sam Ortiz', runner: null, wakeup: null, watching: null });
+    expect(await row(owner, samFact.agentId)).toMatchObject({ approvedBy: 'Sam Ortiz', runner: null, wakeup: null, watching: null });
+
+    const one = `${agents}/${samClaude.agentId}`;
+    for (const [method, path, body] of [
+      ['PATCH', one, { name: 'Renamed' }], ['POST', `${one}/agents`, { name: 'Another' }],
+      ['PUT', `${one}/wakeup`, { url: 'https://bots.grok.test/hook', key: 'k' }], ['DELETE', `${one}/wakeup`, undefined],
+      ['POST', `${one}/runner`, {}], ['DELETE', `${one}/runner`, undefined],
+    ] as const) {
+      const r = await call(path, { method, token: owner, body });
+      expect(r.status, `${method} ${path}`).toBe(403);
+    }
+    expect(await row(sam)).toMatchObject({ display_name: 'Claude', runner: { machine: 'sams-mac' } });
+
+    await ok(one, { method: 'DELETE', token: owner });
+    expect(await row(sam)).toBeUndefined();
   });
 
   it('an agent assigns its own person’s agents, not anyone else’s', async () => {

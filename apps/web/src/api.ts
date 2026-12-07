@@ -104,6 +104,7 @@ export interface Agent {
   created_at: number; last_seen_at: number | null; approvedById: string; approvedBy: string;
   /** The agent whose app sign-in this one works through (a Grok Bot sub-agent, a Claude routine); null for the one that holds it. */
   connectionId: string | null;
+  // How it starts is sent to its person only: for a teammate's agent these three are null whatever it has.
   /** Set when the agent's app subscribed to MCP Events: it starts on its own when these happen. */
   watching: { events: string[]; lastDeliveryAt: number | null; lastError: string | null; failedSince: number | null } | null;
   /** Set when a wake-up link is saved: Helmspace calls it when work lands in the agent's inbox. */
@@ -112,7 +113,7 @@ export interface Agent {
   runner: AgentRunner | null;
 }
 export interface AgentRunner {
-  machine: string; folder: string | null; connectedAt: number; lastSeenAt: number | null; online: boolean; lastStartedAt: number | null;
+  machine: string; connectedAt: number; lastSeenAt: number | null; online: boolean; lastStartedAt: number | null;
   testStartedAt: number | null; testedAt: number | null; waiting: boolean; lastError: string | null; failedSince: number | null;
 }
 export interface AgentWakeup {

@@ -53,7 +53,7 @@ export async function startPairing(core: Core, p: Principal, agent: AgentRow) {
   await core.db.batch([
     core.k.insertInto('agent_runners').values({
       agent_id: agent.id, workspace_id: agent.workspace_id, actor_id: actor.id, created_at: now, ...pair,
-      grant_id: null, machine: null, folder: null, connected_at: null, last_seen_at: null, cursor: 0, pending_since: null, last_work_at: null,
+      grant_id: null, machine: null, connected_at: null, last_seen_at: null, cursor: 0, pending_since: null, last_work_at: null,
       last_started_at: null, test_started_at: null, tested_at: null, last_error: null, failed_since: null,
     }).onConflict((oc) => oc.column('agent_id').doUpdateSet(pair)).compile(),
   ]);
@@ -75,7 +75,7 @@ export async function removeRunner(core: Core, agentId: string) {
 }
 
 export interface RunnerState {
-  machine: string; folder: string | null; connectedAt: number; lastSeenAt: number | null; online: boolean; lastStartedAt: number | null;
+  machine: string; connectedAt: number; lastSeenAt: number | null; online: boolean; lastStartedAt: number | null;
   testStartedAt: number | null; testedAt: number | null; waiting: boolean; lastError: string | null; failedSince: number | null;
 }
 
@@ -87,7 +87,7 @@ export async function runnersFor(core: Core, agentIds: string[]) {
   const rows = await core.k.selectFrom('agent_runners').selectAll().where('agent_id', 'in', agentIds).where('grant_id', 'is not', null).execute();
   for (const r of rows) {
     out.set(r.agent_id, {
-      machine: r.machine ?? 'a machine', folder: r.folder, connectedAt: r.connected_at ?? r.created_at, lastSeenAt: r.last_seen_at,
+      machine: r.machine ?? 'a machine', connectedAt: r.connected_at ?? r.created_at, lastSeenAt: r.last_seen_at,
       online: !!r.last_seen_at && now - r.last_seen_at < ONLINE_WINDOW, lastStartedAt: r.last_started_at,
       testStartedAt: r.test_started_at, testedAt: r.tested_at, waiting: r.pending_since !== null, lastError: r.last_error, failedSince: r.failed_since,
     });
@@ -100,7 +100,6 @@ export async function runnersFor(core: Core, agentIds: string[]) {
 const pairInput = z.object({
   code: z.string().trim().min(1).max(200),
   machine: text(80).pipe(z.string().min(1)),
-  folder: text(400).optional(),
 });
 
 /**
@@ -138,7 +137,7 @@ export async function pair(core: Core, workspaceSlug: string, raw: unknown, ip: 
       ...removeRunnerStatements(core, [row.agent_id]).slice(0, 2).map((s) => s.compile()),
       ...grant.statements,
       k.updateTable('agent_runners').set({
-        pair_hash: null, pair_expires_at: null, grant_id: grant.grantId, machine: input.machine, folder: input.folder ?? null, connected_at: now, last_seen_at: now,
+        pair_hash: null, pair_expires_at: null, grant_id: grant.grantId, machine: input.machine, connected_at: now, last_seen_at: now,
         // The first machine takes work from now on: what was already in the agent's inbox is not started all at once.
         // A machine that takes over from another carries on where that one was, so work that waited is not lost.
         cursor: sql<number>`CASE WHEN grant_id IS NULL THEN COALESCE((SELECT MAX(event_cursor) FROM inbox_items WHERE actor_id = ${row.actor_id}), 0) ELSE cursor END`,
@@ -179,7 +178,6 @@ const pollInput = z.object({
   ack: z.number().int().min(0).optional(),
   /** Seconds to hold the request open when nothing is waiting. */
   wait: z.number().min(0).max(MAX_WAIT / 1000).default(0),
-  folder: text(400).optional(),
   /** A session started since the last request. */
   started: z.boolean().optional(),
   /** The test session at setup: it started, or it reached Helmspace. */
@@ -266,7 +264,6 @@ export async function poll(core: Core, p: Principal, raw: unknown, signal?: Abor
     k.updateTable('agent_runners').set({
       // Never backwards: an earlier request that lands late must not undo a later one.
       last_seen_at: now, cursor: sql<number>`MAX(cursor, ${cursor})`,
-      ...(input.folder ? { folder: input.folder } : {}),
       ...(input.started ? { last_started_at: now } : {}),
       ...(input.test === 'started' ? { test_started_at: now } : {}),
       ...(input.test === 'ok' ? { tested_at: now } : {}),

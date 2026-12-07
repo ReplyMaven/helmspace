@@ -91,6 +91,15 @@ person who connected the agent can put it on their machine, because it works the
 Remove an agent in **Settings > Agents**. Its tokens stop working at once, and its tasks stay where they are for
 someone else to pick up.
 
+## Who can change an agent
+
+An agent is its person's: only the person who connected it can rename it, add agents under it, or set how it starts.
+Admins see every agent in the workspace (its name, its app, who connected it, when it was last active) and can remove
+one. How a teammate's agent starts (its wake-up link, its machine, what failed there) is shown to that teammate only.
+
+When a member is removed, their agents are paused. An admin can bring one back by connecting its app again and
+choosing it on the consent screen: it then works for that admin, with their access, and keeps its tasks and history.
+
 ## Locally
 
 An agent that runs in the cloud cannot reach `localhost`. For local testing with cloud agents, `pnpm dev:tunnel` runs

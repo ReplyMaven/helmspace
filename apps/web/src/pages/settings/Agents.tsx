@@ -92,12 +92,12 @@ export function Agents() {
 
 /** One app sign-in: "Grok Bot · Connected by you · Nov 26", its agents, and Add an agent. */
 function Connection({ root, agents }: { root: Agent; agents: Agent[] }) {
-  const { info, me } = useWs();
+  const { me } = useWs();
   const shell = useShell();
   const heading = useId();
   const app = APP_NAMES[root.app] ?? 'Another app';
   const by = root.approvedById === me.user.id ? 'you' : root.approvedBy;
-  const canAdd = !root.connectionId && root.status === 'active' && (isAdmin(info.you.role) || root.approvedById === me.user.id);
+  const canAdd = !root.connectionId && root.status === 'active' && root.approvedById === me.user.id;
   return (
     <section className="s-conn" aria-labelledby={heading}>
       <div className="s-conn-head">
@@ -116,7 +116,9 @@ function Connection({ root, agents }: { root: Agent; agents: Agent[] }) {
 function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | null }) {
   const { ws, info, me, actors } = useWs();
   const [settingWake, setSettingWake] = useState(false);
-  const canManage = isAdmin(info.you.role) || agent.approvedById === me.user.id;
+  // An agent is its person's to name and to start; an admin can remove anyone's.
+  const own = agent.approvedById === me.user.id;
+  const canRemove = own || isAdmin(info.you.role);
   const owner = info.actors.find((a) => a.kind === 'user' && a.id === actors.get(agent.actorId)?.ownerId) ?? null;
   const app = agent.app !== 'other' && APP_NAMES[agent.app] ? APP_NAMES[agent.app] : 'its app';
   const { run } = useWsAction();
@@ -129,7 +131,7 @@ function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | n
     ok: (next) => `Renamed to ${next}`,
   });
   const wake = agent.status === 'active' ? wakeLine(agent) : null;
-  const canWake = canManage && agent.status === 'active' && WAKE_APPS.has(agent.app);
+  const canWake = own && agent.status === 'active' && WAKE_APPS.has(agent.app);
   // Claude and Grok Bot agents get the offer in the row; any agent that can take a link has it in the menu.
   const offerWake = canWake && !agent.wakeup && !agent.runner && !agent.watching && (agent.app === 'claude' || agent.app === 'grokbot');
   const starts = !!agent.wakeup || !!agent.runner;
@@ -157,11 +159,11 @@ function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | n
             : agent.last_seen_at ? `Active ${when(agent.last_seen_at)}` : 'Not active yet'}
       </RowNote>
       <MenuSlot>
-        {canManage && (
+        {canRemove && (
           <RowMenu label={`Options for ${agent.display_name}`}>
             {(close) => (
               <>
-                <MenuItem label="Rename" onSelect={() => { close(); name.start('all'); }} />
+                {own && <MenuItem label="Rename" onSelect={() => { close(); name.start('all'); }} />}
                 <MenuItem label="Show its tasks" to={`/w/${ws}/tasks?assignee=${agent.actorId}`} onSelect={close} />
                 {canWake && !starts && <MenuItem label="Start it when it gets work…" onSelect={() => { close(); setSettingWake(true); }} />}
                 {canWake && agent.runner && (
@@ -206,7 +208,7 @@ function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | n
         )}
       </MenuSlot>
       {confirmDialog}
-      {settingWake && <WakeupDialog agent={agent} own={agent.approvedById === me.user.id} onClose={() => setSettingWake(false)} />}
+      {settingWake && <WakeupDialog agent={agent} onClose={() => setSettingWake(false)} />}
     </ListRow>
   );
 }
