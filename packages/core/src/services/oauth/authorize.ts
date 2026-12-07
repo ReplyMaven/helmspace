@@ -147,14 +147,16 @@ export async function consentContext(core: Core, userId: string, req: AuthReques
   if (!ws) throw new OAuthError('access_denied', 'You are not a member of the workspace this app is connecting to. Sign in with another email.');
   const principal = await userPrincipal(core, userId, ws.id);
   const settings = await core.settings(ws.id);
-  // Admins can reconnect any agent, including suspended ones (that is how a suspended agent is re-approved).
-  // Members can only reconnect active agents they connected themselves.
+  // Members reconnect active agents they connected themselves. Admins also reconnect a suspended agent: that is how
+  // one whose person left is approved again. A teammate's working agent is not theirs to take.
   let q = core.k.selectFrom('agents').innerJoin('users', 'users.id', 'agents.approved_by_user_id')
     .select(['agents.id', 'agents.display_name', 'agents.app', 'agents.status', 'agents.oauth_client_id', 'agents.approved_by_user_id', 'users.name as approver'])
     .where('agents.workspace_id', '=', ws.id).where('agents.status', '!=', 'revoked')
     // Agents added under another agent's sign-in have none of their own to reconnect.
     .where('agents.connection_agent_id', 'is', null);
-  if (!isAdmin(principal)) q = q.where('agents.approved_by_user_id', '=', userId).where('agents.status', '=', 'active');
+  q = isAdmin(principal)
+    ? q.where((w) => w.or([w('agents.approved_by_user_id', '=', userId), w('agents.status', '=', 'suspended')]))
+    : q.where('agents.approved_by_user_id', '=', userId).where('agents.status', '=', 'active');
   const agents = (await q.orderBy('agents.created_at').execute()).map((a) => ({
     id: a.id, name: a.display_name, app: a.app, status: a.status, usedThisApp: a.oauth_client_id === req.client.id,
     approvedByMe: a.approved_by_user_id === userId, approvedByName: a.approver,
@@ -232,9 +234,9 @@ export async function approve(core: Core, userId: string, req: AuthRequest, raw:
     const existing = ctx.agents.find((a) => a.id === input.assignee);
     if (!existing) throw new OAuthError('access_denied', 'You cannot reconnect that agent.');
     agentId = existing.id;
-    // Not revoked meanwhile; for members, still their own active agent.
+    // Still theirs to reconnect when the batch runs: an admin's own or a suspended one; for members, their own active agent.
     b.guard(admin
-      ? sql`EXISTS (SELECT 1 FROM agents WHERE id = ${agentId} AND status != 'revoked')`
+      ? sql`EXISTS (SELECT 1 FROM agents WHERE id = ${agentId} AND status != 'revoked' AND (approved_by_user_id = ${userId} OR status = 'suspended'))`
       : sql`EXISTS (SELECT 1 FROM agents WHERE id = ${agentId} AND status = 'active' AND approved_by_user_id = ${userId})`);
     // Event subscriptions and wake-up links the previous person set up point at their apps. Run before the agents
     // change hands, or they would start carrying what the new person can see (private projects included).

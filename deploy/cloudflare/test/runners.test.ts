@@ -11,7 +11,7 @@ async function setup() {
   const claude = await connectAgent(base.ws, base.owner, 'Claude', 'claude');
   const agentRow = async (agentId = claude.agentId) => (await ok(`/api/w/${base.ws}/agents`, { token: base.owner })).find((a: any) => a.id === agentId);
   const code = async (agentId = claude.agentId, token = base.owner) => call(`/api/w/${base.ws}/agents/${agentId}/runner`, { method: 'POST', token, body: {} });
-  const pair = (c: string, machine = 'macbook-pro', ws = base.ws) => call(`/mcp/${ws}/runner/pair`, { body: { code: c, machine, folder: '~/code/acme' } });
+  const pair = (c: string, machine = 'macbook-pro', ws = base.ws) => call(`/mcp/${ws}/runner/pair`, { body: { code: c, machine } });
   const poll = (token: string, body: Record<string, unknown> = {}) => call(`/mcp/${base.ws}/runner/poll`, { token, body });
   /** Claude's machine, signed in. */
   const machine = async (name = 'macbook-pro') => {
@@ -44,7 +44,7 @@ describe('starting an agent on your own machine', () => {
     const first = await s.pair(c.json.code);
     expect(first.status).toBe(200);
     expect(first.json).toMatchObject({ token_type: 'Bearer', mcp_url: `${BASE}/mcp/${s.ws}`, agent: { name: 'Claude' }, workspace: { slug: s.ws } });
-    expect((await s.agentRow()).runner).toMatchObject({ machine: 'macbook-pro', folder: '~/code/acme', online: true, waiting: false, testedAt: null });
+    expect((await s.agentRow()).runner).toMatchObject({ machine: 'macbook-pro', online: true, waiting: false, testedAt: null });
     // The code is used up.
     const again = await s.pair(c.json.code, 'other-box');
     expect(again.status).toBe(400);
@@ -233,12 +233,22 @@ describe('starting an agent on your own machine', () => {
     expect((await s.poll(narrowed.json.access_token)).status).toBe(403);
   });
 
+  it('takes a runner that still sends its folder, and keeps none of it', async () => {
+    const s = await setup();
+    const c = await s.code();
+    const paired = await call(`/mcp/${s.ws}/runner/pair`, { body: { code: c.json.code, machine: 'macbook-pro', folder: '~/code/acme' } });
+    expect(paired.status, JSON.stringify(paired.json)).toBe(200);
+    expect((await s.poll(paired.json.access_token, { folder: '~/code/acme' })).status).toBe(200);
+    expect(await s.agentRow()).toMatchObject({ runner: { machine: 'macbook-pro' } });
+    expect((await s.agentRow()).runner).not.toHaveProperty('folder');
+  });
+
   it('is for the person who connected the agent: nobody else can put it on their machine', async () => {
     const s = await setup();
     await invite(s.ws, s.owner, 'maya@acme.test');
     const maya = await signIn('maya@acme.test');
     const mayas = await connectAgent(s.ws, maya, 'Maya Claude');
-    // An admin manages the agent but it acts with Maya's access: only she can start it on a machine.
+    // An admin can remove the agent, but it acts with Maya's access: only she can start it on a machine.
     expect((await s.code(mayas.agentId, s.owner)).status).toBe(403);
     // And Maya cannot reach the owner's agent at all.
     expect((await s.code(s.claude.agentId, maya)).status).toBe(403);

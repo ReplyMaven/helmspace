@@ -124,7 +124,7 @@ describe('Wake-up links: setting one', () => {
     expect((await agentRow(claude.agentId)).wakeup).toBeNull();
   });
 
-  it('only people who can manage the agent can set or remove it', async () => {
+  it('only the person who connected the agent can set or remove it', async () => {
     const { ws, owner, claude, setWakeup, agentRow, hitsTo } = await setup();
     const path = `/api/w/${ws}/agents/${claude.agentId}/wakeup`;
     // The agent itself has no session for the people API.

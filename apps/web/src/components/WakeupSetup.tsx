@@ -257,10 +257,8 @@ const PAIR_TTL = 15 * 60_000;
 /** A code is used up once a machine connects with it, and when the machine is turned off. */
 export const forgetPairing = (agentId: string) => { pairings.delete(agentId); };
 
-export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, cancelLabel = 'Cancel', title, onCloud, canPair = true }: {
+export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, cancelLabel = 'Cancel', title, onCloud }: {
   agent: Agent; connected?: boolean; onCancel: () => void; onDone: () => void; doneLabel: string; cancelLabel?: string; title?: string;
-  /** Only the person who connected the agent can put it on a machine; others see the one it is on. */
-  canPair?: boolean;
   /** Offers the other way to start it: in its app's cloud. */
   onCloud?: () => void;
 }) {
@@ -315,7 +313,7 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
           </div>
           <div className="wk-done-row" role="status">
             {started ? <Icon d={I.check} size={16} sw={1.8} color="var(--done)" /> : <RunningIcon small />}
-            <span className="spacer">{started ? `Claude Code started a test session${live.folder ? ` in ${live.folder}` : ''}` : 'Starting a test session…'}</span>
+            <span className="spacer">{started ? 'Claude Code started a test session' : 'Starting a test session…'}</span>
           </div>
           {!failed && (
             <div className="wk-done-row" role="status">
@@ -329,11 +327,9 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
           ? <ErrorText>The test session didn’t work: {live.lastError!.replace(/[.\s]+$/, '')}. Fix it on {live.machine}, then run the same command there again.</ErrorText>
           : live.lastError
             ? <ErrorText>The last session on {live.machine} didn’t work: {live.lastError.replace(/[.\s]+$/, '')}. Run claude there to see what it needs.</ErrorText>
-            : <p className="muted wk-note">Keep the command running on {live.machine}. Work waits while it is offline.</p>}
+            : <p className="muted wk-note">Keep the command running to keep {live.machine} online.</p>}
         <div className="wk-foot">
-          {canPair
-            ? <Button variant="ghost" className="wk-skip" onClick={() => { before.current = live.connectedAt; pairings.delete(agent.id); setPairing(null); setMoving(true); }}>Use another machine</Button>
-            : onCloud ? <Button variant="link" onClick={onCloud}>Start it in Claude’s cloud instead</Button> : <span />}
+          <Button variant="ghost" className="wk-skip" onClick={() => { before.current = live.connectedAt; pairings.delete(agent.id); setPairing(null); setMoving(true); }}>Use another machine</Button>
           <Button variant="primary" size="lg" onClick={onDone} data-autofocus>{doneLabel}</Button>
         </div>
       </>
@@ -400,14 +396,9 @@ function Slot({ id, label, value, onChange, disabled, secret }: { id: string; la
 }
 
 /** The same setup on its own, from Settings › Agents. A Claude agent picks where it starts: Claude's cloud, or your own machine. */
-export function WakeupDialog({ agent, onClose, own }: { agent: Agent; onClose: () => void;
-  /** The person looking connected this agent: only they can put it on their machine. */
-  own: boolean;
-}) {
+export function WakeupDialog({ agent, onClose }: { agent: Agent; onClose: () => void }) {
   const [where, setWhere] = useState<'cloud' | 'machine'>(agent.runner ? 'machine' : 'cloud');
-  // Chosen when it opens: saving a link here ends the machine, and the dialog must not change shape under the person.
-  const [split] = useState(MACHINE_APPS.has(agent.app) && (own || !!agent.runner));
-  if (split) {
+  if (MACHINE_APPS.has(agent.app)) {
     const places = [['cloud', 'Claude’s cloud'], ['machine', 'Your own machine']] as const;
     return (
       <Dialog onClose={onClose} label={`Start ${agent.display_name} when it gets work`} width={780} className="cn">
@@ -426,7 +417,7 @@ export function WakeupDialog({ agent, onClose, own }: { agent: Agent; onClose: (
             <Dialog.Close className="cn-close" />
             {where === 'cloud'
               ? <WakeupPanel key="cloud" agent={agent} onSkip={onClose} onDone={onClose} doneLabel="Done" skipLabel="Cancel" title="Start it in Claude’s cloud" />
-              : <MachinePanel key="machine" agent={agent} canPair={own} onCancel={onClose} onDone={onClose} doneLabel="Done" title="Start it on your own machine" />}
+              : <MachinePanel key="machine" agent={agent} onCancel={onClose} onDone={onClose} doneLabel="Done" title="Start it on your own machine" />}
           </div>
         </div>
       </Dialog>

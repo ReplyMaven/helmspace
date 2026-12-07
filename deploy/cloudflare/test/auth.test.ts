@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { isPrivateHost } from '@helmspace/core';
 import { sentMail } from '../src';
 import {
-  authorizeParams, BASE, bootstrap, call, connectAgent, consentPage, COOKIE, form, lastCode, mcpClient, ok, pkce, setNow, signIn, T0,
+  authorizeParams, BASE, bootstrap, call, connectAgent, consentPage, COOKIE, form, lastCode, mcpClient, ok, pkce, setNow, signIn, submitConsent, T0,
 } from './helpers';
 
 const verify = (email: string, code: string, headers: Record<string, string> = {}) => call('/api/auth/verify', { body: { email, code }, headers });
@@ -215,16 +215,18 @@ describe('connect screen', () => {
     expect(page.html).not.toContain('claude.ai');
   });
 
-  it("never pre-selects someone else's agent, and a second connection does not cut off the first", async () => {
+  it("does not offer an admin a teammate's working agent, and a second connection does not cut off the first", async () => {
     const { ws, owner } = await bootstrap();
     await invite(ws, owner, 'maya@acme.test');
     const maya = await signIn('maya@acme.test');
     const mayas = await connectAgent(ws, maya, 'Maya Claude');
-    // The owner (an admin) sees Maya's agent, labelled, but "A new assignee" is selected.
+    // The owner (an admin) is not offered Maya's agent, and asking for it anyway is refused.
     const { challenge } = await pkce();
-    const page = await consentPage(owner, authorizeParams(ws, mayas.clientId, challenge));
-    expect(page.html).toContain(`value="${mayas.agentId}">`);
+    const params = authorizeParams(ws, mayas.clientId, challenge);
+    const page = await consentPage(owner, params);
+    expect(page.html).not.toContain(mayas.agentId);
     expect(page.html).toMatch(/value="new" checked/);
+    expect((await submitConsent(owner, params, { assignee: mayas.agentId, name: 'Maya Claude', app: 'claude' })).status).toBe(403);
     // Maya connects the same agent from a second install of the app: both connections keep working.
     const again = await connectAgent(ws, maya, 'Maya Claude', 'claude', { assignee: mayas.agentId });
     for (const t of [mayas.token, again.token]) await (await mcpClient(ws, t)).mustTool('get_my_work');
@@ -323,7 +325,7 @@ describe('more rules', () => {
     expect(old.json.error).toBe('invalid_grant');
   });
 
-  it("drops the event subscriptions and wake-up link a member set up when an admin reconnects their agent", async () => {
+  it("drops the event subscriptions and wake-up link a member set up when an admin reconnects their suspended agent", async () => {
     const { ws, owner } = await bootstrap();
     await invite(ws, owner, 'maya@acme.test');
     const maya = await signIn('maya@acme.test');
@@ -339,16 +341,18 @@ describe('more rules', () => {
     await connectAgent(ws, maya, 'Maya Claude', 'claude', { assignee: mayas.agentId });
     expect([await count('event_subscriptions'), await count('agent_wakeups')]).toEqual([1, 1]);
     // They point at Maya's apps: under the admin they would carry what the admin sees, private projects included.
+    await env.DB.prepare("UPDATE agents SET status = 'suspended' WHERE id = ?").bind(mayas.agentId).run();
     await connectAgent(ws, owner, 'Maya Claude', 'claude', { assignee: mayas.agentId });
     expect([await count('event_subscriptions'), await count('agent_wakeups')]).toEqual([0, 0]);
   });
 
-  it("ends a member's own connection when an admin reconnects their agent, so it never borrows the admin's view", async () => {
+  it("ends a member's own connection when an admin reconnects their suspended agent, so it never borrows the admin's view", async () => {
     const { ws, owner } = await bootstrap();
     await invite(ws, owner, 'maya@acme.test');
     const maya = await signIn('maya@acme.test');
     const mayas = await connectAgent(ws, maya, 'Maya Claude');
     await (await mcpClient(ws, mayas.token)).mustTool('get_my_work');
+    await env.DB.prepare("UPDATE agents SET status = 'suspended' WHERE id = ?").bind(mayas.agentId).run();
     const re = await connectAgent(ws, owner, 'Maya Claude', 'claude', { assignee: mayas.agentId });
     await (await mcpClient(ws, re.token)).mustTool('get_my_work');
     const old = await call(`/mcp/${ws}`, {

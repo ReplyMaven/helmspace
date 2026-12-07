@@ -23,10 +23,11 @@ export async function listAgents(core: Core, p: Principal) {
     .select(['agents.id', 'actors.id as actorId', 'agents.display_name', 'agents.app', 'agents.status', 'agents.scopes', 'agents.created_at', 'agents.last_seen_at', 'agents.approved_by_user_id as approvedById', 'users.name as approvedBy',
       'agents.connection_agent_id as connectionId'])
     .where('agents.workspace_id', '=', p.workspaceId).where('agents.status', '!=', 'revoked')
-    // Members see the agents they connected; admins see everyone's so they can manage them.
+    // Members see the agents they connected; admins see everyone's, to know who works here and to remove one.
     .$if(!isAdmin(p) && owner !== ANY_OWNER, (q) => q.where('agents.approved_by_user_id', '=', typeof owner === 'string' ? owner : ''))
     .orderBy('agents.created_at').execute();
-  const ids = rows.map((r) => r.id);
+  // How an agent starts (its link, its machine, what failed there) is shown to its person only.
+  const ids = rows.filter((r) => owner === ANY_OWNER || r.approvedById === owner).map((r) => r.id);
   const [watching, wakeups, runners] = await Promise.all([watchingFor(core, ids), wakeupsFor(core, ids), runnersFor(core, ids)]);
   return rows.map((r) => ({ ...r, scopes: parseScopes(r.scopes), watching: watching.get(r.id) ?? null, wakeup: wakeups.get(r.id) ?? null, runner: runners.get(r.id) ?? null }));
 }
@@ -52,11 +53,17 @@ async function watchingFor(core: Core, agentIds: string[]) {
   return out;
 }
 
-async function manageable(core: Core, p: Principal, agentId: string) {
+async function agentIn(core: Core, p: Principal, agentId: string) {
   requireUser(p);
   const a = await core.k.selectFrom('agents').selectAll().where('id', '=', agentId).where('workspace_id', '=', p.workspaceId).executeTakeFirst();
   if (!a) throw notFound('Agent');
-  if (!isAdmin(p) && a.approved_by_user_id !== p.userId) throw forbidden('Only admins or the person who connected this agent can change it');
+  return a;
+}
+
+/** An agent works for the person who connected it: its name, the agents added under it and how it starts are theirs alone. */
+async function own(core: Core, p: Principal, agentId: string) {
+  const a = await agentIn(core, p, agentId);
+  if (a.approved_by_user_id !== p.userId) throw forbidden('Only the person who connected this agent can change it');
   return a;
 }
 
@@ -77,7 +84,7 @@ async function assertNameFree(core: Core, rootId: string, name: string, self?: s
  * same scopes, and names itself on its calls (its instructions carry the line). Names are unique within a sign-in.
  */
 export async function addAgent(core: Core, p: Principal, connectionId: string, rawName: string) {
-  const root = await manageable(core, p, connectionId);
+  const root = await own(core, p, connectionId);
   if (root.connection_agent_id) throw invalid('Add agents to the app’s connection, not to an added agent.');
   if (root.status !== 'active') throw invalid(`${root.display_name} is ${root.status}. Reconnect it first.`);
   const name = nameInput.parse(rawName);
@@ -118,7 +125,7 @@ export async function asAgent(core: Core, p: Principal, name: string | undefined
 }
 
 export async function renameAgent(core: Core, p: Principal, agentId: string, name: string) {
-  const a = await manageable(core, p, agentId);
+  const a = await own(core, p, agentId);
   const clean = nameInput.parse(name);
   await assertNameFree(core, a.connection_agent_id ?? a.id, clean, a.id);
   await core.batch(p)
@@ -130,33 +137,34 @@ export async function renameAgent(core: Core, p: Principal, agentId: string, nam
 
 /** Sets the link Helmspace calls to wake this agent when work lands in its inbox. Tests the link first. */
 export async function setAgentWakeup(core: Core, p: Principal, agentId: string, input: z.input<typeof setWakeupInput>) {
-  const a = await manageable(core, p, agentId);
+  const a = await own(core, p, agentId);
   return setWakeup(core, p, a, input);
 }
 
 export async function removeAgentWakeup(core: Core, p: Principal, agentId: string) {
-  const a = await manageable(core, p, agentId);
+  const a = await own(core, p, agentId);
   await removeWakeup(core, a.id);
 }
 
 /** Makes the one-time code for the command that starts this agent on its person's machine. */
 export async function startAgentRunner(core: Core, p: Principal, agentId: string) {
-  const a = await manageable(core, p, agentId);
+  const a = await own(core, p, agentId);
   return startPairing(core, p, a);
 }
 
 /** Stops starting this agent on a machine: the machine is signed out, and a setup code not yet used stops working. */
 export async function removeAgentRunner(core: Core, p: Principal, agentId: string) {
-  const a = await manageable(core, p, agentId);
+  const a = await own(core, p, agentId);
   await removeRunner(core, a.id);
 }
 
 /**
  * Revokes an agent and every connection it holds. Revoking the agent that holds an app's sign-in disconnects the app:
- * the agents added under it go too. Their history stays attributed to them.
+ * the agents added under it go too. Their history stays attributed to them. An admin can do this to anyone's agent.
  */
 export async function revokeAgent(core: Core, p: Principal, agentId: string) {
-  const a = await manageable(core, p, agentId);
+  const a = await agentIn(core, p, agentId);
+  if (!isAdmin(p) && a.approved_by_user_id !== p.userId) throw forbidden('Only admins or the person who connected this agent can remove it');
   const now = core.now();
   const ids = a.connection_agent_id ? [a.id]
     : [a.id, ...(await core.k.selectFrom('agents').select('id').where('connection_agent_id', '=', a.id).where('status', '!=', 'revoked').execute()).map((r) => r.id)];

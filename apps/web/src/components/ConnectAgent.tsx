@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, wsPath, type Agent } from '../api';
 import { refreshActive, useAgents, useWs } from '../data';
-import { APP_NAMES, errorMessage, isAdmin, when } from '../lib';
+import { APP_NAMES, errorMessage, when } from '../lib';
 import { toast } from '../toast';
 import { AppTile, Avatar, OwnedAgent } from './Avatar';
 import { CopyField } from './CopyField';
@@ -47,17 +47,18 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
   const known = useRef<Set<string> | null>(null);
   // While someone follows the steps, look for the new agent every few seconds (realtime nudges also refresh it).
   const agents = useAgents(ws, { staleTime: 5_000, refetchInterval: app && !waking && !adding ? 3_000 : false });
-  const list = agents.data ?? [];
+  // This dialog is about your own agents. An admin's list carries teammates' too: theirs are not counted, offered or waited for here.
+  const list = useMemo(() => (agents.data ?? []).filter((a) => a.approvedById === me.user.id), [agents.data, me.user.id]);
 
   useEffect(() => {
     if (!agents.data) return;
     if (!known.current) {
-      known.current = new Set(agents.data.map((a) => a.id));
+      known.current = new Set(list.map((a) => a.id));
       return;
     }
     // Agents added in this dialog arrive with a connection; only a new sign-in counts here.
-    for (const a of agents.data) if (a.connectionId) known.current.add(a.id);
-    const fresh = agents.data.find((a) => !known.current!.has(a.id) && a.status === 'active');
+    for (const a of list) if (a.connectionId) known.current.add(a.id);
+    const fresh = list.find((a) => !known.current!.has(a.id) && a.status === 'active');
     if (!fresh) return;
     known.current.add(fresh.id);
     // The assignee list comes from the workspace's actors: refresh them so the new agent can be picked right away.
@@ -71,18 +72,18 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
       toast(`${fresh.display_name} connected`);
       onConnected(fresh);
     });
-  }, [agents.data, qc, ws, onConnected]);
+  }, [agents.data, list, qc, ws, onConnected]);
   const connected = (id: string) => list.filter((a) => a.status === 'active' && (id === 'other' ? !APPS.some((x) => x.id === a.app) || a.app === 'other' : a.app === id));
   /** Your sign-ins to this app: the agents that hold one. */
-  const mine = (id: string) => connected(id).filter((a) => !a.connectionId && a.approvedById === me.user.id);
+  const mine = (id: string) => connected(id).filter((a) => !a.connectionId);
   const family = (root: Agent) => [root, ...list.filter((a) => a.connectionId === root.id && a.status !== 'revoked')];
   const addingTo = adding ? list.find((a) => a.id === adding.id) : undefined;
   const nameOf = (id: string) => (id === 'other' ? 'Another app' : APP_NAMES[id] ?? id);
   const current = APPS.find((a) => a.id === app);
   /** The agents already connected from that app, when their names say more than the app's own. */
   const names = (id: string, on: Agent[]) => on.map((x) => x.display_name).filter((n) => n !== nameOf(id) && n !== APP_NAMES[id]).join(', ');
-  /** Agents from this app that the viewer can set wake-ups for. */
-  const wakeable = (id: string) => (WAKE_APPS.has(id) ? connected(id).filter((a) => isAdmin(info.you.role) || a.approvedById === me.user.id) : []);
+  /** Your agents from this app that can be started when they get work. */
+  const wakeable = (id: string) => (WAKE_APPS.has(id) ? connected(id) : []);
   const wakeState = (a: Agent) => {
     const r = a.runner;
     if (r) return r.failedSince ? { text: `Sessions failing on ${r.machine}`, warn: true } : { text: `Starts on ${r.machine} when it gets work${r.online ? '' : ' · offline'}`, warn: false };
@@ -94,7 +95,7 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
   };
 
   /** For agents that can also start on their person's own machine: the way over to that setup. */
-  const toMachine = (a: Agent) => (MACHINE_APPS.has(a.app) && a.approvedById === me.user.id && waking ? () => setWaking({ ...waking, machine: true }) : undefined);
+  const toMachine = (a: Agent) => (MACHINE_APPS.has(a.app) && waking ? () => setWaking({ ...waking, machine: true }) : undefined);
 
   const close = <Dialog.Close className="cn-close" />;
 
@@ -144,7 +145,7 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
                 onAnother={() => setAdding({ id: addingTo.id, key: adding.key + 1 })} />
             ) : waking ? (
               waking.machine ? (
-                <MachinePanel agent={list.find((a) => a.id === waking.agent.id) ?? waking.agent} connected={waking.fresh} canPair={waking.agent.approvedById === me.user.id}
+                <MachinePanel agent={list.find((a) => a.id === waking.agent.id) ?? waking.agent} connected={waking.fresh}
                   onCancel={() => (waking.fresh ? onConnected(waking.agent) : setWaking(null))} onDone={() => (waking.fresh ? onConnected(waking.agent) : setWaking(null))}
                   doneLabel={waking.fresh ? `Give ${waking.agent.display_name} a task` : 'Done'} cancelLabel={waking.fresh ? 'Skip for now' : 'Back'}
                   onCloud={() => setWaking({ ...waking, machine: false })} />

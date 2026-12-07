@@ -552,7 +552,6 @@ CREATE TABLE agent_runners (
   -- The machine's sign-in (oauth_grants.id); NULL until a machine connects.
   grant_id TEXT,
   machine TEXT,
-  folder TEXT,
   connected_at INTEGER,
   -- When the runner last asked for work. It asks every few seconds, so this says whether the machine is online.
   last_seen_at INTEGER,

@@ -129,7 +129,7 @@ async function postJson(url, body, { token, signal } = {}) {
 const messageOf = (r) => r.json?.error?.message ?? r.json?.error_description ?? `Helmspace answered ${r.status}`;
 
 async function pair(code) {
-  const r = await postJson(`${link}/runner/pair`, { code, machine, folder: shownFolder }, { signal: AbortSignal.timeout(30_000) });
+  const r = await postJson(`${link}/runner/pair`, { code, machine }, { signal: AbortSignal.timeout(30_000) });
   if (r.status !== 200 || !r.json?.access_token) throw new Error(messageOf(r));
   state = {
     agentId: String(r.json.agent?.id ?? ''),
@@ -474,7 +474,7 @@ async function ask() {
   const timeout = setTimeout(() => wake.abort(), POLL_TIMEOUT);
   try {
     const token = await accessToken();
-    const r = await postJson(`${link}/runner/poll`, { ack: state.through, wait: HOLD_SECONDS, folder: shownFolder, idle: !ready, ...sending }, { token, signal: wake.signal });
+    const r = await postJson(`${link}/runner/poll`, { ack: state.through, wait: HOLD_SECONDS, idle: !ready, ...sending }, { token, signal: wake.signal });
     if (r.status === 200 && r.json) return r.json;
     // Not delivered: say it again next time.
     report = { ...sending, ...report };
