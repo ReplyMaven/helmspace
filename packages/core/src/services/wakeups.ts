@@ -15,6 +15,7 @@ import { invalid } from '../errors';
 import type { Principal } from '../principal';
 import { chunks, parseJson, randomToken } from '../util';
 import { projectAccess } from './access';
+import { removeRunnerStatements } from './runners';
 import { isPrivateHost } from './safe-fetch';
 
 const MINUTE = 60_000;
@@ -192,6 +193,8 @@ export async function setWakeup(core: Core, p: Principal, agent: { id: string; d
   await core.db.batch([
     core.k.insertInto('agent_wakeups').values({ agent_id: agent.id, workspace_id: p.workspaceId, actor_id: actor.id, created_at: existing?.created_at ?? now, ...values })
       .onConflict((oc) => oc.column('agent_id').doUpdateSet(values)).compile(),
+    // One way to start an agent at a time: a machine it started on would start a second run for the same work.
+    ...removeRunnerStatements(core, [agent.id]).map((s) => s.compile()),
   ]);
   return { kind, sessionUrl: res.sessionUrl };
 }

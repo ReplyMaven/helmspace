@@ -41,7 +41,7 @@ export const updateTaskInput = z.object({
   dueDate: isoDate.nullable().optional(),
   projectId: id.nullable().optional(),
   labels: z.array(labelName).max(30).optional(),
-  statusNote: z.string().max(140).nullable().optional().describe('One short line on progress, shown next to the task in lists, e.g. "Rendering clip 2 of 3". null clears it'),
+  statusNote: z.string().max(140).nullable().optional().describe('One short line on where the task stands, shown next to the task in lists, e.g. "Rendering clip 2 of 3" or "Waiting on Sam: budget". null clears it'),
   sortAfter: taskRef.nullable().optional().describe('Move the task right after this one (null = top)'),
   expectedUpdatedAt: z.number().int().optional().describe('Fail with a conflict if the task changed since this timestamp'),
   outsiders: z.enum(['add', 'unassign']).optional().describe('Moving into a private project whose members do not include every assignee: "unassign" takes them off; "add" adds their people to the project'),
@@ -166,7 +166,6 @@ export const projectIdInput = z.object({ projectId: id.describe('Project id from
 const color = z.string().regex(/^#[0-9A-Fa-f]{6}$/, 'Use a hex color like #7DD3FC');
 export const DEFAULT_LABEL_COLOR = '#94A3B8';
 const projectIcon = z.enum(PROJECT_ICONS).describe("A glyph, a status circle (backlog, todo, progress-25, progress-50, progress-75, done), or 'progress' to fill in as the project's tasks get done");
-const projectSummary = z.string().trim().max(255).regex(/^[^\r\n]*$/, 'Keep the summary to one line').describe("One line under the project's name: what it is, at a glance. '' clears it");
 const projectBrief = z.string().max(20_000).describe("The project's brief in markdown: its goals and the context anyone working on its tasks needs");
 const projectPlan = {
   status: z.enum(PROJECT_STATUSES as [ProjectStatus, ...ProjectStatus[]]).optional().describe("planned, in_progress (the default), on_hold, completed or canceled. Completed and canceled projects leave the sidebar; their tasks stay"),
@@ -178,14 +177,13 @@ export const createProjectInput = z.object({
   name: text(100), color: color.optional(), icon: projectIcon.optional(),
   private: z.boolean().optional().describe('Only its members (and their agents) can see it. You (or your person) are always in it'),
   memberIds: z.array(id).max(100).optional().describe('Actor ids of people to add to a private project; you are always in it'),
-  summary: projectSummary.optional(),
   description: projectBrief.optional(),
   ...projectPlan,
 });
 export const projectMembersInput = z.object({ actorIds: z.array(id).min(1).max(100) });
 export const createLabelInput = z.object({ name: labelName, color: color.optional() });
 export const updateProjectInput = z.object({
-  name: text(100).optional(), color: color.optional(), icon: projectIcon.optional(), summary: projectSummary.optional(), description: projectBrief.optional(), archived: z.boolean().optional(), private: z.boolean().optional(), ...projectPlan,
+  name: text(100).optional(), color: color.optional(), icon: projectIcon.optional(), description: projectBrief.optional(), archived: z.boolean().optional(), private: z.boolean().optional(), ...projectPlan,
 });
 export const updateProjectToolInput = z.object({ projectId: id.describe('Project id from list_projects'), ...updateProjectInput.shape });
 export const projectMembersToolInput = z.object({ projectId: id.describe('Project id from list_projects'), actorIds: z.array(id).min(1).max(100).describe("People's actor ids ('me' for your person)") });

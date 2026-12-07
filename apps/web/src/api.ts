@@ -25,7 +25,7 @@ export interface GithubLink {
 export interface TaskDetail extends TaskSummary {
   description: string; statusBeforeAttention: TaskStatus | null; createdBy: ActorRef | null; criteria: Criterion[];
   /** Its project's brief, when you can see the project. */
-  project: { id: string; name: string; summary: string; description: string } | null;
+  project: { id: string; name: string; description: string } | null;
   subtasks: TaskSummary[]; attachments: Attachment[]; scheduleId: string | null; github: GithubLink[];
   /** The task's public link; `active` is false while an admin has public links off. */
   share: { url: string; createdAt: number; createdBy: ActorRef | null; active: boolean } | null;
@@ -94,8 +94,8 @@ export interface Project {
   startDate: string | null; targetDate: string | null;
   lead: ActorRef | null;
 }
-/** One project, read on its own: with its one-line summary, and its brief in markdown. */
-export interface ProjectDetail extends Project { summary: string; description: string }
+/** One project, read on its own: with its brief in markdown. */
+export interface ProjectDetail extends Project { description: string }
 export type ProjectStatus = 'planned' | 'in_progress' | 'on_hold' | 'completed' | 'canceled';
 export interface Member { id: string; actorId: string; email: string; name: string; avatarUrl: string | null; role: Role; created_at: number }
 export interface Invite { id: string; email: string; role: 'admin' | 'member'; created_at: number; invitedBy: string }
@@ -108,6 +108,12 @@ export interface Agent {
   watching: { events: string[]; lastDeliveryAt: number | null; lastError: string | null; failedSince: number | null } | null;
   /** Set when a wake-up link is saved: Helmspace calls it when work lands in the agent's inbox. */
   wakeup: AgentWakeup | null;
+  /** Set when a machine is connected to start this agent: its person's own, running the Helmspace runner. */
+  runner: AgentRunner | null;
+}
+export interface AgentRunner {
+  machine: string; folder: string | null; connectedAt: number; lastSeenAt: number | null; online: boolean; lastStartedAt: number | null;
+  testStartedAt: number | null; testedAt: number | null; waiting: boolean; lastError: string | null; failedSince: number | null;
 }
 export interface AgentWakeup {
   kind: 'claude_routine' | 'webhook'; host: string; lastSentAt: number | null; lastSessionUrl: string | null; checkedInAt: number | null;

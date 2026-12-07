@@ -12,10 +12,10 @@ import { HeaderActions, PageHeader, useNewTaskHere, useShell } from '../componen
 import { canOpen, useProject, useProjects, useTasks, useWs } from '../data';
 import { useInlineEdit, useNamedEdits, useOptimisticSave, useQueryView } from '../hooks';
 import { STATUS, STATUS_ORDER } from '../lib';
-import { AutoTextarea, Caption, DocTitle, IconButton, LoadError, Skel } from '../ui';
+import { Caption, DocTitle, IconButton, LoadError, Skel } from '../ui';
 
 /**
- * A project's overview: what it is (its name, a one-line summary and its status, lead and dates), its brief, and how
+ * A project's overview: what it is (its name, status, lead and dates), its brief, and how
  * far its tasks have got. Its tasks are the other tab.
  */
 export function ProjectOverviewPage() {
@@ -57,7 +57,7 @@ export function ProjectOverviewPage() {
   );
 }
 
-/** Drawn from the projects list at once; the summary and brief fill in when the project's own read arrives. */
+/** Drawn from the projects list at once; the brief fills in when the project's own read arrives. */
 function Overview({ project, detail, projects }: { project: Project; detail?: ProjectDetail; projects: Project[] }) {
   const { ws } = useWs();
   const named = useNamedEdits('projects', projects);
@@ -81,7 +81,6 @@ function Overview({ project, detail, projects }: { project: Project; detail?: Pr
         <ProjectIconPicker className="np-icon" icon={look.icon} color={look.color} progress={project.progress} name={project.name}
           onChange={(v) => setLook({ icon: v.icon ?? look.icon, color: v.color ?? look.color })} />
         <DocTitle wrap size="page" textareaRef={nameRef} {...nameField} className="td-title po-title" aria-label="Project name" maxLength={100} spellCheck />
-        {detail ? <Summary value={detail.summary} save={save} /> : <div className="po-summary po-wait"><Skel w={320} /></div>}
         <ProjectProperties project={project} />
       </div>
       <section className="po-sec" aria-labelledby="po-brief">
@@ -99,16 +98,6 @@ function Overview({ project, detail, projects }: { project: Project; detail?: Pr
       </section>
     </>
   );
-}
-
-/** The one-line summary under the name: pasted line breaks become spaces. */
-function Summary({ value, save }: { value: string; save: (body: Record<string, unknown>) => Promise<unknown> }) {
-  const summary = useInlineEdit({
-    value, allowEmpty: true, normalize: (s) => s.replace(/\s+/g, ' ').trim(),
-    onSave: (v) => save({ summary: v }), fail: 'Could not save the summary',
-  });
-  const { ref, ...field } = summary.fieldProps;
-  return <AutoTextarea textareaRef={ref} {...field} className="po-summary" aria-label="Summary" maxLength={255} placeholder="Add a summary" spellCheck />;
 }
 
 /** Done, then the open statuses in the list's order; canceled tasks are not counted, as in the project's progress. */
@@ -149,7 +138,6 @@ function OverviewSkeleton() {
     <div className="po-intro" aria-busy="true">
       <Skel shape="square" w={32} h={32} />
       <Skel shape="title" w={220} />
-      <Skel w={320} />
     </div>
   );
 }

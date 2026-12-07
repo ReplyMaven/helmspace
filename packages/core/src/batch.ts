@@ -3,6 +3,7 @@ import type { Core } from './core';
 import { HelmspaceError } from './errors';
 import { uuid7 } from './util';
 import { queueStatement } from './services/events';
+import { queueRunStatement } from './services/runners';
 import { queueWakeStatement } from './services/wakeups';
 
 export type InboxReason = 'assigned' | 'mentioned' | 'needs_attention' | 'review_answered' | 'unassigned' | 'commented' | 'completed';
@@ -81,6 +82,9 @@ export class Batch {
         this.add(wake);
         this.wakes++;
       }
+      // Agents that start on their person's machine: the runner there is holding a request open and picks this up.
+      const run = queueRunStatement(this.core, ws, actorId, taskId, reason, now);
+      if (run) this.add(run);
     }
     return this;
   }

@@ -59,16 +59,16 @@ export const useCounts = (ws: string) => useQuery({ queryKey: keys.counts(ws), q
 /** Owners and admins are also sent private projects they are not in, so they can join them from the Projects page. */
 export const canOpen = (p: Project) => p.member !== false;
 export const useProjects = (ws: string) => useQuery({ queryKey: keys.projects(ws), queryFn: () => api.get<Project[]>(wsPath(ws, '/projects')), staleTime: 60_000 });
-/** A project with its summary and brief. Realtime nudges mark it stale when it changes, so a fetch ahead of time holds. */
+/** A project with its brief. Realtime nudges mark it stale when it changes, so a fetch ahead of time holds. */
 const projectQuery = (ws: string, id: string) =>
   queryOptions({ queryKey: keys.project(ws, id), queryFn: () => api.get<ProjectDetail>(wsPath(ws, `/projects/${id}`)), staleTime: 30_000 });
 export const useProject = (ws: string, id: string, enabled = true) => useQuery({ ...projectQuery(ws, id), enabled });
-/** Loads a project's summary and brief before its Overview asks for them. */
+/** Loads a project's brief before its Overview asks for them. */
 export const prefetchProject = (qc: QueryClient, ws: string, id: string) => void qc.prefetchQuery(projectQuery(ws, id));
 export const useLabels = (ws: string) => useQuery({ queryKey: keys.labels(ws), queryFn: () => api.get<Label[]>(wsPath(ws, '/labels')), staleTime: 60_000 });
 export const useAllLabels = (ws: string) =>
   useQuery({ queryKey: keys.labelsAll(ws), queryFn: () => api.get<(Label & { archived_at: number | null })[]>(wsPath(ws, '/labels?archived=true')) });
-export const useAgents = (ws: string, opts: { staleTime?: number; refetchInterval?: number | false } = {}) =>
+export const useAgents = (ws: string, opts: { staleTime?: number; refetchInterval?: number | false | ((q: { state: { data?: Agent[] } }) => number | false) } = {}) =>
   useQuery({ queryKey: keys.agents(ws), queryFn: () => api.get<Agent[]>(wsPath(ws, '/agents')), staleTime: 15_000, ...opts });
 export const useMembers = (ws: string) => useQuery({ queryKey: keys.members(ws), queryFn: () => api.get<Member[]>(wsPath(ws, '/members')), staleTime: 30_000 });
 export const useInvites = (ws: string, enabled: boolean) =>

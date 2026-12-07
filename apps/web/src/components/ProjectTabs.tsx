@@ -10,7 +10,7 @@ export type ProjectTab = 'overview' | 'tasks';
 /**
  * A project's two views, as text: Overview (what it is, its brief and progress) and Tasks (the list). The page puts
  * one in its top bar and one under it (`row`); lists.css shows the row instead once the bar has no room for them.
- * On Tasks, the Overview's summary and brief are fetched ahead, so switching shows them at once.
+ * On Tasks, the Overview's brief is fetched ahead, so switching shows it at once.
  */
 export function ProjectTabs({ project, tab, row }: { project: Project; tab: ProjectTab; row?: boolean }) {
   const { ws } = useWs();

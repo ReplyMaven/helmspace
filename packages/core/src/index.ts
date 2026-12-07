@@ -17,6 +17,7 @@ export * as inbox from './services/inbox';
 export * as schedules from './services/schedules';
 export * as events from './services/events';
 export * as wakeups from './services/wakeups';
+export * as runners from './services/runners';
 export * as avatars from './services/avatars';
 export * as notify from './services/notify';
 export * as github from './services/github';

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, wsPath, type Project, type TaskDetail } from '../../api';
 import { ActivityThread } from '../../components/Activity';
@@ -16,6 +16,7 @@ import { useTaskCommands, type TaskCommands } from '../../components/TaskCommand
 import { TaskLinkButton } from '../../components/TaskLink';
 import { keys, prefetchTask, prefetchTaskOnHover, useProjects, useTask, useWs } from '../../data';
 import { useInlineEdit, useQueryView } from '../../hooks';
+import { PHONE, useMedia } from '../../lib';
 import { taskNav, useHotkeys, type ShortcutName } from '../../shortcuts';
 import { toast } from '../../toast';
 import { Chip, Crumbs, DocTitle, IconButton, LinkButton, PageError, shortcutHint } from '../../ui';
@@ -32,13 +33,39 @@ export function TaskPage() {
   );
 }
 
-/** Back to all tasks, the project, then this task. On phones the way back is an icon. */
+/**
+ * Back to where you came from (a list, the inbox, a parent task), which focuses this task's row again. Opened cold
+ * (a link, a new tab) there is nowhere to go back to: then up a level, to the task's project or to all tasks.
+ */
+function useBack(taskRef: string, project?: Project) {
+  const { ws } = useWs();
+  const navigate = useNavigate();
+  const up = project ? `/w/${ws}/projects/${project.id}` : `/w/${ws}/tasks`;
+  return useCallback(() => {
+    taskNav.returnTo = taskRef;
+    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+    if (idx > 0) navigate(-1);
+    else navigate(up);
+  }, [navigate, taskRef, up]);
+}
+
+/**
+ * All tasks, the project, then this task. On phones the first crumb is only an arrow, so there it goes back the way
+ * you came instead of to all tasks.
+ */
 function TaskHeader({ taskRef, project, children }: { taskRef: string; project?: Project; children?: ReactNode }) {
   const { ws } = useWs();
+  const phone = useMedia(PHONE);
+  const back = useBack(taskRef, project);
+  const onBack = (e: MouseEvent) => {
+    if (!phone || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    back();
+  };
   return (
     <header className="topbar td-head">
       <Crumbs className="td-crumbs" items={[
-        { label: 'All tasks', to: `/w/${ws}/tasks`, icon: <Icon d={I.back} size={14} sw={1.5} /> },
+        { label: phone ? 'Back' : 'All tasks', to: `/w/${ws}/tasks`, onClick: onBack, icon: <Icon d={I.back} size={14} sw={1.5} /> },
         ...(project ? [{ label: project.name, to: `/w/${ws}/projects/${project.id}` }] : []),
         { label: taskRef, mono: true },
       ]} />
@@ -81,9 +108,10 @@ function TaskView() {
 }
 
 /** On a task page the property keys open the sidebar's own menus, so a shortcut and a click end up in the same place. */
-function useTaskPageKeys(task: TaskDetail, commands: TaskCommands) {
+function useTaskPageKeys(task: TaskDetail, commands: TaskCommands, project?: Project) {
   const { ws } = useWs();
   const navigate = useNavigate();
+  const back = useBack(task.ref, project);
   const qc = useQueryClient();
   const open = (name: ShortcutName) => () => {
     const el = document.querySelector<HTMLElement>(`.td-aside [data-shortcut="${name}"]`);
@@ -119,12 +147,7 @@ function useTaskPageKeys(task: TaskDetail, commands: TaskCommands) {
       box.scrollIntoView({ block: 'center', behavior: 'smooth' });
     },
     j: step(next), k: step(prev),
-    escape: () => {
-      taskNav.returnTo = task.ref;
-      const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
-      if (idx > 0) navigate(-1);
-      else navigate(`/w/${ws}/tasks`);
-    },
+    escape: back,
   });
 }
 
@@ -132,9 +155,9 @@ function TaskBody({ task }: { task: TaskDetail }) {
   const { ws, info } = useWs();
   const navigate = useNavigate();
   const commands = useTaskCommands(task, { onDeleted: () => navigate(`/w/${ws}/tasks`) });
-  useTaskPageKeys(task, commands);
-  useNewTaskHere(subtaskOf(task));
   const project = (useProjects(ws).data ?? []).find((p) => p.id === task.projectId);
+  useTaskPageKeys(task, commands, project);
+  useNewTaskHere(subtaskOf(task));
   const [selection, setSelection] = useState<PageSelection>(null);
   const iAmAssigned = task.assignees.some((a) => a.id === info.you.actorId);
   const qc = useQueryClient();

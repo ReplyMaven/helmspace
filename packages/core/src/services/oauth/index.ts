@@ -9,4 +9,4 @@ export {
   APP_LABELS, APPS, approve, checkConsentToken, consentContext, consentToken, errorRedirect, parseAuthorizeRequest, resourceMetadata, serverMetadata,
   type AgentApp, type AuthRequest, type ConsentContext,
 } from './authorize';
-export { accessPrincipal, parseBasic, prune, revoke, token, type ClientCredentials } from './token';
+export { accessPrincipal, mintGrant, parseBasic, prune, revoke, token, type ClientCredentials } from './token';

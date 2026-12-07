@@ -53,6 +53,8 @@ agents. The same pages are in [docs/](docs/README.md).
   and, with the person's permission, scheduled tasks.
 - **MCP Events webhooks.** An agent's app can subscribe to events (assigned, mentioned, commented, review answered)
   and Helmspace POSTs signed events to it, retrying failed deliveries.
+- **Your own machine.** A Claude agent can start on a machine you run, with your own Claude Code sign-in: one command
+  from Settings, no open ports. See [Connecting agents](docs/connecting-agents.md#starting-claude-on-your-own-machine).
 - **Wake-up links.** For apps without MCP Events (a Claude Code routine's API trigger, a Grok Bot routine's webhook,
   or any URL that takes a bearer key), Settings stores the link and key, encrypted. When an agent is assigned,
   mentioned, commented on or answered, Helmspace calls it so a run starts and pulls `get_my_work`. One call covers a

@@ -2,7 +2,7 @@ import { sql } from 'kysely';
 import type { Core } from '../../core';
 import { HelmspaceError } from '../../errors';
 import { parseScopes, type Principal } from '../../principal';
-import { base64url, randomToken, sha256, timingSafeEqual } from '../../util';
+import { base64url, randomToken, sha256, timingSafeEqual, uuid7 } from '../../util';
 import { OAuthError, resolveClient, type Client } from './clients';
 
 const ACCESS_TTL = 60 * 60 * 1000;
@@ -71,6 +71,36 @@ async function newTokens() {
 
 function tokenResponse(t: { access: string; refresh: string }, scopes: string) {
   return { access_token: t.access, token_type: 'Bearer', expires_in: ACCESS_TTL / 1000, refresh_token: t.refresh, scope: scopes };
+}
+
+/**
+ * A sign-in made without the consent screen: the Helmspace runner's, after its person asked for one in Settings and the
+ * machine sent the one-time code. Returns the statements to run with whatever uses the code up, and the token response.
+ * The runner refreshes it like any other sign-in.
+ */
+export async function mintGrant(core: Core, g: { clientName: string; workspaceId: string; agentId: string; userId: string; scopes: string; resource: string }) {
+  const now = core.now();
+  const t = await newTokens();
+  const clientId = uuid7(now);
+  const grantId = uuid7(now);
+  const k = core.k;
+  return {
+    grantId,
+    clientId,
+    response: tokenResponse(t, g.scopes),
+    statements: [
+      // A public client with no redirect URIs: it can refresh this sign-in and never start an authorization.
+      k.insertInto('oauth_clients').values({
+        id: clientId, kind: 'dcr', name: g.clientName, client_uri: null, logo_uri: null, redirect_uris: '[]', auth_method: 'none', secret_hash: null,
+        created_at: now, fetched_at: null, last_used_at: now,
+      }).compile(),
+      k.insertInto('oauth_grants').values({
+        id: grantId, client_id: clientId, workspace_id: g.workspaceId, agent_id: g.agentId, user_id: g.userId, scopes: g.scopes, access_scopes: g.scopes,
+        resource: g.resource, access_hash: t.accessHash, access_expires_at: now + ACCESS_TTL, refresh_hash: t.refreshHash, prev_refresh_hash: null, rotated_at: null, retry_response: null,
+        refresh_expires_at: now + REFRESH_TTL, created_at: now, last_used_at: null, revoked_at: null,
+      }).compile(),
+    ],
+  };
 }
 
 /** Revoking also drops the sealed retry response, so no copy of a revoked grant's tokens is kept. */
@@ -226,7 +256,7 @@ export async function revoke(core: Core, creds: ClientCredentials): Promise<void
  * Resolves an access token to the agent's principal for a workspace. Checked on every request, so
  * revoking an agent, or removing the person who connected it, takes effect immediately.
  */
-export async function accessPrincipal(core: Core, accessToken: string, workspaceSlugOrId: string): Promise<Principal> {
+export async function accessPrincipal(core: Core, accessToken: string, workspaceSlugOrId: string, opts: { quiet?: boolean } = {}): Promise<Principal> {
   const invalid = new HelmspaceError('unauthorized', 'Invalid or expired access token');
   if (!accessToken.startsWith('hsa_')) throw invalid;
   const row = await core.k.selectFrom('oauth_grants')
@@ -246,7 +276,9 @@ export async function accessPrincipal(core: Core, accessToken: string, workspace
   // The agent acts with the access of whoever connected it last. A token from someone else's earlier connection is
   // refused, so it can never borrow the new person's view.
   if (row.user_id !== row.approved_by_user_id) throw new HelmspaceError('unauthorized', 'Someone else has since connected this agent. Reconnect it from the app.');
-  if (!row.last_used_at || row.last_used_at < now - 60_000) {
+  // A runner asking for work (quiet) is not the agent doing something: it marks nothing, so "Active 2m ago" stays
+  // about the agent's work, and the calls its sessions make through the same sign-in still count.
+  if (!opts.quiet && (!row.last_used_at || row.last_used_at < now - 60_000)) {
     core.defer(core.db.batch([
       core.k.updateTable('oauth_grants').set({ last_used_at: now }).where('id', '=', row.grantId).compile(),
       core.k.updateTable('agents').set({ last_seen_at: now }).where('id', '=', row.agentId).compile(),
@@ -260,6 +292,7 @@ export async function accessPrincipal(core: Core, accessToken: string, workspace
     kind: 'agent',
     displayName: row.display_name,
     agentId: row.agentId,
+    grantId: row.grantId,
     ownerUserId: row.approved_by_user_id,
     role: member.role,
     scopes: parseScopes(row.access_scopes).filter((s) => agentScopes.includes(s)),

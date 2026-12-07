@@ -9,7 +9,7 @@ import { CopyField } from './CopyField';
 import { I, Icon, RunningIcon } from './icons';
 import { keyHandler, useFocusLater } from '../hooks';
 import { Button, Crumbs, Dialog, ErrorText, StatusDot, TextInput } from '../ui';
-import { identityLine, WAKE_APPS, WakeupPanel } from './WakeupSetup';
+import { identityLine, MACHINE_APPS, MachinePanel, WAKE_APPS, WakeupPanel } from './WakeupSetup';
 
 /** Where the dialog opens: an app's page, or straight into adding an agent to a connection. */
 export interface ConnectTarget { app?: string; addTo?: string }
@@ -39,7 +39,7 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
   const qc = useQueryClient();
   const [app, setApp] = useState<string | null>(target.app ?? null);
   /** The agent whose wake-up link is being set up: one that just connected (`fresh`), or one picked from the list. */
-  const [waking, setWaking] = useState<{ agent: Agent; fresh: boolean } | null>(null);
+  const [waking, setWaking] = useState<{ agent: Agent; fresh: boolean; machine?: boolean } | null>(null);
   /** The connection an agent is being added to; the key starts a fresh form for "Add another agent". */
   const [adding, setAdding] = useState<{ id: string; key: number } | null>(target.addTo ? { id: target.addTo, key: 0 } : null);
   /** The sign-in steps, shown again for an app that is connected (to sign in again). */
@@ -84,12 +84,17 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
   /** Agents from this app that the viewer can set wake-ups for. */
   const wakeable = (id: string) => (WAKE_APPS.has(id) ? connected(id).filter((a) => isAdmin(info.you.role) || a.approvedById === me.user.id) : []);
   const wakeState = (a: Agent) => {
+    const r = a.runner;
+    if (r) return r.failedSince ? { text: `Sessions failing on ${r.machine}`, warn: true } : { text: `Starts on ${r.machine} when it gets work${r.online ? '' : ' · offline'}`, warn: false };
     const k = a.wakeup;
     if (k?.failedSince) return { text: 'Wake-ups failing', warn: true };
     if (k) return { text: k.lastSentAt ? `Starts when it gets work · last started ${when(k.lastSentAt)}` : 'Starts when it gets work', warn: false };
     if (a.watching) return { text: 'Starts on its own', warn: false };
     return { text: 'Doesn’t start on its own yet', warn: false };
   };
+
+  /** For agents that can also start on their person's own machine: the way over to that setup. */
+  const toMachine = (a: Agent) => (MACHINE_APPS.has(a.app) && a.approvedById === me.user.id && waking ? () => setWaking({ ...waking, machine: true }) : undefined);
 
   const close = <Dialog.Close className="cn-close" />;
 
@@ -138,14 +143,20 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
               <AddAgent key={adding.key} connection={addingTo} onBack={() => setAdding(null)} onTask={onConnected}
                 onAnother={() => setAdding({ id: addingTo.id, key: adding.key + 1 })} />
             ) : waking ? (
-              waking.fresh ? (
-                <WakeupPanel agent={waking.agent} connected onSkip={() => onConnected(waking.agent)} onDone={() => onConnected(waking.agent)} doneLabel={`Give ${waking.agent.display_name} a task`} />
+              waking.machine ? (
+                <MachinePanel agent={list.find((a) => a.id === waking.agent.id) ?? waking.agent} connected={waking.fresh} canPair={waking.agent.approvedById === me.user.id}
+                  onCancel={() => (waking.fresh ? onConnected(waking.agent) : setWaking(null))} onDone={() => (waking.fresh ? onConnected(waking.agent) : setWaking(null))}
+                  doneLabel={waking.fresh ? `Give ${waking.agent.display_name} a task` : 'Done'} cancelLabel={waking.fresh ? 'Skip for now' : 'Back'}
+                  onCloud={() => setWaking({ ...waking, machine: false })} />
+              ) : waking.fresh ? (
+                <WakeupPanel agent={waking.agent} connected onSkip={() => onConnected(waking.agent)} onDone={() => onConnected(waking.agent)} doneLabel={`Give ${waking.agent.display_name} a task`}
+                  onMachine={toMachine(waking.agent)} />
               ) : (
-                <WakeupPanel agent={waking.agent} onSkip={() => setWaking(null)} onDone={() => setWaking(null)} doneLabel="Done" skipLabel="Back" />
+                <WakeupPanel agent={waking.agent} onSkip={() => setWaking(null)} onDone={() => setWaking(null)} doneLabel="Done" skipLabel="Back" onMachine={toMachine(waking.agent)} />
               )
             ) : mine(current.id).length > 0 && !signIn ? (
               <ConnectedApp app={current.id} root={mine(current.id)[0]!} agents={family(mine(current.id)[0]!)} wakeState={wakeState}
-                onWake={(a) => setWaking({ agent: a, fresh: false })} onAdd={(root) => setAdding({ id: root.id, key: 0 })} onSignIn={() => setSignIn(true)} />
+                onWake={(a) => setWaking({ agent: a, fresh: false, machine: !!a.runner })} onAdd={(root) => setAdding({ id: root.id, key: 0 })} onSignIn={() => setSignIn(true)} />
             ) : (
               <>
                 <h2>{current.id === 'other' ? 'Connect your custom agent' : `Connect ${nameOf(current.id)}`}</h2>
@@ -166,7 +177,7 @@ export function ConnectAgentDialog({ onClose, onConnected, target = {} }: { onCl
                               <span className="ellipsis">{a.display_name}</span>
                               <span className={st.warn ? 'cn-wake-sub warn' : 'cn-wake-sub'}>{st.text}</span>
                             </span>
-                            <Button onClick={() => setWaking({ agent: a, fresh: false })}>{a.wakeup ? (a.wakeup.failedSince ? 'Fix' : 'Change') : 'Set up'}</Button>
+                            <Button onClick={() => setWaking({ agent: a, fresh: false, machine: !!a.runner })}>{a.runner ? 'Change' : a.wakeup ? (a.wakeup.failedSince ? 'Fix' : 'Change') : 'Set up'}</Button>
                           </div>
                         );
                       })}
@@ -214,7 +225,7 @@ function ConnectedApp({ app, root, agents, wakeState, onWake, onAdd, onSignIn }:
                   <span className={st.warn ? 'cn-wake-sub warn' : 'cn-wake-sub'}>{canWake ? st.text : a.last_seen_at ? `Active ${when(a.last_seen_at)}` : 'Not active yet'}</span>
                 </span>
                 {canWake && (
-                  <Button onClick={() => onWake(a)}>{a.wakeup ? (a.wakeup.failedSince ? 'Fix' : 'Change') : 'Set up'}</Button>
+                  <Button onClick={() => onWake(a)}>{a.runner ? 'Change' : a.wakeup ? (a.wakeup.failedSince ? 'Fix' : 'Change') : 'Set up'}</Button>
                 )}
               </div>
             );

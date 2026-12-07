@@ -5,6 +5,7 @@ import { conflict, forbidden, invalid, notFound } from '../errors';
 import { isAdmin, parseScopes, requireScope, requireUser, type Principal } from '../principal';
 import { uuid7 } from '../util';
 import { agentOwnerFor, ANY_OWNER } from './access';
+import { removeRunner, removeRunnerStatements, runnersFor, startPairing } from './runners';
 import { removeWakeup, setWakeup, wakeupsFor, type setWakeupInput } from './wakeups';
 
 /**
@@ -26,8 +27,8 @@ export async function listAgents(core: Core, p: Principal) {
     .$if(!isAdmin(p) && owner !== ANY_OWNER, (q) => q.where('agents.approved_by_user_id', '=', typeof owner === 'string' ? owner : ''))
     .orderBy('agents.created_at').execute();
   const ids = rows.map((r) => r.id);
-  const [watching, wakeups] = await Promise.all([watchingFor(core, ids), wakeupsFor(core, ids)]);
-  return rows.map((r) => ({ ...r, scopes: parseScopes(r.scopes), watching: watching.get(r.id) ?? null, wakeup: wakeups.get(r.id) ?? null }));
+  const [watching, wakeups, runners] = await Promise.all([watchingFor(core, ids), wakeupsFor(core, ids), runnersFor(core, ids)]);
+  return rows.map((r) => ({ ...r, scopes: parseScopes(r.scopes), watching: watching.get(r.id) ?? null, wakeup: wakeups.get(r.id) ?? null, runner: runners.get(r.id) ?? null }));
 }
 
 /** What each agent's app subscribed to over MCP Events, so Settings can say which agents start on their own. */
@@ -138,6 +139,18 @@ export async function removeAgentWakeup(core: Core, p: Principal, agentId: strin
   await removeWakeup(core, a.id);
 }
 
+/** Makes the one-time code for the command that starts this agent on its person's machine. */
+export async function startAgentRunner(core: Core, p: Principal, agentId: string) {
+  const a = await manageable(core, p, agentId);
+  return startPairing(core, p, a);
+}
+
+/** Stops starting this agent on a machine: the machine is signed out, and a setup code not yet used stops working. */
+export async function removeAgentRunner(core: Core, p: Principal, agentId: string) {
+  const a = await manageable(core, p, agentId);
+  await removeRunner(core, a.id);
+}
+
 /**
  * Revokes an agent and every connection it holds. Revoking the agent that holds an app's sign-in disconnects the app:
  * the agents added under it go too. Their history stays attributed to them.
@@ -147,9 +160,12 @@ export async function revokeAgent(core: Core, p: Principal, agentId: string) {
   const now = core.now();
   const ids = a.connection_agent_id ? [a.id]
     : [a.id, ...(await core.k.selectFrom('agents').select('id').where('connection_agent_id', '=', a.id).where('status', '!=', 'revoked').execute()).map((r) => r.id)];
-  await core.batch(p)
+  const b = core.batch(p);
+  // A machine an agent starts on goes with it (an added agent's machine has its own sign-in, ended here too).
+  for (const s of removeRunnerStatements(core, ids)) b.add(s);
+  await b
     .add(core.k.updateTable('agents').set({ status: 'revoked' }).where('id', 'in', ids))
-    .add(core.k.updateTable('oauth_grants').set({ revoked_at: now, retry_response: null }).where('agent_id', '=', a.id).where('revoked_at', 'is', null))
+    .add(core.k.updateTable('oauth_grants').set({ revoked_at: now, retry_response: null }).where('agent_id', 'in', ids).where('revoked_at', 'is', null))
     .add(core.k.deleteFrom('agent_wakeups').where('agent_id', 'in', ids))
     // A revoked agent stops leading projects.
     .add(core.k.updateTable('projects').set({ lead_actor_id: null }).where('workspace_id', '=', p.workspaceId)

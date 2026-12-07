@@ -13,6 +13,8 @@ export interface Principal {
   displayName: string;
   userId?: string;
   agentId?: string;
+  /** For an agent: the sign-in (oauth_grants.id) this call came through. */
+  grantId?: string;
   /** For an agent: the member who connected it. Its access to private projects is theirs. */
   ownerUserId?: string;
   /** Role of the person, or of the member who approved the agent. */

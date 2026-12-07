@@ -1,10 +1,10 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, type MouseEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
 export type Crumb = {
   label: ReactNode;
-  /** A link back up, or a button (a step of a flow). Neither: plain text. */
-  to?: string; onClick?: () => void;
+  /** A link back up, or a button (a step of a flow). Neither: plain text. With both, a link whose click can go elsewhere. */
+  to?: string; onClick?: (e: MouseEvent<HTMLElement>) => void;
   icon?: ReactNode;
   /** Dropped on phones, where the bar has no room (the workspace's name). */
   hideSm?: boolean;
@@ -26,7 +26,7 @@ export function Crumbs({ items, heading, size = 'md', label = 'Breadcrumb', clas
         const body = <>{c.icon}<span className="ellipsis">{c.label}</span></>;
         const H = heading;
         const node = i === last && H ? <H className={cls}>{body}</H>
-          : c.to ? <Link to={c.to} className={cls}>{body}</Link>
+          : c.to ? <Link to={c.to} className={cls} onClick={c.onClick}>{body}</Link>
           : c.onClick ? <button type="button" className={cls} onClick={c.onClick}>{body}</button>
           : <span className={cls} aria-current={i === last ? 'page' : undefined}>{body}</span>;
         return (

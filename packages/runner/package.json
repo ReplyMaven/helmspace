@@ -1,0 +1,27 @@
+{
+  "name": "helmspace-runner",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Starts Claude Code on this machine when its agent gets work in Helmspace.",
+  "license": "AGPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ReplyMaven/helmspace",
+    "directory": "packages/runner"
+  },
+  "type": "module",
+  "bin": {
+    "helmspace-runner": "runner.mjs"
+  },
+  "files": [
+    "runner.mjs",
+    "lib.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/lib.test.mjs"
+  }
+}

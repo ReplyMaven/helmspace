@@ -11,7 +11,7 @@ import { isLate, PROJECT_STATUS, PROJECT_STATUS_MENU, ProjectStatusIcon } from '
 const statusOptions = PROJECT_STATUS_MENU.map((s) => ({ value: s, label: PROJECT_STATUS[s].label, icon: <ProjectStatusIcon status={s} /> }));
 const sameRange = (a: DateRange, b: DateRange) => a.start === b.start && a.target === b.target;
 
-/** On a project's overview, under its summary: its status, lead and dates, each a chip that changes it. */
+/** On a project's overview, under its name: its status, lead and dates, each a chip that changes it. */
 export function ProjectProperties({ project }: { project: Project }) {
   const { ws, actors } = useWs();
   const patch = (body: Record<string, unknown>) => api.patch(wsPath(ws, `/projects/${project.id}`), body);

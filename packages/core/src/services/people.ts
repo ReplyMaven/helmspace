@@ -123,6 +123,11 @@ export async function removeMember(core: Core, p: Principal, userId: string) {
   // subscriptions end at the next delivery, which tells the receiver; reconnecting an agent drops them first.)
   b.add(core.k.deleteFrom('agent_wakeups').where('workspace_id', '=', p.workspaceId)
     .where('agent_id', 'in', (eb) => eb.selectFrom('agents').select('id').where('workspace_id', '=', p.workspaceId).where('approved_by_user_id', '=', userId)));
+  // So do the machines their agents start on: each is signed out.
+  const theirRunners = core.k.selectFrom('agent_runners').select('grant_id').where('workspace_id', '=', p.workspaceId).where('set_by_user_id', '=', userId).where('grant_id', 'is not', null);
+  b.add(core.k.deleteFrom('oauth_clients').where('kind', '=', 'dcr').where('id', 'in', core.k.selectFrom('oauth_grants').select('client_id').where('id', 'in', theirRunners)));
+  b.add(core.k.updateTable('oauth_grants').set({ revoked_at: now, retry_response: null }).where('revoked_at', 'is', null).where('id', 'in', theirRunners));
+  b.add(core.k.deleteFrom('agent_runners').where('workspace_id', '=', p.workspaceId).where('set_by_user_id', '=', userId));
   // Nobody who left, nor an agent they connected, keeps leading a project.
   b.add(core.k.updateTable('projects').set({ lead_actor_id: null }).where('workspace_id', '=', p.workspaceId).where('lead_actor_id', 'in', (eb) => eb.selectFrom('actors')
     .leftJoin('agents', 'agents.id', 'actors.agent_id').select('actors.id').where('actors.workspace_id', '=', p.workspaceId)
