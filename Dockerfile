@@ -7,7 +7,7 @@
 #     -e SIGNING_SECRET="$SIGNING_SECRET" -e SETUP_CODE="$SETUP_CODE" helmspace
 # Every setting is in deploy/node/.env.example.
 
-FROM node:24-bookworm-slim AS build
+FROM node:26-bookworm-slim AS build
 WORKDIR /src
 RUN corepack enable
 # Dependencies first, so editing source does not download them again.
@@ -21,7 +21,7 @@ RUN pnpm install --offline --frozen-lockfile --ignore-scripts --filter "@helmspa
  && pnpm --filter @helmspace/node build \
  && node -p "require('./deploy/node/node_modules/better-sqlite3/package.json').version" > /src/better-sqlite3.version
 
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 ARG LITESTREAM_VERSION=0.5.18
 # The archives' hashes are pinned here, so a release swapped after the fact is refused, not trusted.
 ARG LITESTREAM_SHA256_AMD64=d3687b9fd0f2e9426bbd3da828429ff3f1dfc5c9b74d54fdf028e4ee510e7dea
