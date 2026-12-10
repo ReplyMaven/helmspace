@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { api, wsPath, type Agent } from '../../api';
+import { api, wsPath, type AccessLevel, type Agent } from '../../api';
 import { AppTile, OwnedAgent } from '../../components/Avatar';
 import { HandIcon, I, Icon } from '../../components/icons';
 import { RowMenu } from '../../components/RowMenu';
@@ -8,7 +8,7 @@ import { MACHINE_APPS, WAKE_APPS, WakeupDialog } from '../../components/WakeupSe
 import { runnerOutdated, useAgents, useRunnerVersion, useWs } from '../../data';
 import { useInlineEdit, useQueryView, useWsAction } from '../../hooks';
 import { APP_NAMES, canConnectAgents, isAdmin, joinNames, webUrl, when } from '../../lib';
-import { Button, Card, CardEmpty, CardLoading, LinkButton, ListRow, LoadError, MenuItem, MenuSep, PageTitle, RowText, StatusDot, TextInput, useConfirm } from '../../ui';
+import { Button, Card, CardEmpty, CardLoading, LinkButton, ListRow, LoadError, MenuItem, MenuSep, PageTitle, RowText, Select, StatusDot, TextInput, useConfirm } from '../../ui';
 import { MenuSlot, RowNote } from './ui';
 
 const EVENT_LABELS: Record<string, string> = { 'task.assigned': 'assignments', 'task.mentioned': 'mentions', 'task.commented': 'comments', 'review.answered': 'review answers' };
@@ -23,6 +23,13 @@ const LINK_ERRORS: Record<string, string> = {
   connection_refused: 'Helmspace can’t reach the link', tls_error: 'Helmspace can’t reach the link securely', timeout: 'the link doesn’t answer in time',
 };
 const ANSWER_WINDOW = 30 * 60_000;
+
+/** What an agent's machine may let its sessions do, as the link page says it too. */
+const ACCESS_OPTIONS: { value: AccessLevel; label: string; hint: string }[] = [
+  { value: 'auto', label: 'Auto', hint: 'Asks before anything risky' },
+  { value: 'edit', label: 'Edit files', hint: 'Asks before running commands' },
+  { value: 'read', label: 'Read only', hint: 'Asks before any change' },
+];
 
 function clock(ms: number): string {
   const d = new Date(ms);
@@ -40,7 +47,7 @@ interface WakeLine { text: string; warn: boolean; fix?: boolean; update?: boolea
 function wakeLine(agent: Agent, runner: string | null | undefined): WakeLine | null {
   const r = agent.runner;
   if (r) {
-    const failing = r.failedSince ? `Sessions failing on ${r.machine} since ${clock(r.failedSince)}: ${r.lastError ?? 'Claude Code could not run'}` : null;
+    const failing = r.failedSince ? `Sessions failing on ${r.machine} since ${clock(r.failedSince)}: ${r.lastError ?? 'the session could not start'}` : null;
     // A machine that is off is ordinary; it is a problem once work is waiting for it, or its last session failed.
     if (!r.online && failing) return { text: failing, warn: true, fix: true };
     if (!r.online) {
@@ -156,6 +163,15 @@ function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | n
       <OwnedAgent agent={{ id: agent.actorId, name: agent.display_name, kind: 'agent', app: agent.app }} owner={owner} size={30} ring="var(--bg-raised)" />
       <RowText className="s-agent-text" warn={wake?.warn} sub={sub}
         title={name.editing ? <TextInput variant="inline" maxLength={80} aria-label={`New name for ${agent.display_name}`} {...name.fieldProps} /> : name.shown} />
+      {own && agent.status === 'active' && agent.runner && (
+        <span className="s-role">
+          <Select<AccessLevel> size="sm" label={`What ${agent.display_name} may do on ${agent.runner.machine}`} value={agent.runner.accessLevel} options={ACCESS_OPTIONS}
+            onChange={(next) => {
+              const label = ACCESS_OPTIONS.find((o) => o.value === next)!.label;
+              void run(() => api.patch(wsPath(ws, `/agents/${agent.id}/runner`), { accessLevel: next }), { ok: `${agent.display_name} on ${agent.runner!.machine}: ${label}, from its next session`, settle: true });
+            }} />
+        </span>
+      )}
       <RowNote warn={agent.status === 'suspended'} className="hide-sm s-agent-state">
         {agent.status === 'suspended' ? 'Paused · reconnect'
           : agent.runner ? <StatusDot tone={agent.runner.online ? 'done' : 'muted'} label={agent.runner.online ? 'Online' : 'Offline'} />

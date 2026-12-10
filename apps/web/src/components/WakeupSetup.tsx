@@ -240,8 +240,9 @@ export function WakeupPanel({ agent, connected, onSkip, onDone, doneLabel, skipL
   );
 }
 
-/** Apps whose agents can start on their person's own machine: the runner starts Claude Code there. */
-export const MACHINE_APPS = new Set(['claude']);
+/** Apps whose agents can start on their person's own machine, and the harness the runner starts there for each. */
+const MACHINE_HARNESSES: Record<string, string> = { claude: 'Claude Code' };
+export const MACHINE_APPS = new Set(Object.keys(MACHINE_HARNESSES));
 
 /**
  * The command that starts the runner: the same on every machine and for every agent, and it never changes. It runs the
@@ -261,6 +262,7 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
 }) {
   const { ws } = useWs();
   const name = agent.display_name;
+  const harness = MACHINE_HARNESSES[agent.app] ?? 'its app';
   // A machine that connects after this opened is the one being set up; one from before is shown as it stands.
   const before = useRef(agent.runner?.connectedAt ?? 0);
   const [moving, setMoving] = useState(!agent.runner);
@@ -286,7 +288,7 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
           </div>
           <div className="wk-done-row" role="status">
             {started ? <Icon d={I.check} size={16} sw={1.8} color="var(--done)" /> : <RunningIcon small />}
-            <span className="spacer">{started ? 'Claude Code started a test session' : 'Starting a test session…'}</span>
+            <span className="spacer">{started ? `${harness} started a test session` : 'Starting a test session…'}</span>
           </div>
           {!failed && (
             <div className="wk-done-row" role="status">
@@ -299,7 +301,7 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
         {failed
           ? <ErrorText>The test session didn’t work: {live.lastError!.replace(/[.\s]+$/, '')}. Fix it on {live.machine}, then run the command there again.</ErrorText>
           : live.lastError
-            ? <ErrorText>The last session on {live.machine} didn’t work: {live.lastError.replace(/[.\s]+$/, '')}. Run claude there to see what it needs.</ErrorText>
+            ? <ErrorText>The last session on {live.machine} didn’t work: {live.lastError.replace(/[.\s]+$/, '')}. Run {harness} there to see what it needs.</ErrorText>
             : !outdated && <p className="muted wk-note">Keep the command running to keep {live.machine} online.</p>}
         {outdated && (
           <div className="wk-update">
@@ -321,7 +323,7 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
       <ol className="wk-steps">
         <li className="wk-step">
           <span className="wk-num" aria-hidden="true">1</span>
-          <div className="wk-body"><span>On the machine where Claude Code is signed in, open a terminal in the folder {name} should work in.</span></div>
+          <div className="wk-body"><span>On the machine where {harness} is signed in, open a terminal in the folder {name} should work in.</span></div>
         </li>
         <li className="wk-step">
           <span className="wk-num" aria-hidden="true">2</span>
@@ -332,11 +334,11 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
         </li>
         <li className="wk-step">
           <span className="wk-num" aria-hidden="true">3</span>
-          <div className="wk-body"><span>In the page it opens, pick {name}. Over SSH, it prints a link to open here instead.</span></div>
+          <div className="wk-body"><span>In the page it opens, pick {name} and what it may do there. Over SSH, it prints a link to open here instead.</span></div>
         </li>
       </ol>
       <p className="muted wk-note">
-        {name} runs there as you, with your Claude Code sign-in, settings and permissions. Helmspace sends it which task has news, never commands.
+        {name} runs there as you, with your {harness} sign-in and settings. Helmspace sends it which task has news, never commands.
         {agent.wakeup ? ' Its wake-up link is turned off when the machine connects.' : ''}
       </p>
       <div className="wk-foot">

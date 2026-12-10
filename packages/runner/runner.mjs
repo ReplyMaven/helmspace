@@ -7,8 +7,9 @@
  *     to this process on 127.0.0.1, or shows it to paste here), then holds a request open for work. Nothing can call
  *     into this machine.
  *   - Helmspace sends task references (which task, who, why), never commands. The session reads the task itself.
- *   - The session runs as you: your Claude Code sign-in, settings, permissions, skills and memory. What it may do on
- *     this machine is decided here (your settings, --permission-mode), and nothing in Helmspace can change it.
+ *   - The session runs as you: your Claude Code sign-in, settings, skills and memory. What it may do is the access
+ *     level the agent's person picks in Helmspace (lib.mjs HARNESSES maps it to Claude Code's permission modes). No
+ *     level skips Claude Code's checks, and your settings still apply on top: what they deny stays denied.
  *   - The session reaches Helmspace through a proxy this process runs on 127.0.0.1: Claude Code is given a local
  *     address and a key that is only good on this machine while this runs, never the machine's sign-in. That is kept
  *     on this machine, in a file only the user who ran this can read (~/.helmspace/runner).
@@ -25,7 +26,8 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import {
-  byTask, choose, duration, linkPage, oneLine, overLimit, parseArgs, pkce, readCallback, readPastedCode, systemPrompt, taskPrompt, testPrompt, USAGE, why,
+  ACCESS_LABELS, accessArgs, byTask, choose, duration, HARNESSES, linkPage, oneLine, overLimit, parseArgs, pkce, readCallback, readPastedCode, systemPrompt,
+  taskPrompt, testPrompt, USAGE, why,
 } from './lib.mjs';
 
 /** This runner's version: the hash its package was built under (build.json), or "dev" when run from the source. */
@@ -434,12 +436,12 @@ let stopping = false;
  * One Claude Code run in this folder, to the end. The prompt goes in on standard input and nothing is run through a
  * shell, so no text from Helmspace is ever read as a command or an option.
  */
-function runClaude({ prompt, sessionId, resume, name, limitMs = opts.maxMinutes * 60_000 }) {
+function runClaude({ prompt, sessionId, resume, name, level, limitMs = opts.maxMinutes * 60_000 }) {
   const args = ['-p', '--output-format', 'json', '--mcp-config', mcpFile, '--allowedTools', 'mcp__helmspace',
     '--append-system-prompt', systemPrompt({ agent: state.agent, workspace: state.workspace, machine })];
   if (resume) args.push('--resume', sessionId);
   else args.push('--session-id', sessionId, '--name', name);
-  if (opts.permissionMode) args.push('--permission-mode', opts.permissionMode);
+  args.push(...accessArgs(HARNESSES.claude, level));
   if (opts.model) args.push('--model', opts.model);
   // A runner started from inside a Claude Code session must not tell the ones it starts that they are nested in it.
   // Everything else is passed on as it is: how Claude Code signs in on this machine is the machine's own setup.
@@ -524,14 +526,15 @@ function tell(fields) {
 // ---------------------------------------------------------------- working through what is waiting
 
 const running = new Set();
-/** Work starts once the setup test has passed. */
+/** Work starts once the setup test has passed, and Helmspace has said what the sessions may do. */
 let ready = false;
+let heard = false;
 /** A session that could not run is tried again after a while. Its work stays saved here; a restart tries at once. */
 const RETRY_AFTER = [30_000, 2 * 60_000, 10 * 60_000, 30 * 60_000];
 const retries = new Map();
 
 function pump() {
-  if (stopping || !ready) return;
+  if (stopping || !ready || !heard) return;
   for (const items of byTask(state.queue)) {
     if (running.size >= opts.maxSessions) return;
     const taskId = items[0].taskId;
@@ -565,6 +568,7 @@ async function work(taskId, items) {
   tell({ started: true });
 
   const name = `Helmspace ${ref}`;
+  const level = state.accessLevel;
   let sessionId = known?.sessionId ?? randomUUID();
   // Kept before it runs: a session cut short (stopped here, or over its time) is picked up again, not started over.
   // Whether Claude Code got as far as saving it is not known yet, so a failed pick-up starts the task fresh.
@@ -572,14 +576,14 @@ async function work(taskId, items) {
     state.sessions[taskId] = { sessionId, ref, at: now, unsure: true };
     save();
   }
-  let r = await runClaude({ prompt: taskPrompt(items, { resumed: !!known, workspace: state.workspace }), sessionId, resume: !!known, name });
+  let r = await runClaude({ prompt: taskPrompt(items, { resumed: !!known, workspace: state.workspace }), sessionId, resume: !!known, name, level });
   if (stopping) return;
   if (!r.ok && !r.timedOut && known && (known.unsure || /no conversation found|session.*not found|could not find/i.test(r.detail))) {
     // The session's transcript is gone from this machine: start the task fresh.
     sessionId = randomUUID();
     state.sessions[taskId] = { sessionId, ref, at: Date.now(), unsure: true };
     save();
-    r = await runClaude({ prompt: taskPrompt(items, { resumed: false, workspace: state.workspace }), sessionId, resume: false, name });
+    r = await runClaude({ prompt: taskPrompt(items, { resumed: false, workspace: state.workspace }), sessionId, resume: false, name, level });
     if (stopping) return;
   }
   if (r.ok || r.sessionId) state.sessions[taskId] = { sessionId: r.sessionId ?? sessionId, ref, at: Date.now() };
@@ -610,7 +614,8 @@ async function work(taskId, items) {
 async function test() {
   say('Starting a test session to check that Claude Code can reach Helmspace…');
   tell({ test: 'started' });
-  const r = await runClaude({ prompt: testPrompt(state.agent), sessionId: randomUUID(), resume: false, name: 'Helmspace test', limitMs: Math.min(10, opts.maxMinutes) * 60_000 });
+  // The test only reads its work in Helmspace: it needs nothing more.
+  const r = await runClaude({ prompt: testPrompt(state.agent), sessionId: randomUUID(), resume: false, name: 'Helmspace test', level: 'read', limitMs: Math.min(10, opts.maxMinutes) * 60_000 });
   if (stopping) return false;
   if (r.ok && proxy.sawWork) {
     state.tested = true;
@@ -684,6 +689,14 @@ async function listen() {
       state.queue.push({ qid: randomUUID(), taskId: item.taskId, ref: item.ref, title: item.title ?? '', reason: item.reason, from: item.from ?? '' });
     }
     if (Number.isInteger(got.through) && got.through > state.through) state.through = got.through;
+    const level = typeof got.accessLevel === 'string' && Object.hasOwn(ACCESS_LABELS, got.accessLevel) ? got.accessLevel : null;
+    if (!heard || level !== state.accessLevel) {
+      const label = ACCESS_LABELS[level] ?? ACCESS_LABELS.read;
+      log(heard ? `Access here is now ${label}. A session already running keeps its own.` : `Access here: ${label}. Change it in Helmspace, Settings › Agents.`);
+      state.accessLevel = level;
+      heard = true;
+      save();
+    }
     // Saved before the next request says it was taken.
     if (items.length) save();
     pump();

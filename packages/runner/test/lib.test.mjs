@@ -6,14 +6,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import {
-  byTask, choose, duration, linkPage, oneLine, overLimit, parseArgs, pkce, readCallback, readPastedCode, serverOrigin, systemPrompt, taskPrompt, testPrompt, why,
+  ACCESS_LABELS, accessArgs, byTask, choose, duration, HARNESSES, linkPage, oneLine, overLimit, parseArgs, pkce, readCallback, readPastedCode, serverOrigin,
+  systemPrompt, taskPrompt, testPrompt, why,
 } from '../lib.mjs';
 import { pack, versionOf, writeTo } from '../pack.mjs';
 
 test('needs only the server: the launcher passes where npx got the runner from', () => {
-  const a = parseArgs(['--server', 'https://helm.acme.dev/', '--permission-mode', 'acceptEdits', '--max-sessions', '2', '--workspace', 'Acme']);
+  const a = parseArgs(['--server', 'https://helm.acme.dev/', '--max-sessions', '2', '--workspace', 'Acme']);
   assert.equal(a.server, 'https://helm.acme.dev');
-  assert.equal(a.permissionMode, 'acceptEdits');
   assert.equal(a.maxSessions, 2);
   assert.equal(a.workspace, 'acme');
   assert.equal(a.relink, false);
@@ -38,12 +38,22 @@ test('takes no link or code on the command line', () => {
 
 test('never starts sessions that skip permission checks', () => {
   const s = ['--server', 'https://h.test'];
-  assert.equal(parseArgs([...s, '--permission-mode', 'manual', '--max-minutes', '30']).maxMinutes, 30);
-  assert.throws(() => parseArgs([...s, '--permission-mode', '--x']), /needs a value/);
+  assert.equal(parseArgs([...s, '--max-minutes', '30']).maxMinutes, 30);
   assert.throws(() => parseArgs([...s, '--max-minutes', '0']), /1 to 1440/);
-  assert.throws(() => parseArgs([...s, '--permission-mode', 'bypassPermissions']), /skip permission checks/);
-  assert.throws(() => parseArgs([...s, '--dangerously-skip-permissions']), /Unknown option/);
-  assert.throws(() => parseArgs([...s, '--permission-mode']), /needs a value/);
+  // What a session may do is the level picked in Helmspace: nothing on the command line widens it.
+  for (const flag of ['--permission-mode', '--dangerously-skip-permissions']) assert.throws(() => parseArgs([...s, flag, 'bypassPermissions']), /Unknown option/);
+  for (const harness of Object.values(HARNESSES)) {
+    assert.deepEqual(Object.keys(harness.levels).sort(), Object.keys(ACCESS_LABELS).sort(), harness.name);
+    for (const args of Object.values(harness.levels)) assert.ok(!args.some((a) => /bypass|dangerously|yolo|full-access/i.test(a)), args.join(' '));
+  }
+});
+
+test('maps each access level to the harness\'s own mode, and anything else to the strictest', () => {
+  const claude = HARNESSES.claude;
+  assert.deepEqual(accessArgs(claude, 'auto'), ['--permission-mode', 'auto']);
+  assert.deepEqual(accessArgs(claude, 'edit'), ['--permission-mode', 'acceptEdits']);
+  assert.deepEqual(accessArgs(claude, 'read'), ['--permission-mode', 'dontAsk']);
+  for (const other of [null, undefined, 'full', '__proto__']) assert.deepEqual(accessArgs(claude, other), ['--permission-mode', 'dontAsk'], String(other));
 });
 
 test('links with PKCE: the page gets the challenge, and the code only comes back with this runner\'s state', () => {

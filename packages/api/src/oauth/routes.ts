@@ -106,7 +106,8 @@ async function runnerLink(c: Context<CoreEnv>, params: Record<string, string | u
   }
   if (!(await runners.checkLinkToken(core, token, req, submitted.csrf))) return errorPage(c, 'This page expired. Run the command on your machine again.', 403);
   if (submitted.action !== 'approve') return req.port ? c.redirect(toRunner(req, { error: 'cancelled' }), 303) : runnerDonePage(c, false);
-  const made = await runners.startPairing(core, user.id, submitted.agent ?? '', req);
+  const level = submitted.access === undefined ? runners.DEFAULT_ACCESS : runners.accessLevelInput.parse(submitted.access);
+  const made = await runners.startPairing(core, user.id, submitted.agent ?? '', req, level);
   return req.port ? c.redirect(toRunner(req, { code: made.code }), 303) : runnerCodePage(c, made.code, made.agent.name);
 }
 

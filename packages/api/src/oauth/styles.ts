@@ -97,7 +97,7 @@ footer{margin-top:20px;display:flex;justify-content:space-between;align-items:ce
 .choices{border-radius:10px;overflow:hidden;background:#111215}
 .choice{display:block;border-bottom:1px solid #17181B}
 .choice:last-child{border-bottom:0}
-.choice:has(input[name=assignee]:checked),.choice:has(input[name=agent]:checked){background:#15161A}
+.choice:has(input[name=assignee]:checked),.choice:has(input[name=agent]:checked),.choice:has(input[name=access]:checked){background:#15161A}
 .pick{display:flex;align-items:center;gap:14px;min-height:58px;padding:8px 16px;cursor:pointer}
 .pick:hover{background:#111215}
 .pick .text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}

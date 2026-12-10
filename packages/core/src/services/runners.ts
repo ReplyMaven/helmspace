@@ -5,8 +5,9 @@
  * verifier, for the machine's own sign-in. Then it holds a request open here for work and starts the machine's own
  * Claude Code in the folder it was run from. Nothing reaches into the machine: it only calls out.
  *
- * Helmspace hands the runner task references (ref, who, why), never commands. What the session may do on the machine
- * (its permission mode, its folder) is set there, by the person, and nothing here can change it.
+ * Helmspace hands the runner task references (ref, who, why), never commands. What the sessions may do on the machine
+ * is one of a few access levels the agent's person picks here; the runner maps it to the harness's own checks, which no
+ * level turns off, and the machine's own settings still apply on top. The folder is the machine's.
  *
  * Work is handed over at least once: the runner says how far it has taken (ack), and anything after that is given
  * again. A machine that is offline loses nothing; its work waits.
@@ -28,8 +29,18 @@ const HOUR = 60 * MINUTE;
 const PAIR_TTL = 15 * MINUTE;
 /** How long the link page can be submitted after it was shown. */
 const LINK_PAGE_TTL = HOUR;
-/** Apps whose agents start on a machine: the runner starts Claude Code there. */
-export const RUNNER_APPS: ReadonlySet<string> = new Set(['claude']);
+/** Apps whose agents start on a machine, and the harness the runner starts there for each. */
+export const RUNNER_HARNESSES: Readonly<Record<string, string>> = { claude: 'Claude Code' };
+export const RUNNER_APPS: ReadonlySet<string> = new Set(Object.keys(RUNNER_HARNESSES));
+/**
+ * What a machine's sessions may do there, in terms every harness maps to its own checks: auto does what is safe on its
+ * own and asks for anything risky; edit edits files and asks for the rest; read asks for any change. None of them
+ * turns the checks off: work comes from a shared task list, written by other people.
+ */
+export const ACCESS_LEVELS = ['auto', 'edit', 'read'] as const;
+export type AccessLevel = (typeof ACCESS_LEVELS)[number];
+export const DEFAULT_ACCESS: AccessLevel = 'auto';
+export const accessLevelInput = z.enum(ACCESS_LEVELS);
 /** A runner asks again within about 30 seconds; after this long without it, the machine counts as offline. */
 export const ONLINE_WINDOW = 90_000;
 const RUN_REASONS: ReadonlySet<InboxReason> = new Set(['assigned', 'mentioned', 'commented', 'review_answered']);
@@ -95,24 +106,26 @@ export async function checkLinkToken(core: Core, sessionToken: string, req: Link
  * access, like every other sign-in of this agent. A new code replaces the last unused one; a machine that is already
  * connected keeps working until another one takes over.
  */
-export async function startPairing(core: Core, userId: string, agentId: string, req: LinkRequest) {
+export async function startPairing(core: Core, userId: string, agentId: string, req: LinkRequest, level: AccessLevel = DEFAULT_ACCESS) {
   const agent = await core.k.selectFrom('agents').selectAll().where('id', '=', agentId).executeTakeFirst();
   const member = agent && await core.k.selectFrom('members').select('user_id')
     .where('workspace_id', '=', agent.workspace_id).where('user_id', '=', userId).where('left_at', 'is', null).executeTakeFirst();
   if (!agent || !member) throw notFound('Agent');
   if (agent.approved_by_user_id !== userId) throw forbidden(`Only the person who connected ${agent.display_name} can start it on their machine.`);
   if (agent.status !== 'active') throw invalid(`${agent.display_name} is ${agent.status}. Reconnect it first.`);
-  if (!RUNNER_APPS.has(agent.app)) throw invalid(`${agent.display_name} cannot start on a machine: the runner starts Claude Code.`);
+  const harness = RUNNER_HARNESSES[agent.app];
+  if (!harness) throw invalid(`${agent.display_name} cannot start on a machine: the runner starts ${Object.values(RUNNER_HARNESSES).join(' or ')}.`);
   await core.rateLimit(`runner-pair-code:${agent.id}`, 30, HOUR, 'Too many setup codes for this agent. Try again in an hour.');
   const actor = await core.k.selectFrom('actors').select('id').where('agent_id', '=', agent.id).executeTakeFirstOrThrow();
   const now = core.now();
   const code = `hsp_${randomToken(24)}`;
-  const pair = { pair_hash: await sha256(code), pair_expires_at: now + PAIR_TTL, pair_challenge: req.challenge, set_by_user_id: userId };
+  // The level applies when the machine links: until then, a machine already linked keeps its own.
+  const pair = { pair_hash: await sha256(code), pair_expires_at: now + PAIR_TTL, pair_challenge: req.challenge, pair_access_level: level, set_by_user_id: userId };
   await core.db.batch([
     core.k.insertInto('agent_runners').values({
       agent_id: agent.id, workspace_id: agent.workspace_id, actor_id: actor.id, created_at: now, ...pair,
       grant_id: null, machine: null, connected_at: null, last_seen_at: null, cursor: 0, pending_since: null, last_work_at: null,
-      last_started_at: null, test_started_at: null, tested_at: null, last_error: null, failed_since: null, runner_version: null,
+      last_started_at: null, test_started_at: null, tested_at: null, last_error: null, failed_since: null, runner_version: null, access_level: level,
     }).onConflict((oc) => oc.column('agent_id').doUpdateSet(pair)).compile(),
   ]);
   return { code, expiresAt: now + PAIR_TTL, agent: { id: agent.id, name: agent.display_name } };
@@ -132,11 +145,20 @@ export async function removeRunner(core: Core, agentId: string) {
   await core.db.batch(removeRunnerStatements(core, [agentId]).map((s) => s.compile()));
 }
 
+/** Changes what the machine's sessions may do. A session already running keeps its level; the next one takes this. */
+export async function setAccessLevel(core: Core, agentId: string, level: AccessLevel) {
+  const row = await core.k.selectFrom('agent_runners').select('agent_id').where('agent_id', '=', agentId).where('grant_id', 'is not', null).executeTakeFirst();
+  if (!row) throw notFound('Machine');
+  await core.db.batch([core.k.updateTable('agent_runners').set({ access_level: level }).where('agent_id', '=', agentId).where('grant_id', 'is not', null).compile()]);
+}
+
 export interface RunnerState {
   machine: string; connectedAt: number; lastSeenAt: number | null; online: boolean; lastStartedAt: number | null;
   testStartedAt: number | null; testedAt: number | null; waiting: boolean; lastError: string | null; failedSince: number | null;
   /** The runner version the machine runs (its build id), or null before it said. */
   version: string | null;
+  /** What its sessions may do there. */
+  accessLevel: AccessLevel;
 }
 
 /** What Settings shows per agent: the machine it starts on, once one has connected. */
@@ -150,7 +172,7 @@ export async function runnersFor(core: Core, agentIds: string[]) {
       machine: r.machine ?? 'a machine', connectedAt: r.connected_at ?? r.created_at, lastSeenAt: r.last_seen_at,
       online: !!r.last_seen_at && now - r.last_seen_at < ONLINE_WINDOW, lastStartedAt: r.last_started_at,
       testStartedAt: r.test_started_at, testedAt: r.tested_at, waiting: r.pending_since !== null, lastError: r.last_error, failedSince: r.failed_since,
-      version: r.runner_version,
+      version: r.runner_version, accessLevel: r.access_level,
     });
   }
   return out;
@@ -202,6 +224,7 @@ export async function pair(core: Core, raw: unknown, ip: string | null) {
       ...grant.statements,
       k.updateTable('agent_runners').set({
         pair_hash: null, pair_expires_at: null, pair_challenge: null, grant_id: grant.grantId, machine: input.machine, connected_at: now, last_seen_at: now, runner_version: null,
+        access_level: sql<AccessLevel>`COALESCE(pair_access_level, access_level)`, pair_access_level: null,
         // The first machine takes work from now on: what was already in the agent's inbox is not started all at once.
         // A machine that takes over from another carries on where that one was, so work that waited is not lost.
         cursor: sql<number>`CASE WHEN grant_id IS NULL THEN COALESCE((SELECT MAX(event_cursor) FROM inbox_items WHERE actor_id = ${row.actor_id}), 0) ELSE cursor END`,
@@ -309,7 +332,7 @@ const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
  * nothing waiting, the request is held open and answers as soon as work lands (looked for every few seconds), so the
  * machine needs no address anyone can call. Each request also says the machine is online.
  */
-export async function poll(core: Core, p: Principal, raw: unknown, signal?: AbortSignal): Promise<{ items: RunItem[]; through: number }> {
+export async function poll(core: Core, p: Principal, raw: unknown, signal?: AbortSignal): Promise<{ items: RunItem[]; through: number; accessLevel: AccessLevel }> {
   if (p.kind !== 'agent' || !p.agentId || !p.grantId || !p.ownerUserId) throw new RunnerGone();
   // What comes back names tasks: the same permission as reading them.
   requireScope(p, 'tasks:read');
@@ -317,9 +340,11 @@ export async function poll(core: Core, p: Principal, raw: unknown, signal?: Abor
   // A runner asks a few times a minute. Far more than that is not a runner.
   await core.rateLimit(`runner-poll:${p.grantId}`, 90, MINUTE, 'Too many requests for work. Wait a minute.');
   const k = core.k;
-  const mine = () => k.selectFrom('agent_runners').select(['cursor', 'pending_since', 'failed_since']).where('agent_id', '=', p.agentId!).where('grant_id', '=', p.grantId!).executeTakeFirst();
+  const mine = () => k.selectFrom('agent_runners').select(['cursor', 'pending_since', 'failed_since', 'access_level']).where('agent_id', '=', p.agentId!).where('grant_id', '=', p.grantId!).executeTakeFirst();
   const row = await mine();
   if (!row) throw new RunnerGone();
+  // Every answer says what the sessions may do: the runner starts each one with the level it heard last.
+  let accessLevel = row.access_level;
 
   const now = core.now();
   const cursor = Math.max(row.cursor, input.ack ?? 0);
@@ -343,7 +368,7 @@ export async function poll(core: Core, p: Principal, raw: unknown, signal?: Abor
   for (;;) {
     if (look) {
       const found = await itemsAfter(core, p.workspaceId, p.actorId, cursor, p.ownerUserId);
-      if (found.items.length > 0 || found.through > cursor) return found;
+      if (found.items.length > 0 || found.through > cursor) return { ...found, accessLevel };
       // Nothing waiting: clear the mark, unless work landed while this was looking (checked as the mark is cleared).
       await core.db.batch([
         k.updateTable('agent_runners').set({ pending_since: null }).where('agent_id', '=', p.agentId).where('grant_id', '=', p.grantId).where('pending_since', 'is not', null)
@@ -353,11 +378,12 @@ export async function poll(core: Core, p: Principal, raw: unknown, signal?: Abor
       ]);
     }
     // A runner that hung up (it had something to say and asked again) is not waited for.
-    if (Date.now() + WAIT_STEP > deadline || signal?.aborted) return { items: [], through: cursor };
+    if (Date.now() + WAIT_STEP > deadline || signal?.aborted) return { items: [], through: cursor, accessLevel };
     await sleep(WAIT_STEP);
-    if (signal?.aborted) return { items: [], through: cursor };
+    if (signal?.aborted) return { items: [], through: cursor, accessLevel };
     const next = await mine();
     if (!next) throw new RunnerGone();
+    accessLevel = next.access_level;
     look = !idle && next.pending_since !== null;
   }
 }
