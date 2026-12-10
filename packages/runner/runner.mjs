@@ -3,8 +3,9 @@
  * The Helmspace runner: one command, run in a folder on a machine where Claude Code is signed in. It starts Claude
  * Code there when its agent gets work in Helmspace, and picks the same session up again when there is news on a task.
  *
- *   - It only calls out. It signs in to Helmspace with the one-time code from Settings, then holds a request open for
- *     work. Nothing can call into this machine.
+ *   - It only calls out. It links this folder to an agent once, in the browser (the page hands a one-time code back
+ *     to this process on 127.0.0.1, or shows it to paste here), then holds a request open for work. Nothing can call
+ *     into this machine.
  *   - Helmspace sends task references (which task, who, why), never commands. The session reads the task itself.
  *   - The session runs as you: your Claude Code sign-in, settings, permissions, skills and memory. What it may do on
  *     this machine is decided here (your settings, --permission-mode), and nothing in Helmspace can change it.
@@ -17,13 +18,24 @@
  */
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { homedir, hostname } from 'node:os';
-import { join, resolve } from 'node:path';
-import { byTask, duration, oneLine, overLimit, parseArgs, systemPrompt, taskPrompt, testPrompt, USAGE, why } from './lib.mjs';
+import { dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import {
+  byTask, choose, duration, linkPage, oneLine, overLimit, parseArgs, pkce, readCallback, readPastedCode, systemPrompt, taskPrompt, testPrompt, USAGE, why,
+} from './lib.mjs';
 
-const VERSION = '0.1.0';
+/** This runner's version: the hash its package was built under (build.json), or "dev" when run from the source. */
+const BUILD = (() => {
+  try {
+    return String(JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'build.json'), 'utf8')).id);
+  } catch {
+    return 'dev';
+  }
+})();
 /** How long Helmspace may hold a request for work open, and how long this side waits for it before giving up. */
 const HOLD_SECONDS = 25;
 const POLL_TIMEOUT = 45_000;
@@ -44,13 +56,12 @@ try {
   console.error(`${e.message}\n\n${USAGE}`);
   process.exit(2);
 }
-if (opts.help) {
-  say(USAGE);
+if (opts.help || opts.version) {
+  say(opts.help ? USAGE : BUILD);
   process.exit(0);
 }
 
-const link = opts.link;
-const origin = new URL(link).origin;
+const origin = opts.server;
 const folder = process.cwd();
 const shownFolder = folder === homedir() ? '~' : folder.startsWith(`${homedir()}/`) ? `~${folder.slice(homedir().length)}` : folder;
 const machine = oneLine(hostname().replace(/\.local$/, ''), 80) || 'this machine';
@@ -58,11 +69,9 @@ const machine = oneLine(hostname().replace(/\.local$/, ''), 80) || 'this machine
 // ---------------------------------------------------------------- what is kept on this machine
 
 const home = resolve(process.env.HELMSPACE_RUNNER_HOME || join(homedir(), '.helmspace', 'runner'));
-const key = createHash('sha256').update(`${link}\n${folder}`).digest('hex').slice(0, 16);
-const stateFile = join(home, `${key}.json`);
-const lockFile = join(home, `${key}.pid`);
-const mcpFile = join(home, `${key}.mcp.json`);
 mkdirSync(home, { recursive: true, mode: 0o700 });
+/** One file per folder and workspace: the workspace's link and this folder, hashed. */
+const keyFor = (workspaceLink) => createHash('sha256').update(`${workspaceLink}\n${folder}`).digest('hex').slice(0, 16);
 
 /** Written whole and swapped in, readable only by you: it holds this machine's sign-in. */
 function writePrivate(file, text) {
@@ -71,49 +80,94 @@ function writePrivate(file, text) {
   renameSync(tmp, file);
 }
 
-/** @type {null | { agentId: string, access: string, refresh: string, clientId: string, accessExpiresAt: number, agent: string, workspace: string, through: number, queue: any[], sessions: Record<string, { sessionId: string, ref: string, at: number }>, starts: Record<string, number[]>, tested: boolean }} */
+const readJson = (file) => {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return null;
+  }
+};
+
+/** This folder's sign-ins on this Helmspace, one per workspace it was linked in. */
+function linkedHere() {
+  const out = [];
+  for (const f of readdirSync(home)) {
+    if (!/^[0-9a-f]{16}\.json$/.test(f)) continue;
+    const s = readJson(join(home, f));
+    if (s?.folder === folder && typeof s.link === 'string' && s.link.startsWith(`${origin}/mcp/`) && f === `${keyFor(s.link)}.json`) out.push(s);
+  }
+  return out;
+}
+
+/**
+ * @type {null | { agentId: string, access: string, refresh: string, clientId: string, accessExpiresAt: number, agent: string, workspace: string,
+ *   workspaceSlug: string, link: string, folder: string, signedOut?: boolean, through: number, queue: any[],
+ *   sessions: Record<string, { sessionId: string, ref: string, at: number }>, starts: Record<string, number[]>, tested: boolean }}
+ */
 let state = null;
-try {
-  state = JSON.parse(readFileSync(stateFile, 'utf8'));
-} catch {
-  state = null;
+/** The workspace's MCP link: requests for work go to `${link}/runner/poll`, and the sessions' tool calls to `link`. */
+let link = '';
+let stateFile = '';
+let lockFile = '';
+let mcpFile = '';
+function use(s) {
+  state = s;
+  link = s.link;
+  const key = keyFor(link);
+  stateFile = join(home, `${key}.json`);
+  lockFile = join(home, `${key}.pid`);
+  mcpFile = join(home, `${key}.mcp.json`);
 }
 const save = () => writePrivate(stateFile, JSON.stringify(state, null, 2));
 
+async function revokeSignIn(s) {
+  await fetch(`${origin}/oauth/revoke`, {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token: s.refresh, client_id: s.clientId }), signal: AbortSignal.timeout(10_000),
+  }).catch(() => {});
+}
+
 if (opts.signOut) {
-  if (state) {
-    await fetch(`${origin}/oauth/revoke`, {
-      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ token: state.refresh, client_id: state.clientId }), signal: AbortSignal.timeout(15_000),
-    }).catch(() => {});
+  const picked = choose(linkedHere(), { workspace: opts.workspace });
+  if (picked.error) {
+    console.error(picked.error);
+    process.exit(2);
   }
+  if (!picked.state) {
+    say('This folder is not linked to Helmspace.');
+    process.exit(0);
+  }
+  await revokeSignIn(picked.state);
+  use(picked.state);
   for (const f of [stateFile, mcpFile]) rmSync(f, { force: true });
-  say(state ? 'Signed out. Turn it off in Helmspace too: Settings > Agents.' : 'This folder was not signed in.');
+  say('Signed out. Turn it off in Helmspace too: Settings > Agents.');
   process.exit(0);
 }
 
-// One runner per folder and link: two would start two sessions for the same work.
-try {
-  const pid = Number(readFileSync(lockFile, 'utf8'));
-  if (pid && pid !== process.pid) {
-    process.kill(pid, 0);
-    console.error(`The runner is already running in this folder (process ${pid}). Stop that one first.`);
-    process.exit(1);
+/** One runner per folder and workspace: two would start two sessions for the same work. */
+function lock() {
+  try {
+    const pid = Number(readFileSync(lockFile, 'utf8'));
+    if (pid && pid !== process.pid) {
+      process.kill(pid, 0);
+      console.error(`The runner is already running in this folder (process ${pid}). Stop that one first.`);
+      process.exit(1);
+    }
+  } catch (e) {
+    if (e.code === 'EPERM') {
+      console.error('The runner is already running in this folder under another user.');
+      process.exit(1);
+    }
   }
-} catch (e) {
-  if (e.code === 'EPERM') {
-    console.error('The runner is already running in this folder under another user.');
-    process.exit(1);
-  }
+  writeFileSync(lockFile, String(process.pid), { mode: 0o600 });
 }
-writeFileSync(lockFile, String(process.pid), { mode: 0o600 });
 
 // ---------------------------------------------------------------- talking to Helmspace
 
 async function postJson(url, body, { token, signal } = {}) {
   const res = await fetch(url, {
     method: 'POST', redirect: 'error',
-    headers: { 'Content-Type': 'application/json', 'User-Agent': `helmspace-runner/${VERSION}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    headers: { 'Content-Type': 'application/json', 'User-Agent': `helmspace-runner/${BUILD}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify(body), signal,
   });
   const text = await res.text();
@@ -128,16 +182,109 @@ async function postJson(url, body, { token, signal } = {}) {
 
 const messageOf = (r) => r.json?.error?.message ?? r.json?.error_description ?? `Helmspace answered ${r.status}`;
 
-async function pair(code) {
-  const r = await postJson(`${link}/runner/pair`, { code, machine }, { signal: AbortSignal.timeout(30_000) });
-  if (r.status !== 200 || !r.json?.access_token) throw new Error(messageOf(r));
-  state = {
-    agentId: String(r.json.agent?.id ?? ''),
-    access: r.json.access_token, refresh: r.json.refresh_token, clientId: r.json.client_id, accessExpiresAt: Date.now() + (r.json.expires_in ?? 3600) * 1000,
-    agent: oneLine(r.json.agent?.name, 80) || 'your agent', workspace: oneLine(r.json.workspace?.name, 80) || 'Helmspace',
-    through: 0, queue: [], sessions: {}, starts: {}, tested: false,
+const LINK_WAIT = 15 * 60_000;
+const escapeHtml = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+/** Opens `url` in this machine's browser, without a shell. True if the browser was asked to. */
+function openBrowser(url) {
+  const [cmd, args] = process.platform === 'darwin' ? ['open', [url]]
+    : process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
+      : ['xdg-open', [url]];
+  return new Promise((done) => {
+    let child;
+    try {
+      child = spawn(cmd, args, { stdio: 'ignore', detached: true });
+    } catch {
+      done(false);
+      return;
+    }
+    child.on('error', () => done(false));
+    child.on('exit', (code) => done(code === 0));
+    child.unref();
+  });
+}
+
+/**
+ * Links this folder to one of the person's agents, in the browser. The page is opened with a PKCE challenge, and
+ * the one-time code it makes works only with this process's verifier. On this machine the page hands the code back
+ * to 127.0.0.1; with the browser elsewhere (over SSH, say) it shows the code, to paste here. Either way the code
+ * comes from the person's own signed-in page to this process, so a link someone else sends cannot sign their
+ * machine in as your agent.
+ */
+async function linkFolder() {
+  const { verifier, challenge } = pkce();
+  const nonce = randomBytes(16).toString('base64url');
+  let settle;
+  const arrived = new Promise((done) => { settle = done; });
+  const back = createServer((req, res) => {
+    const got = req.method === 'GET' && req.headers.host === `127.0.0.1:${back.address().port}` ? readCallback(req.url ?? '/', nonce) : null;
+    if (!got) {
+      res.writeHead(404).end();
+      return;
+    }
+    settle({ ...got, res });
+  });
+  await new Promise((ready, fail) => {
+    back.once('error', fail);
+    back.listen(0, '127.0.0.1', ready);
+  });
+  const here = linkPage(origin, { challenge, state: nonce, port: back.address().port });
+  const elsewhere = linkPage(origin, { challenge, state: nonce });
+  const remote = !!(process.env.SSH_CONNECTION || process.env.SSH_CLIENT || process.env.SSH_TTY);
+  const display = process.platform === 'darwin' || process.platform === 'win32' || !!(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
+  const opened = !remote && display && (await openBrowser(here));
+  say(opened
+    ? `Opened Helmspace in your browser: pick the agent that starts in ${shownFolder}.\nUsing a browser on another device? Open this there and paste the code it shows here:\n  ${elsewhere}`
+    : `To pick the agent that starts in ${shownFolder}, open this in a browser and paste the code it shows here:\n  ${elsewhere}`);
+  const typed = createInterface({ input: process.stdin });
+  typed.on('line', (line) => {
+    if (!line.trim()) return;
+    const code = readPastedCode(line);
+    if (code) settle({ code });
+    else say('That is not the code from the page. It starts with hsp_.');
+  });
+  const timer = setTimeout(() => settle({ error: 'Linking took too long.' }), LINK_WAIT);
+  const got = await arrived;
+  clearTimeout(timer);
+  typed.close();
+  const answer = (status, text) => {
+    if (!got.res) return;
+    if (status === 303) got.res.writeHead(303, { Location: `${origin}/oauth/runner/done${text ? '?linked=0' : ''}` }).end();
+    else got.res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' }).end(`<!doctype html><meta charset="utf-8"><title>Helmspace</title><p style="font:15px system-ui;margin:40px">${escapeHtml(text)} Go back to the terminal.</p>`);
   };
-  save();
+  try {
+    if (got.error) {
+      if (got.cancelled) answer(303, 'cancelled');
+      else answer(200, got.error);
+      throw new Stop(`${got.error} Run the command again to link this folder.`);
+    }
+    const r = await postJson(`${origin}/oauth/runner/pair`, { code: got.code, verifier, machine }, { signal: AbortSignal.timeout(30_000) });
+    const mcpUrl = String(r.json?.mcp_url ?? '');
+    if (r.status !== 200 || !r.json?.access_token || !/^\/mcp\/[a-z0-9-]+$/.test(mcpUrl.slice(origin.length)) || !mcpUrl.startsWith(origin)) {
+      const why = messageOf(r);
+      answer(200, `This folder was not linked: ${why.replace(/[.\s]+$/, '')}.`);
+      throw new Stop(`This folder was not linked: ${why}`);
+    }
+    answer(303);
+    const fresh = {
+      agentId: String(r.json.agent?.id ?? ''),
+      access: r.json.access_token, refresh: r.json.refresh_token, clientId: r.json.client_id, accessExpiresAt: Date.now() + (r.json.expires_in ?? 3600) * 1000,
+      agent: oneLine(r.json.agent?.name, 80) || 'your agent', workspace: oneLine(r.json.workspace?.name, 80) || 'Helmspace',
+      workspaceSlug: String(r.json.workspace?.slug ?? ''), link: mcpUrl, folder,
+      through: 0, queue: [], sessions: {}, starts: {}, tested: false,
+    };
+    // Linked again to the same agent: carry on with its sessions and the work it had taken. Linked to another one:
+    // the sign-in this folder had for the one before is ended, not left behind.
+    const before = readJson(join(home, `${keyFor(mcpUrl)}.json`));
+    if (before?.agentId === fresh.agentId) {
+      Object.assign(fresh, { sessions: before.sessions ?? {}, starts: before.starts ?? {}, queue: before.queue ?? [], through: before.through ?? 0 });
+    } else if (before?.refresh && !before.signedOut) await revokeSignIn(before);
+    use(fresh);
+    save();
+    say(`Linked: ${fresh.agent} in ${fresh.workspace}.`);
+  } finally {
+    back.close();
+  }
 }
 
 let refreshing = null;
@@ -154,7 +301,7 @@ function refresh(stale) {
     for (let attempt = 0; ; attempt++) {
       try {
         const res = await fetch(`${origin}/oauth/token`, {
-          method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': `helmspace-runner/${VERSION}` },
+          method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': `helmspace-runner/${BUILD}` },
           body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: state.refresh, client_id: state.clientId }), signal: AbortSignal.timeout(8_000),
         });
         const json = await res.json().catch(() => null);
@@ -177,6 +324,27 @@ function refresh(stale) {
 }
 
 const accessToken = () => (Date.now() < state.accessExpiresAt - 5 * 60_000 ? Promise.resolve(state.access) : refresh());
+
+// ---------------------------------------------------------------- which sign-in
+
+const again = 'Run the same command again to link this folder.';
+{
+  const picked = choose(linkedHere(), { workspace: opts.workspace, relink: opts.relink });
+  if (picked.error) {
+    console.error(picked.error);
+    process.exit(2);
+  }
+  if (picked.state) use(picked.state);
+  else {
+    try {
+      await linkFolder();
+    } catch (e) {
+      console.error(e instanceof Stop ? e.message : `${oneLine(e.message, 200)}\n${again}`);
+      process.exit(1);
+    }
+  }
+  lock();
+}
 
 // ---------------------------------------------------------------- the session's way to Helmspace
 
@@ -216,7 +384,7 @@ const server = createServer(async (req, res) => {
       parts.push(chunk);
     }
     const body = Buffer.concat(parts);
-    const headers = { 'User-Agent': `helmspace-runner/${VERSION}` };
+    const headers = { 'User-Agent': `helmspace-runner/${BUILD}` };
     for (const h of FORWARD) if (req.headers[h]) headers[h] = req.headers[h];
     const send = async (token) => fetch(link, { method: 'POST', redirect: 'error', headers: { ...headers, Authorization: `Bearer ${token}` }, body, signal: AbortSignal.timeout(120_000) });
     const token = await accessToken();
@@ -474,7 +642,7 @@ async function ask() {
   const timeout = setTimeout(() => wake.abort(), POLL_TIMEOUT);
   try {
     const token = await accessToken();
-    const r = await postJson(`${link}/runner/poll`, { ack: state.through, wait: HOLD_SECONDS, idle: !ready, ...sending }, { token, signal: wake.signal });
+    const r = await postJson(`${link}/runner/poll`, { ack: state.through, wait: HOLD_SECONDS, idle: !ready, version: BUILD, ...sending }, { token, signal: wake.signal });
     if (r.status === 200 && r.json) return r.json;
     // Not delivered: say it again next time.
     report = { ...sending, ...report };
@@ -540,37 +708,36 @@ process.on('SIGINT', () => stop('\nStopped. Work that arrives waits in Helmspace
 process.on('SIGTERM', () => stop(''));
 process.on('SIGHUP', () => stop(''));
 
-const again = 'Copy the command again from Helmspace: Settings > Agents > Start it when it gets work > Your own machine.';
+/** A sign-in that ended is kept, marked, for its sessions: the next run links the folder again and carries on with them. */
+function signedOut(message) {
+  state.signedOut = true;
+  save();
+  stop(`${message} ${again}`, 1);
+}
 
-try {
-  if (opts.code) {
-    // A code that is still good signs this folder in (again, or for another agent). One that was used already is
-    // the same command run a second time: carry on with the sign-in kept from before.
-    const before = state;
+/**
+ * A newer runner is picked up when the command runs again, never while this one runs: Helmspace cannot change what
+ * runs on this machine. This only says one is waiting.
+ */
+async function watchForUpdate() {
+  if (BUILD === 'dev') return;
+  for (;;) {
+    await sleep(30 * 60_000);
+    if (stopping) return;
     try {
-      await pair(opts.code);
-      if (before && before.agentId === state.agentId) {
-        state.sessions = before.sessions ?? {};
-        state.starts = before.starts ?? {};
-        state.queue = before.queue ?? [];
-        state.through = before.through ?? 0;
-        save();
-      } else if (before) {
-        // This folder now starts another agent: the sign-in it had for the one before is ended, not left behind.
-        await fetch(`${origin}/oauth/revoke`, {
-          method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ token: before.refresh, client_id: before.clientId }), signal: AbortSignal.timeout(10_000),
-        }).catch(() => {});
+      const res = await fetch(`${origin}/runner.json`, { redirect: 'error', signal: AbortSignal.timeout(10_000) });
+      const id = res.ok ? (await res.json()).id : null;
+      if (typeof id === 'string' && /^[0-9a-f]{10,64}$/.test(id) && id !== BUILD) {
+        log('A newer runner is out. Stop this one (Ctrl-C) and run the same command again to use it.');
+        return;
       }
-    } catch (e) {
-      if (!before) throw e;
-      state = before;
-      // The same command run again is the ordinary case; anything else is said as it is.
-      const usedUp = /setup code/.test(e.message);
-      say(`${usedUp ? 'This setup code was used already.' : oneLine(e.message, 200)} Carrying on as ${state.agent}, with the sign-in this folder already has.`);
+    } catch {
+      // Asked again later.
     }
   }
-  if (!state) throw new Stop(`This folder is not signed in yet. ${again}`);
+}
+
+try {
   say(`Helmspace runner · ${state.agent} on ${machine} · ${shownFolder}`);
   const listening = listen();
   // Looked at below; a sign-in that ended during the test is the reason to give, not the test.
@@ -591,10 +758,12 @@ try {
     wake?.abort();
     say(`Ready. ${state.agent} starts here when it gets work. Keep this running; Ctrl-C stops it.`);
     pump();
+    void watchForUpdate();
   }
   await listening;
 } catch (e) {
-  if (e instanceof SignedOut) stop(`This machine's sign-in has ended (it was turned off in Helmspace, or its person left). ${again}`, 1);
-  else if (e instanceof Stop) stop(e.message, 1);
-  else stop(`${e.message}${/setup code/.test(e.message) ? '' : `\n${again}`}`, 1);
+  if (e instanceof SignedOut) signedOut('This machine\'s sign-in has ended (it was turned off in Helmspace, or its person left).');
+  // Another machine took over the agent, or it was turned off: this folder's sign-in ended with it.
+  else if (e instanceof Stop) signedOut(e.message);
+  else stop(e.message, 1);
 }

@@ -5,7 +5,7 @@ import { conflict, forbidden, invalid, notFound } from '../errors';
 import { isAdmin, parseScopes, requireScope, requireUser, type Principal } from '../principal';
 import { uuid7 } from '../util';
 import { agentOwnerFor, ANY_OWNER } from './access';
-import { removeRunner, removeRunnerStatements, runnersFor, startPairing } from './runners';
+import { removeRunner, removeRunnerStatements, runnersFor } from './runners';
 import { removeWakeup, setWakeup, wakeupsFor, type setWakeupInput } from './wakeups';
 
 /**
@@ -144,12 +144,6 @@ export async function setAgentWakeup(core: Core, p: Principal, agentId: string, 
 export async function removeAgentWakeup(core: Core, p: Principal, agentId: string) {
   const a = await own(core, p, agentId);
   await removeWakeup(core, a.id);
-}
-
-/** Makes the one-time code for the command that starts this agent on its person's machine. */
-export async function startAgentRunner(core: Core, p: Principal, agentId: string) {
-  const a = await own(core, p, agentId);
-  return startPairing(core, p, a);
 }
 
 /** Stops starting this agent on a machine: the machine is signed out, and a setup code not yet used stops working. */

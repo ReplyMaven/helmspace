@@ -1,3 +1,5 @@
+import { createHash, randomBytes } from 'node:crypto';
+
 /**
  * The parts of the Helmspace runner that touch nothing outside themselves: what a session is told, how work is
  * grouped, and the command line. Kept apart from runner.mjs so they can be tested without a server or Claude Code.
@@ -76,10 +78,10 @@ export function overLimit(starts, now, max = 12, windowMs = 60 * 60 * 1000) {
 }
 
 
-export const USAGE = `Usage: helmspace-runner <helmspace-link> [setup-code] [options]
+export const USAGE = `Usage: npx -y <your-helmspace>/runner.tgz [options]
 
-Run it in the folder Claude Code should work in. Copy the whole command from Helmspace:
-Settings > Agents > Start it when it gets work > Your own machine.
+Run it in the folder Claude Code should work in. The first time, it opens Helmspace in your browser to link this
+folder to one of your agents. After that, the same command starts it again.
 
 Options:
   --permission-mode <mode>  Claude Code's permission mode for these sessions, such as acceptEdits, plan, dontAsk
@@ -88,12 +90,33 @@ Options:
   --max-sessions <n>        How many tasks to work at once in this folder (default 1).
   --max-minutes <n>         Stop a session that runs longer than this (default 180).
   --claude <path>           The Claude Code command (default: claude).
+  --link                    Link this folder again, to the same agent or another one.
+  --workspace <slug>        Which workspace, when this folder is linked in more than one.
   --sign-out                Forget this folder's sign-in and stop.
+  --server <url>            Your Helmspace's address. Left out, the one the command fetched this from.
+  --version                 Show which runner version this is.
   -h, --help                Show this.`;
+
+/** Your Helmspace's address, as an origin: https, or plain http to this machine only. Throws a message for the person. */
+export function serverOrigin(value) {
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`"${value}" is not an address. It looks like https://your-helmspace.`);
+  }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.localhost');
+  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) throw new Error('Your Helmspace\'s address must start with https://');
+  if (url.username || url.password || url.search || url.hash || !/^\/?$/.test(url.pathname)) throw new Error(`Give your Helmspace's address on its own, such as ${url.origin}.`);
+  return url.origin;
+}
 
 /** Reads the command line. Throws an Error whose message is for the person. */
 export function parseArgs(argv) {
-  const out = { link: null, code: null, permissionMode: null, model: null, maxSessions: 1, maxMinutes: 180, claude: 'claude', signOut: false, help: false };
+  const out = {
+    server: null, workspace: null, relink: false, permissionMode: null, model: null, maxSessions: 1, maxMinutes: 180, claude: 'claude',
+    signOut: false, help: false, version: false,
+  };
   const rest = [...argv];
   const value = (flag) => {
     const v = rest.shift();
@@ -103,8 +126,15 @@ export function parseArgs(argv) {
   while (rest.length) {
     const a = rest.shift();
     if (a === '-h' || a === '--help') out.help = true;
+    else if (a === '--version') out.version = true;
     else if (a === '--sign-out') out.signOut = true;
-    else if (a === '--permission-mode') {
+    else if (a === '--link') out.relink = true;
+    else if (a === '--server') out.server = value(a);
+    else if (a === '--workspace') {
+      const slug = value(a).trim().toLowerCase();
+      if (!/^[a-z0-9-]{1,64}$/.test(slug)) throw new Error('--workspace takes the workspace\'s short name, as in its address (/w/<name>).');
+      out.workspace = slug;
+    } else if (a === '--permission-mode') {
       const mode = value(a);
       // What a session may do here is this machine's own decision, but never "anything, unasked": work arrives from
       // a shared task list, written by other people.
@@ -123,23 +153,61 @@ export function parseArgs(argv) {
       if (!Number.isInteger(n) || n < 1 || n > 1440) throw new Error('--max-minutes must be a number from 1 to 1440.');
       out.maxMinutes = n;
     } else if (a.startsWith('-')) throw new Error(`Unknown option ${a}.`);
-    else if (!out.link) out.link = a;
-    else if (!out.code) out.code = a;
-    else throw new Error(`Unexpected "${a}".`);
+    // The command used to carry a link and a setup code. It needs neither now: it links in the browser.
+    else throw new Error(`Unexpected "${oneLine(a, 60)}". The command takes no link or code: npx -y <your-helmspace>/runner.tgz [options]`);
   }
-  if (out.help) return out;
-  if (!out.link) throw new Error('Give the Helmspace link. Copy the command from Helmspace: Settings > Agents.');
-  let url;
-  try {
-    url = new URL(out.link);
-  } catch {
-    throw new Error(`"${out.link}" is not a link. Copy the command from Helmspace: Settings > Agents.`);
-  }
-  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) || url.hostname.endsWith('.localhost');
-  if (url.protocol !== 'https:' && !(url.protocol === 'http:' && local)) throw new Error('The Helmspace link must start with https://');
-  if (!/^\/mcp\/[^/]+\/?$/.test(url.pathname) || url.search || url.hash || url.username || url.password) throw new Error('That is not a Helmspace link (it looks like https://your-helmspace/mcp/your-workspace).');
-  out.link = `${url.origin}${url.pathname.replace(/\/$/, '')}`;
+  if (out.help || out.version) return out;
+  if (!out.server) throw new Error('Give your Helmspace\'s address: --server https://your-helmspace');
+  out.server = serverOrigin(out.server);
   return out;
+}
+
+/** A PKCE pair (RFC 7636, S256): the link page binds the code it makes to `challenge`, and only `verifier` redeems it. */
+export function pkce() {
+  const verifier = randomBytes(32).toString('base64url');
+  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
+}
+
+/**
+ * The page that links this folder to an agent. With `port`, the page hands the code back to this machine on
+ * 127.0.0.1; without it (a browser elsewhere), it shows the code to paste here.
+ */
+export function linkPage(origin, { challenge, state, port }) {
+  const q = new URLSearchParams({ challenge, state });
+  if (port) q.set('port', String(port));
+  return `${origin}/oauth/runner?${q}`;
+}
+
+/**
+ * What the page sent back to 127.0.0.1: { code } or { error }, or null for any other request (the wrong path, or a
+ * state this runner did not make, so not from the page it opened).
+ */
+export function readCallback(path, state) {
+  const url = new URL(path, 'http://127.0.0.1');
+  if (url.pathname !== '/callback' || url.searchParams.get('state') !== state) return null;
+  const code = url.searchParams.get('code');
+  if (code && /^hsp_[\w-]{16,100}$/.test(code)) return { code };
+  if (url.searchParams.get('error') === 'cancelled') return { error: 'Linking was cancelled in the browser.', cancelled: true };
+  return { error: 'The browser did not send a code.' };
+}
+
+/** A pasted code, or null: what the page shows, with or without the spaces and quotes a copy can bring. */
+export function readPastedCode(text) {
+  const t = String(text ?? '').trim().replace(/^["'`]+|["'`]+$/g, '');
+  return /^hsp_[\w-]{16,100}$/.test(t) ? t : null;
+}
+
+/**
+ * Which of this folder's sign-ins to start, from those kept for this Helmspace: { state }, or { link: true } to link
+ * the folder, or { error } when it is linked in several workspaces and the command did not say which.
+ */
+export function choose(linked, { workspace = null, relink = false } = {}) {
+  if (relink) return { link: true };
+  const live = linked.filter((s) => !s.signedOut && (!workspace || s.workspaceSlug === workspace));
+  if (live.length === 1) return { state: live[0] };
+  if (live.length === 0) return { link: true };
+  const list = live.map((s) => `${s.workspaceSlug} (${oneLine(s.agent, 40)})`).join(', ');
+  return { error: `This folder is linked in more than one workspace: ${list}. Say which with --workspace <name>.` };
 }
 
 export function duration(ms) {

@@ -50,7 +50,8 @@ async function authenticateClient(core: Core, creds: ClientCredentials): Promise
   return client;
 }
 
-async function s256(verifier: string): Promise<string> {
+/** A PKCE S256 challenge for `verifier` (RFC 7636). */
+export async function s256(verifier: string): Promise<string> {
   return base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
 }
 

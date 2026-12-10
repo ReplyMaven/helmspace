@@ -38,7 +38,7 @@ const ok = (c: Context) => c.json({ ok: true });
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 /** Cookie-authenticated routes that change state. The OAuth token, registration and revocation endpoints are cross-origin by design and use no cookies. */
-const COOKIE_ROUTES = /^\/(api\/|oauth\/(authorize|signin\/|signout))/;
+const COOKIE_ROUTES = /^\/(api\/|oauth\/(authorize|runner$|signin\/|signout))/;
 
 /**
  * The HTTP API. `getCore` builds the core for each request (ports come from the runtime).
@@ -246,7 +246,6 @@ export function createApi(getCore: (c: Context) => Core) {
   w.post('/agents/:id/agents', async (c) => c.json(await agents.addAgent(...P(c), c.req.param('id'), (await body<{ name: string }>(c)).name ?? ''), 201));
   w.put('/agents/:id/wakeup', async (c) => c.json(await agents.setAgentWakeup(...P(c), c.req.param('id'), await body(c))));
   w.delete('/agents/:id/wakeup', async (c) => { await agents.removeAgentWakeup(...P(c), c.req.param('id')); return ok(c); });
-  w.post('/agents/:id/runner', async (c) => c.json(await agents.startAgentRunner(...P(c), c.req.param('id')), 201));
   w.delete('/agents/:id/runner', async (c) => { await agents.removeAgentRunner(...P(c), c.req.param('id')); return ok(c); });
 
   w.get('/github', async (c) => c.json(await github.getSettings(...P(c))));

@@ -194,6 +194,16 @@ export function initials(name: string): string {
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Whether an agent's own name already says whose it is ("Daniel's Claude", "Daniel Lee’s helper", "James' Claude"):
+ * people often name their agent that way, and the owner must not be named twice.
+ */
+export function namesOwner(agentName: string, ownerName: string): boolean {
+  const names = [...new Set([ownerName.trim(), firstName(ownerName)])].filter(Boolean);
+  return names.some((n) => new RegExp(`^${escapeRe(n)}(?:['’]s?|s)\\s`, 'iu').test(agentName.trim()));
+}
 
 /**
  * Agents work for a person, so someone else's agent reads as "Sam's Claude"; your own stays "Claude".
@@ -204,7 +214,7 @@ export function actorName(a: ActorRef | null | undefined, meId?: string, all?: M
   if (a.id === meId) return 'You';
   if (a.kind === 'agent' && a.ownerId && all && a.ownerId !== meId && a.ownerId !== subjectId) {
     const owner = all.get(a.ownerId);
-    if (owner) return `${firstName(owner.name)}'s ${a.name}`;
+    if (owner && !namesOwner(a.name, owner.name)) return `${firstName(owner.name)}'s ${a.name}`;
   }
   return a.name;
 }
@@ -234,11 +244,24 @@ export function ownerOf(person: ActorRef, meId?: string): string {
   return person.id === meId ? 'Your' : `${person.name}’s`;
 }
 
+/**
+ * "Your" or "Sam Ortiz’s" in front of a person's agents, when only the agents are on the task; null when the first
+ * agent's own name already says whose it is.
+ */
+export function ownedPrefix(person: ActorRef, agents: ActorRef[], meId?: string): string | null {
+  return agents[0] && namesOwner(agents[0].name, person.name) ? null : ownerOf(person, meId);
+}
+
+function ownedLabel(person: ActorRef, agents: ActorRef[], meId?: string): string | null {
+  const prefix = ownedPrefix(person, agents, meId);
+  return prefix ? `${prefix} ${joinNames(agents.map((a) => a.name))}` : null;
+}
+
 /** "Sam Ortiz with Claude" (both assigned), "Your Claude" or "Sam Ortiz’s Claude" (only the agent), "Dana Lee". */
 export function unitLabel(u: AssigneeUnit, meId?: string): string {
   const agents = joinNames(u.agents.map((a) => a.name));
   if (!u.person) return agents;
-  if (!u.personAssigned) return `${ownerOf(u.person, meId)} ${agents}`;
+  if (!u.personAssigned) return ownedLabel(u.person, u.agents, meId) ?? agents;
   const person = u.person.id === meId ? 'You' : u.person.name;
   return agents ? `${person} with ${agents}` : person;
 }

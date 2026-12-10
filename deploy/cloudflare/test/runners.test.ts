@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { advance, BASE, bootstrap, call, connectAgent, form, mcpClient, ok, setNow, settle, signIn, T0 } from './helpers';
+import { SELF } from 'cloudflare:test';
+import { advance, BASE, bootstrap, call, connectAgent, COOKIE, form, mcpClient, ok, pkce, runnerLink, runnerPair, setNow, settle, signIn, T0 } from './helpers';
 
 const MINUTE = 60_000;
 
@@ -10,14 +11,13 @@ async function setup() {
   const base = await bootstrap();
   const claude = await connectAgent(base.ws, base.owner, 'Claude', 'claude');
   const agentRow = async (agentId = claude.agentId) => (await ok(`/api/w/${base.ws}/agents`, { token: base.owner })).find((a: any) => a.id === agentId);
-  const code = async (agentId = claude.agentId, token = base.owner) => call(`/api/w/${base.ws}/agents/${agentId}/runner`, { method: 'POST', token, body: {} });
-  const pair = (c: string, machine = 'macbook-pro', ws = base.ws) => call(`/mcp/${ws}/runner/pair`, { body: { code: c, machine } });
+  const link = (agentId = claude.agentId, session = base.owner, opts: Parameters<typeof runnerLink>[2] = {}) => runnerLink(session, agentId, opts);
   const poll = (token: string, body: Record<string, unknown> = {}) => call(`/mcp/${base.ws}/runner/poll`, { token, body });
-  /** Claude's machine, signed in. */
+  /** Claude's machine, linked and signed in. */
   const machine = async (name = 'macbook-pro') => {
-    const c = await code();
-    expect(c.status, JSON.stringify(c.json)).toBe(201);
-    const p = await pair(c.json.code, name);
+    const l = await link();
+    expect(l.status, l.text).toBe(303);
+    const p = await runnerPair(l.code!, l.verifier, name);
     expect(p.status, JSON.stringify(p.json)).toBe(200);
     return p.json as { access_token: string; refresh_token: string; client_id: string; mcp_url: string; agent: { name: string } };
   };
@@ -26,7 +26,7 @@ async function setup() {
     await settle();
     return t as { id: string; ref: string };
   };
-  return { ...base, claude, agentRow, code, pair, poll, machine, assign };
+  return { ...base, claude, agentRow, link, poll, machine, assign };
 }
 
 async function invite(ws: string, owner: string, email: string) {
@@ -34,34 +34,120 @@ async function invite(ws: string, owner: string, email: string) {
 }
 
 describe('starting an agent on your own machine', () => {
-  it('signs a machine in with the one-time code, once', async () => {
+  it('links a machine from the page the runner opens: the code goes back to it on 127.0.0.1, and works once', async () => {
     const s = await setup();
     expect((await s.agentRow()).runner).toBeNull();
-    const c = await s.code();
-    expect(c.json.code).toMatch(/^hsp_/);
+    const l = await s.link();
+    expect(l.page.status).toBe(200);
+    expect(l.page.html).toContain('Link a machine');
+    expect(l.back!.origin).toBe('http://127.0.0.1:4567');
+    expect(l.back!.pathname).toBe('/callback');
+    expect(l.back!.searchParams.get('state')).toBe('st-runner-1');
+    expect(l.code).toMatch(/^hsp_/);
     // Nothing shows until a machine connects.
     expect((await s.agentRow()).runner).toBeNull();
-    const first = await s.pair(c.json.code);
+    const first = await runnerPair(l.code!, l.verifier);
     expect(first.status).toBe(200);
     expect(first.json).toMatchObject({ token_type: 'Bearer', mcp_url: `${BASE}/mcp/${s.ws}`, agent: { name: 'Claude' }, workspace: { slug: s.ws } });
-    expect((await s.agentRow()).runner).toMatchObject({ machine: 'macbook-pro', online: true, waiting: false, testedAt: null });
+    expect((await s.agentRow()).runner).toMatchObject({ machine: 'macbook-pro', online: true, waiting: false, testedAt: null, version: null });
     // The code is used up.
-    const again = await s.pair(c.json.code, 'other-box');
+    const again = await runnerPair(l.code!, l.verifier, 'other-box');
     expect(again.status).toBe(400);
     expect((await s.agentRow()).runner.machine).toBe('macbook-pro');
-    // The stored code is a hash, and gone after use.
-    const row = await env.DB.prepare('SELECT pair_hash FROM agent_runners').first<{ pair_hash: string | null }>();
-    expect(row!.pair_hash).toBeNull();
+    // The stored code is a hash, and gone after use, with its challenge.
+    const row = await env.DB.prepare('SELECT pair_hash, pair_challenge FROM agent_runners').first<{ pair_hash: string | null; pair_challenge: string | null }>();
+    expect(row).toEqual({ pair_hash: null, pair_challenge: null });
   });
 
-  it('refuses a code that ran out, a wrong one, and one for another workspace', async () => {
+  it('works only for the runner that opened the page: a code without its verifier is no use', async () => {
     const s = await setup();
-    const c = await s.code();
-    expect((await s.pair('hsp_nope')).status).toBe(400);
-    expect((await s.pair(c.json.code, 'macbook-pro', 'elsewhere')).status).toBe(400);
-    advance(16 * MINUTE);
-    expect((await s.pair(c.json.code)).status).toBe(400);
+    const l = await s.link();
+    const other = await pkce();
+    expect((await runnerPair(l.code!, other.verifier)).status).toBe(400);
+    expect((await runnerPair(l.code!, 'too-short')).status).toBe(400);
     expect((await s.agentRow()).runner).toBeNull();
+    // A wrong verifier does not use the code up: the runner that holds the right one still links.
+    expect((await runnerPair(l.code!, l.verifier)).status).toBe(200);
+  });
+
+  it('refuses a code that ran out, and a wrong one', async () => {
+    const s = await setup();
+    const l = await s.link();
+    expect((await runnerPair('hsp_nopenopenopenopenope', l.verifier)).status).toBe(400);
+    advance(16 * MINUTE);
+    expect((await runnerPair(l.code!, l.verifier)).status).toBe(400);
+    expect((await s.agentRow()).runner).toBeNull();
+  });
+
+  it('shows the code to paste when the browser is not on the runner\'s machine', async () => {
+    const s = await setup();
+    const l = await s.link(undefined, undefined, { port: null });
+    expect(l.status).toBe(200);
+    expect(l.location).toBeNull();
+    expect(l.text).toContain('Paste this in the terminal');
+    expect((await runnerPair(l.code!, l.verifier)).status).toBe(200);
+  });
+
+  it('signs in first, and comes back to the page with what the runner sent', async () => {
+    const { challenge } = await pkce();
+    const query = new URLSearchParams({ challenge, state: 'st-runner-1', port: '4567' });
+    const res = await SELF.fetch(`${BASE}/oauth/runner?${query}`, { redirect: 'manual' });
+    const html = await res.text();
+    expect(html).toContain('action="/oauth/signin/code"');
+    expect(html).toContain(`name="next" value="/oauth/runner?${query.toString().replace(/&/g, '&amp;')}"`);
+  });
+
+  it('cancels: the runner is told, and nothing is made', async () => {
+    const s = await setup();
+    const l = await s.link(undefined, undefined, { action: 'deny' });
+    expect(l.status).toBe(303);
+    expect(l.back!.searchParams.get('error')).toBe('cancelled');
+    expect(l.code).toBeNull();
+    const pasted = await s.link(undefined, undefined, { action: 'deny', port: null });
+    expect(pasted.text).toContain('Not linked');
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM agent_runners').first<{ n: number }>())!.n).toBe(0);
+  });
+
+  it('needs the form it showed: no token, a made-up one, or one from another session is refused', async () => {
+    const s = await setup();
+    expect((await s.link(undefined, undefined, { csrf: '' })).status).toBe(403);
+    expect((await s.link(undefined, undefined, { csrf: `${T0}.${'x'.repeat(43)}` })).status).toBe(403);
+    const otherSession = await signIn('owner@acme.test');
+    const mine = await s.link();
+    const theirs = await runnerLink(otherSession, s.claude.agentId, { csrf: /name="csrf" value="([^"]+)"/.exec(mine.page.html)![1] });
+    expect(theirs.status).toBe(403);
+  });
+
+  it('refuses a link page opened with something missing or a port it should not send the browser to', async () => {
+    const s = await setup();
+    const { challenge } = await pkce();
+    const open = async (q: Record<string, string>) => SELF.fetch(`${BASE}/oauth/runner?${new URLSearchParams(q)}`, { headers: { Cookie: `${COOKIE}=${s.owner}` }, redirect: 'manual' });
+    const cases: Record<string, string>[] = [{ state: 'st-runner-1' }, { challenge, state: 'x' }, { challenge, state: 'st-runner-1', port: '80' }, { challenge, state: 'st-runner-1', port: '4567/evil' }, { challenge: 'short', state: 'st-runner-1' }];
+    for (const q of cases) {
+      const res = await open(q);
+      expect(res.status, JSON.stringify(q)).toBe(400);
+      expect(await res.text()).toContain('Run the command on your machine again');
+    }
+  });
+
+  it('lists only the person\'s own Claude agents, in every workspace they are in', async () => {
+    const s = await setup();
+    await connectAgent(s.ws, s.owner, 'Research desk', 'grokbot');
+    await invite(s.ws, s.owner, 'maya@acme.test');
+    const maya = await signIn('maya@acme.test');
+    await connectAgent(s.ws, maya, 'Maya Claude');
+    const l = await s.link();
+    // The picker only: the page's side panel shows a made-up workspace with its own agents.
+    const picker = /<form method="post" action="\/oauth\/runner">[\s\S]*?<\/form>/.exec(l.page.html)![0];
+    expect(picker).toContain(`value="${s.claude.agentId}"`);
+    expect(picker).not.toContain('Research desk');
+    expect(picker).not.toContain('Maya Claude');
+    // Someone with no Claude agent of their own is told how to get one, and cannot link anyone else's.
+    await invite(s.ws, s.owner, 'sam@acme.test');
+    const sam = await signIn('sam@acme.test');
+    const none = await runnerLink(sam, s.claude.agentId);
+    expect(none.page.html).toContain('No agent to start');
+    expect(none.status).toBe(403);
   });
 
   it("works as the agent: the machine's sign-in reads the agent's work over MCP and refreshes like any other", async () => {
@@ -118,9 +204,12 @@ describe('starting an agent on your own machine', () => {
     expect((await s.agentRow()).runner.online).toBe(true);
   });
 
-  it('records what the runner reports: sessions started, the setup test, and failures', async () => {
+  it('records what the runner reports: its version, sessions started, the setup test, and failures', async () => {
     const s = await setup();
     const m = await s.machine();
+    await s.poll(m.access_token, { version: '00c6898c13' });
+    expect((await s.agentRow()).runner.version).toBe('00c6898c13');
+    expect((await s.poll(m.access_token, { version: '../etc' })).status).toBe(400);
     await s.poll(m.access_token, { test: 'started' });
     expect((await s.agentRow()).runner).toMatchObject({ testStartedAt: T0, testedAt: null });
     await s.poll(m.access_token, { error: 'claude: command not found' });
@@ -240,8 +329,8 @@ describe('starting an agent on your own machine', () => {
 
   it('takes a runner that still sends its folder, and keeps none of it', async () => {
     const s = await setup();
-    const c = await s.code();
-    const paired = await call(`/mcp/${s.ws}/runner/pair`, { body: { code: c.json.code, machine: 'macbook-pro', folder: '~/code/acme' } });
+    const l = await s.link();
+    const paired = await runnerPair(l.code!, l.verifier, 'macbook-pro', { folder: '~/code/acme' });
     expect(paired.status, JSON.stringify(paired.json)).toBe(200);
     expect((await s.poll(paired.json.access_token, { folder: '~/code/acme' })).status).toBe(200);
     expect(await s.agentRow()).toMatchObject({ runner: { machine: 'macbook-pro' } });
@@ -254,12 +343,12 @@ describe('starting an agent on your own machine', () => {
     const maya = await signIn('maya@acme.test');
     const mayas = await connectAgent(s.ws, maya, 'Maya Claude');
     // An admin can remove the agent, but it acts with Maya's access: only she can start it on a machine.
-    expect((await s.code(mayas.agentId, s.owner)).status).toBe(403);
-    // And Maya cannot reach the owner's agent at all.
-    expect((await s.code(s.claude.agentId, maya)).status).toBe(403);
-    const c = await s.code(mayas.agentId, maya);
-    expect(c.status).toBe(201);
-    const m = await s.pair(c.json.code);
+    expect((await s.link(mayas.agentId, s.owner)).status).toBe(403);
+    // And Maya cannot link the owner's agent either.
+    expect((await s.link(s.claude.agentId, maya)).status).toBe(403);
+    const l = await s.link(mayas.agentId, maya);
+    expect(l.status).toBe(303);
+    const m = await runnerPair(l.code!, l.verifier);
     expect(m.status).toBe(200);
     // When Maya leaves, her machine is signed out.
     const members = await ok(`/api/w/${s.ws}/members`, { token: s.owner });

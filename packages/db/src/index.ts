@@ -118,9 +118,10 @@ export interface AgentWakeupsTable {
 }
 export interface AgentRunnersTable {
   agent_id: string; workspace_id: string; actor_id: string; set_by_user_id: string; created_at: number;
-  pair_hash: string | null; pair_expires_at: number | null; grant_id: string | null; machine: string | null;
+  pair_hash: string | null; pair_expires_at: number | null; pair_challenge: string | null; grant_id: string | null; machine: string | null;
   connected_at: number | null; last_seen_at: number | null; cursor: number; pending_since: number | null; last_work_at: number | null;
   last_started_at: number | null; test_started_at: number | null; tested_at: number | null; last_error: string | null; failed_since: number | null;
+  runner_version: string | null;
 }
 export type GithubState = 'open' | 'draft' | 'merged' | 'closed' | 'unknown';
 export interface GithubConnectionsTable {

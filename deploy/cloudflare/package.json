@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "pnpm --filter @helmspace/web build && wrangler deploy",
+    "deploy": "node deploy.mjs",
     "test": "vitest run",
     "migrate:local": "wrangler d1 migrations apply DB --local"
   },

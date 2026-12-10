@@ -71,9 +71,10 @@ export function buildApp<E extends Env = Env>(o: AppOptions<E>): Hono<AppEnv<E>>
   });
 
   /**
-   * The Helmspace runner (packages/runner), on a machine a person runs. It is given the workspace's MCP URL and works
-   * from there: `pair` trades the one-time code from Settings for the machine's own sign-in, and `poll` is held open
-   * until there is work for the agent. Both are JSON, called by the runner and never by a browser page.
+   * The Helmspace runner (packages/runner), on a machine a person runs. `pair` trades the one-time code the link page
+   * (/oauth/runner) handed it, with its PKCE verifier, for the machine's own sign-in and the workspace's MCP URL;
+   * `poll`, under that URL, is held open until there is work for the agent. Both are JSON, called by the runner and
+   * never by a browser page.
    */
   const runnerJson = async (c: Context<AppEnv<E>>): Promise<unknown> => {
     const text = await c.req.text();
@@ -85,10 +86,10 @@ export function buildApp<E extends Env = Env>(o: AppOptions<E>): Hono<AppEnv<E>>
       throw new HelmspaceError('invalid', 'The body is not valid JSON');
     }
   };
-  app.post('/mcp/:ws/runner/pair', async (c) => {
+  app.post('/oauth/runner/pair', async (c) => {
     const core = o.coreFor(c);
     c.set('core', core);
-    return c.json(await runners.pair(core, c.req.param('ws'), await runnerJson(c), clientIp(c)), 200, { 'Cache-Control': 'no-store' });
+    return c.json(await runners.pair(core, await runnerJson(c), clientIp(c)), 200, { 'Cache-Control': 'no-store' });
   });
   app.post('/mcp/:ws/runner/poll', async (c) => {
     const core = o.coreFor(c);

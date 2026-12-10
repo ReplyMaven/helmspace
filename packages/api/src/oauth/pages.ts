@@ -2,7 +2,7 @@ import { firstLetter, markColor } from '@helmspace/core/marks';
 import type { Context } from 'hono';
 import { escapeHtml as esc, oauth } from '@helmspace/core';
 import type { CoreEnv } from '../session';
-import { appTile, brandMark, CONNECT_ASIDE, consentAside } from './aside';
+import { appTile, brandMark, CONNECT_ASIDE, consentAside, runnerAside } from './aside';
 import { STYLE } from './styles';
 
 export const NO_STORE = { 'Cache-Control': 'no-store', Pragma: 'no-cache' };
@@ -65,12 +65,17 @@ export function errorPage(c: Context, message: string, status = 400, opts: { app
   return page(c, 'Cannot connect', `<div class="notice"><span class="tile" aria-hidden="true">${ALERT}</span><div class="lead"><h1>${heading}</h1><p class="muted">${esc(message)}</p></div></div>${footer}`, status);
 }
 
+
+/** Signing in on the way to linking a machine says so, beside what the runner does, not what connecting an app does. */
+const isRunner = (next: string) => next.startsWith('/oauth/runner?');
+const asideFor = (c: Context, next: string) => (isRunner(next) ? runnerAside(new URL(c.req.url).host) : CONNECT_ASIDE);
+
 export function signInPage(c: Context, next: string, opts: { email?: string; error?: string; status?: number } = {}) {
-  return page(c, 'Sign in', `<h1>Sign in to connect</h1><p class="muted">We will email you a code.</p>
+  return page(c, 'Sign in', `<h1>${isRunner(next) ? 'Sign in to link a machine' : 'Sign in to connect'}</h1><p class="muted">We will email you a code.</p>
 ${opts.error ? `<p class="error">${esc(opts.error)}</p>` : ''}
 <form method="post" action="/oauth/signin/code">${hidden({ next })}
 <label class="field" for="email">Email</label><input id="email" type="email" name="email" required autofocus autocomplete="email" value="${esc(opts.email ?? '')}">
-<button class="primary" style="width:100%">Email me a code</button></form>`, opts.status);
+<button class="primary" style="width:100%">Email me a code</button></form>`, opts.status, asideFor(c, next));
 }
 
 export function codePage(c: Context, next: string, email: string, error?: string) {
@@ -79,7 +84,7 @@ ${error ? `<p class="error">${esc(error)}</p>` : ''}
 <form method="post" action="/oauth/signin/verify">${hidden({ next, email })}
 <label class="field" for="code">Code</label><input id="code" inputmode="numeric" name="code" required autofocus autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7">
 <button class="primary" style="width:100%">Continue</button></form>
-<footer><form method="post" action="/oauth/signin/code">${hidden({ next, email })}<button class="link small">Send a new code</button></form></footer>`);
+<footer><form method="post" action="/oauth/signin/code">${hidden({ next, email })}<button class="link small">Send a new code</button></form></footer>`, 200, asideFor(c, next));
 }
 
 function signedInFooter(email: string, next: string, cancelUrl?: string) {
@@ -147,4 +152,68 @@ ${ctx.schedulesRequested ? `<li><label class="check"><input class="sr" type="che
 </ul>
 <div class="row" style="margin-top:24px"><button name="action" value="deny">Cancel</button><button class="primary" name="action" value="approve">Connect</button></div>
 </form>${signedInFooter(user.email, next)}`, 200, consentAside(appName, asideApp, ctx.workspace.name));
+}
+
+// ---------------------------------------------------------------- linking a machine (the Helmspace runner)
+
+export function runnerPath(params: Record<string, string | undefined>) {
+  const u = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined) u.set(k, v);
+  return `/oauth/runner?${u}`;
+}
+
+
+function runnerPage(c: Context, title: string, body: string, status = 200) {
+  return page(c, title, body, status, runnerAside(new URL(c.req.url).host));
+}
+
+/** The runner asked which agent to start: the person's own Claude agents, in every workspace they are in. */
+export function runnerLinkPage(c: Context, opts: {
+  agents: { id: string; name: string; app: string; machine: string | null; workspace: { slug: string; name: string } }[];
+  params: Record<string, string | undefined>; csrf: string; email: string;
+}) {
+  const next = runnerPath(opts.params);
+  const several = new Set(opts.agents.map((a) => a.workspace.slug)).size > 1;
+  const choices = opts.agents.map((a, i) => {
+    const where = [...(several || opts.agents.length === 1 ? [a.workspace.name] : []), a.machine ? `moves here from ${a.machine}` : ''].filter(Boolean).join(' · ');
+    return `<div class="choice"><label class="pick"><input class="sr" type="radio" name="agent" value="${esc(a.id)}"${i === 0 ? ' checked' : ''} required><span class="radio" aria-hidden="true"></span>${appTile(a.app, a.name)}
+<span class="text"><span>${esc(a.name)}</span>${where ? `<span class="small">${esc(where)}</span>` : ''}</span></label></div>`;
+  }).join('');
+  const perm = (text: string) => `<li>${CHECK_ICON}<span>${text}</span></li>`;
+  const workspace = several ? '' : ` in ${esc(opts.agents[0]!.workspace.name)}`;
+  // Without a port the code is shown to paste, so whoever started this gets it: say so before it is made.
+  const pasted = opts.params.port ? '' : '<p class="small" style="margin-top:6px">Continue only if you ran the command yourself. The code goes to the terminal that opened this page.</p>';
+  return runnerPage(c, 'Link a machine', `<div class="lead" style="margin-bottom:20px"><h1>Link a machine</h1>
+<p class="muted">Pick the agent that starts there${workspace}.</p>${pasted}</div>
+<form method="post" action="/oauth/runner">${hidden({ ...opts.params, csrf: opts.csrf })}
+<div class="choices" role="radiogroup" aria-label="Agent">${choices}</div>
+<h2 style="margin-top:22px">On that machine</h2>
+<ul class="perms">
+${perm('It starts Claude Code as you when the agent gets work, in the folder you ran the command in')}
+${perm('Your Claude Code settings decide what those sessions may do')}
+${perm('Helmspace sends it which task has news, never commands')}
+</ul>
+<div class="row" style="margin-top:24px"><button name="action" value="deny">Cancel</button><button class="primary" name="action" value="approve">Link</button></div>
+</form>${signedInFooter(opts.email, next)}`);
+}
+
+/** Signed in, but with no agent the runner can start. */
+export function runnerNoAgentPage(c: Context, email: string, next: string) {
+  return runnerPage(c, 'No agent to start', `<div class="lead"><h1>No agent to start</h1>
+<p class="muted">The runner starts a Claude agent you connected. Connect Claude to Helmspace first (in Claude, add Helmspace as a connector), then run the command again.</p></div>
+${signedInFooter(email, next)}`);
+}
+
+/** The browser is not on the runner's machine: the code to paste there. */
+export function runnerCodePage(c: Context, code: string, agent: string) {
+  return runnerPage(c, 'Paste the code', `<div class="lead" style="margin-bottom:18px"><h1>Paste this in the terminal</h1>
+<p class="muted">It links the machine to ${esc(agent)}. It works once, in the next 15 minutes.</p></div>
+<div class="code" aria-label="Code">${esc(code)}</div>
+<p class="small" style="margin-top:14px">Paste it only where you ran the command. Anyone you give it to could start ${esc(agent)} on their machine.</p>`);
+}
+
+/** Where the runner sends the browser once the machine is linked, and where a cancel ends. */
+export function runnerDonePage(c: Context, linked: boolean) {
+  return runnerPage(c, linked ? 'Linked' : 'Not linked', `<div class="lead"><h1>${linked ? 'This machine is linked' : 'Not linked'}</h1>
+<p class="muted">${linked ? 'Go back to the terminal: the runner is starting. You can close this tab.' : 'Nothing was linked. You can close this tab.'}</p></div>`);
 }

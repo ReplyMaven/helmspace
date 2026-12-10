@@ -12,3 +12,10 @@
 
 /s/*
   X-Robots-Tag: noindex, nofollow
+
+# The runner's fixed address and the file naming its current version: always asked again, so a deploy shows at once.
+/runner.tgz
+  Cache-Control: no-cache
+
+/runner.json
+  Cache-Control: no-cache

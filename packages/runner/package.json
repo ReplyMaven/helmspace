@@ -11,11 +11,13 @@
   },
   "type": "module",
   "bin": {
-    "helmspace-runner": "runner.mjs"
+    "helmspace-runner": "launcher.mjs"
   },
   "files": [
+    "launcher.mjs",
     "runner.mjs",
     "lib.mjs",
+    "build.json",
     "README.md"
   ],
   "engines": {

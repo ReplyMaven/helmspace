@@ -53,6 +53,9 @@ button,input{font:inherit;color:inherit}
 .stage-run{display:inline-flex;align-items:center;gap:6px;color:#9BDCF7}
 .stage-when{margin-left:auto;color:#6E717A}
 .stage-float p{margin:10px 0 12px}
+.stage-term{width:min(440px,70%);padding:12px 16px 14px;background:rgba(14,15,18,.97)}
+.stage-term pre{margin:10px 0 0;font:12px/1.7 'JetBrains Mono',ui-monospace,monospace;color:#C3C6CC;white-space:pre-wrap;word-break:break-word}
+.stage-term .t-dim{color:#6E717A}
 .stage-reply{height:32px;display:flex;align-items:center;padding:0 10px;border:1px solid #23252A;border-radius:8px;background:#0F1013;color:#6E717A;font-size:12px}
 @keyframes stage-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.stage-float{animation:none}}
@@ -94,7 +97,7 @@ footer{margin-top:20px;display:flex;justify-content:space-between;align-items:ce
 .choices{border-radius:10px;overflow:hidden;background:#111215}
 .choice{display:block;border-bottom:1px solid #17181B}
 .choice:last-child{border-bottom:0}
-.choice:has(input[name=assignee]:checked){background:#15161A}
+.choice:has(input[name=assignee]:checked),.choice:has(input[name=agent]:checked){background:#15161A}
 .pick{display:flex;align-items:center;gap:14px;min-height:58px;padding:8px 16px;cursor:pointer}
 .pick:hover{background:#111215}
 .pick .text{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -126,6 +129,7 @@ ul.perms li>svg{flex:none;margin-top:2px;color:#858993}
 .box svg{opacity:0}
 input:checked+.box{background:#ECEDEF;border-color:#ECEDEF}
 input:checked+.box svg{opacity:1}
+.code{padding:14px 16px;border-radius:10px;background:#111215;font:14px/1.4 'JetBrains Mono',ui-monospace,monospace;color:#ECEDEF;word-break:break-all;user-select:all}
 .notice{display:flex;gap:12px;align-items:flex-start}
 .notice .tile{width:30px;height:30px;background:transparent;border:1px solid #3A1F22;color:#F7A1A4}
 `;

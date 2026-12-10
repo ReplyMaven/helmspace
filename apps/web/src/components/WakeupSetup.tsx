@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, wsPath, type Agent } from '../api';
-import { keys, useAgents, useWs } from '../data';
+import { keys, runnerOutdated, useAgents, useRunnerVersion, useWs } from '../data';
 import { APP_NAMES, errorMessage, webUrl, when } from '../lib';
 import { CopyField } from './CopyField';
 import { I, Icon, RunningIcon } from './icons';
@@ -243,65 +243,38 @@ export function WakeupPanel({ agent, connected, onSkip, onDone, doneLabel, skipL
 /** Apps whose agents can start on their person's own machine: the runner starts Claude Code there. */
 export const MACHINE_APPS = new Set(['claude']);
 
-/** The runner is handed out by this server, under a name that changes with each version of it. */
-const runnerCommand = (mcpUrl: string, code: string) => `npx -y ${window.location.origin}/${import.meta.env.VITE_RUNNER_TGZ} ${mcpUrl} ${code}`;
+/**
+ * The command that starts the runner: the same on every machine and for every agent, and it never changes. It runs the
+ * version this server hands out when it starts; the page it opens in the browser picks the agent.
+ */
+export const runnerCommand = () => `npx -y ${window.location.origin}/runner.tgz`;
 
 /**
- * Starts an agent on a machine its person runs: one command there, with a one-time code. The panel waits for the
- * machine to connect, then for the test session it starts to reach Helmspace. An agent that already starts on a
- * machine opens on that machine's state.
+ * Starts an agent on a machine its person runs: one command there, then the agent is picked in the page it opens. The
+ * panel waits for the machine to connect, then for the test session it starts to reach Helmspace. An agent that
+ * already starts on a machine opens on that machine's state.
  */
-/** The command's one-time code per agent, kept while this page is open: looking at the other way to start it and coming back must not break a command already copied. */
-const pairings = new Map<string, { code: string; expiresAt: number; at: number }>();
-const PAIR_TTL = 15 * 60_000;
-/** A code is used up once a machine connects with it, and when the machine is turned off. */
-export const forgetPairing = (agentId: string) => { pairings.delete(agentId); };
-
 export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, cancelLabel = 'Cancel', title, onCloud }: {
   agent: Agent; connected?: boolean; onCancel: () => void; onDone: () => void; doneLabel: string; cancelLabel?: string; title?: string;
   /** Offers the other way to start it: in its app's cloud. */
   onCloud?: () => void;
 }) {
-  const { ws, info } = useWs();
+  const { ws } = useWs();
   const name = agent.display_name;
   // A machine that connects after this opened is the one being set up; one from before is shown as it stands.
   const before = useRef(agent.runner?.connectedAt ?? 0);
   const [moving, setMoving] = useState(!agent.runner);
-  const [pairing, setPairing] = useState<{ code: string; expiresAt: number } | null>(null);
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
+  const current = useRunnerVersion().data;
   const agents = useAgents(ws, { staleTime: 2_000, refetchInterval: 2_500 });
   const live = (agents.data?.find((a) => a.id === agent.id) ?? agent).runner ?? null;
   const fresh = !!live && live.connectedAt > before.current;
   // Also when the machine it was on is gone (turned off from elsewhere while this is open).
   const setup = !live || (moving && !fresh);
 
-  // The command carries a one-time code: made when the steps show, and again when it runs out.
-  useEffect(() => {
-    if (!setup) return;
-    let stale = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    setError('');
-    const kept = pairings.get(agent.id);
-    // Still good: not about to run out, and no machine has connected since it was made (that would have used it).
-    // Its age is counted on this computer's clock from when it arrived, so a clock that is off changes nothing.
-    const good = kept && Date.now() - kept.at < PAIR_TTL - 2 * 60_000 && before.current < kept.expiresAt - PAIR_TTL;
-    (good ? Promise.resolve(kept) : api.post<{ code: string; expiresAt: number }>(wsPath(ws, `/agents/${agent.id}/runner`), {}).then((p) => ({ ...p, at: Date.now() })))
-      .then((p) => {
-        pairings.set(agent.id, p);
-        if (stale) return;
-        setPairing(p);
-        timer = setTimeout(() => { pairings.delete(agent.id); setAttempt((n) => n + 1); }, Math.max(30_000, PAIR_TTL - 30_000 - (Date.now() - p.at)));
-      })
-      .catch((e) => { if (!stale) { setPairing(null); setError(errorMessage(e)); } });
-    return () => { stale = true; clearTimeout(timer); };
-  }, [setup, ws, agent.id, attempt]);
-
-  useEffect(() => { if (fresh) forgetPairing(agent.id); }, [fresh, agent.id]);
-
   if (!setup && live) {
     const started = !!live.testStartedAt || !!live.testedAt;
     const failed = !live.testedAt && !!live.lastError;
+    const outdated = runnerOutdated(live, current);
     return (
       <>
         <WakeHead name={name} connected={connected} title={`${name} starts on ${live.machine} when it gets work`} />
@@ -324,12 +297,18 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
           )}
         </div>
         {failed
-          ? <ErrorText>The test session didn’t work: {live.lastError!.replace(/[.\s]+$/, '')}. Fix it on {live.machine}, then run the same command there again.</ErrorText>
+          ? <ErrorText>The test session didn’t work: {live.lastError!.replace(/[.\s]+$/, '')}. Fix it on {live.machine}, then run the command there again.</ErrorText>
           : live.lastError
             ? <ErrorText>The last session on {live.machine} didn’t work: {live.lastError.replace(/[.\s]+$/, '')}. Run claude there to see what it needs.</ErrorText>
-            : <p className="muted wk-note">Keep the command running to keep {live.machine} online.</p>}
+            : !outdated && <p className="muted wk-note">Keep the command running to keep {live.machine} online.</p>}
+        {outdated && (
+          <div className="wk-update">
+            <span>A newer runner is out. On {live.machine}, stop the runner (Ctrl-C) and run this in the same folder:</span>
+            <CopyField text={runnerCommand()} label="Command to run" />
+          </div>
+        )}
         <div className="wk-foot">
-          <Button variant="ghost" className="wk-skip" onClick={() => { before.current = live.connectedAt; pairings.delete(agent.id); setPairing(null); setMoving(true); }}>Use another machine</Button>
+          <Button variant="ghost" className="wk-skip" onClick={() => { before.current = live.connectedAt; setMoving(true); }}>Use another machine</Button>
           <Button variant="primary" size="lg" onClick={onDone} data-autofocus>{doneLabel}</Button>
         </div>
       </>
@@ -348,9 +327,12 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
           <span className="wk-num" aria-hidden="true">2</span>
           <div className="wk-body">
             <span>Run this there, and keep it running.</span>
-            {pairing && <CopyField key={pairing.code} text={runnerCommand(info.mcpUrl, pairing.code)} label="Command to run" />}
-            {error && <ErrorText>{error} <Button variant="link" onClick={() => setAttempt((n) => n + 1)}>Try again</Button></ErrorText>}
+            <CopyField text={runnerCommand()} label="Command to run" />
           </div>
+        </li>
+        <li className="wk-step">
+          <span className="wk-num" aria-hidden="true">3</span>
+          <div className="wk-body"><span>In the page it opens, pick {name}. Over SSH, it prints a link to open here instead.</span></div>
         </li>
       </ol>
       <p className="muted wk-note">
@@ -358,9 +340,7 @@ export function MachinePanel({ agent, connected, onCancel, onDone, doneLabel, ca
         {agent.wakeup ? ' Its wake-up link is turned off when the machine connects.' : ''}
       </p>
       <div className="wk-foot">
-        {pairing
-          ? <span className="wk-status" role="status"><RunningIcon small /><span>Waiting for a machine to connect…</span></span>
-          : <span />}
+        <span className="wk-status" role="status"><RunningIcon small /><span>Waiting for a machine to connect…</span></span>
         <span className="wk-acts">
           {onCloud && <Button variant="link" onClick={onCloud}>Start it in Claude’s cloud instead</Button>}
           <Button variant="ghost" onClick={onCancel}>{cancelLabel}</Button>
