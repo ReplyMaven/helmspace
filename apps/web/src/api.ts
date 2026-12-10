@@ -117,7 +117,11 @@ export interface AgentRunner {
   testStartedAt: number | null; testedAt: number | null; waiting: boolean; lastError: string | null; failedSince: number | null;
   /** The runner version the machine runs, or null for a runner from before versions were sent. */
   version: string | null;
+  /** What the sessions it starts may do there. */
+  accessLevel: AccessLevel;
 }
+/** What a machine's sessions may do there: each harness maps the level to its own checks. */
+export type AccessLevel = 'auto' | 'edit' | 'read';
 export interface AgentWakeup {
   kind: 'claude_routine' | 'webhook'; host: string; lastSentAt: number | null; lastSessionUrl: string | null; checkedInAt: number | null;
   waiting: boolean; lastError: string | null; failedSince: number | null;

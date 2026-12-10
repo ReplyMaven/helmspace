@@ -14,8 +14,8 @@ async function setup() {
   const link = (agentId = claude.agentId, session = base.owner, opts: Parameters<typeof runnerLink>[2] = {}) => runnerLink(session, agentId, opts);
   const poll = (token: string, body: Record<string, unknown> = {}) => call(`/mcp/${base.ws}/runner/poll`, { token, body });
   /** Claude's machine, linked and signed in. */
-  const machine = async (name = 'macbook-pro') => {
-    const l = await link();
+  const machine = async (name = 'macbook-pro', access?: string) => {
+    const l = await link(claude.agentId, base.owner, access ? { access } : {});
     expect(l.status, l.text).toBe(303);
     const p = await runnerPair(l.code!, l.verifier, name);
     expect(p.status, JSON.stringify(p.json)).toBe(200);
@@ -172,7 +172,7 @@ describe('starting an agent on your own machine', () => {
     await s.assign('Before the machine');
     const m = await s.machine();
     // What was already in the inbox is not started.
-    expect((await s.poll(m.access_token)).json).toEqual({ items: [], through: expect.any(Number) });
+    expect((await s.poll(m.access_token)).json).toEqual({ items: [], through: expect.any(Number), accessLevel: 'auto' });
 
     const task = await s.assign('Draft the launch post');
     expect((await s.agentRow()).runner.waiting).toBe(true);
@@ -217,6 +217,51 @@ describe('starting an agent on your own machine', () => {
     advance(MINUTE);
     await s.poll(m.access_token, { test: 'ok', started: true });
     expect((await s.agentRow()).runner).toMatchObject({ testedAt: T0 + MINUTE, lastStartedAt: T0 + MINUTE, lastError: null, failedSince: null });
+  });
+
+  it('asks what its sessions may do: Auto unless the person picks less, and the runner hears it on every answer', async () => {
+    const s = await setup();
+    const l = await s.link();
+    expect(l.page.html).toContain('What it may do there');
+    expect(l.page.html).toMatch(/name="access" value="auto" checked/);
+    for (const level of ['Auto', 'Edit files', 'Read only']) expect(l.page.html).toContain(`<span>${level}</span>`);
+    const m = await runnerPair(l.code!, l.verifier);
+    expect((await s.agentRow()).runner.accessLevel).toBe('auto');
+    expect((await s.poll(m.json.access_token)).json).toMatchObject({ items: [], accessLevel: 'auto' });
+    const read = await s.machine('build-server', 'read');
+    expect((await s.agentRow()).runner).toMatchObject({ machine: 'build-server', accessLevel: 'read' });
+    expect((await s.poll(read.access_token)).json.accessLevel).toBe('read');
+    // Nothing past the levels: no level turns the machine's checks off.
+    const full = await s.link(s.claude.agentId, s.owner, { access: 'full' });
+    expect(full.status).toBe(400);
+    expect(full.code).toBeNull();
+  });
+
+  it('keeps the linked machine\'s level until the machine a new link was made for links', async () => {
+    const s = await setup();
+    const m = await s.machine();
+    const l = await s.link(s.claude.agentId, s.owner, { access: 'read' });
+    expect((await s.agentRow()).runner.accessLevel).toBe('auto');
+    expect((await s.poll(m.access_token)).json.accessLevel).toBe('auto');
+    expect((await runnerPair(l.code!, l.verifier, 'build-server')).status).toBe(200);
+    expect((await s.agentRow()).runner).toMatchObject({ machine: 'build-server', accessLevel: 'read' });
+  });
+
+  it('changes what its sessions may do from Settings: only its person, to a level, while a machine is linked', async () => {
+    const s = await setup();
+    const path = `/api/w/${s.ws}/agents/${s.claude.agentId}/runner`;
+    expect((await call(path, { method: 'PATCH', token: s.owner, body: { accessLevel: 'edit' } })).status).toBe(404);
+    const m = await s.machine();
+    await ok(path, { method: 'PATCH', token: s.owner, body: { accessLevel: 'edit' } });
+    expect((await s.agentRow()).runner.accessLevel).toBe('edit');
+    expect((await s.poll(m.access_token)).json.accessLevel).toBe('edit');
+    for (const accessLevel of ['full', 'bypassPermissions', null]) {
+      expect((await call(path, { method: 'PATCH', token: s.owner, body: { accessLevel } })).status).toBe(400);
+    }
+    await invite(s.ws, s.owner, 'maya@acme.test');
+    const maya = await signIn('maya@acme.test');
+    expect((await call(path, { method: 'PATCH', token: maya, body: { accessLevel: 'auto' } })).status).toBe(403);
+    expect((await s.agentRow()).runner.accessLevel).toBe('edit');
   });
 
   it('does not count asking for work as the agent being active', async () => {

@@ -1,6 +1,6 @@
 import { firstLetter, markColor } from '@helmspace/core/marks';
 import type { Context } from 'hono';
-import { escapeHtml as esc, oauth } from '@helmspace/core';
+import { escapeHtml as esc, oauth, runners } from '@helmspace/core';
 import type { CoreEnv } from '../session';
 import { appTile, brandMark, CONNECT_ASIDE, consentAside, runnerAside } from './aside';
 import { STYLE } from './styles';
@@ -167,7 +167,14 @@ function runnerPage(c: Context, title: string, body: string, status = 200) {
   return page(c, title, body, status, runnerAside(new URL(c.req.url).host));
 }
 
-/** The runner asked which agent to start: the person's own Claude agents, in every workspace they are in. */
+/** What each access level lets a machine's sessions do, as the link page says it. */
+const ACCESS_COPY: Record<runners.AccessLevel, { label: string; text: string }> = {
+  auto: { label: 'Auto', text: 'Edits files and runs commands on its own, and asks you on the task before anything risky.' },
+  edit: { label: 'Edit files', text: 'Edits files in that folder, and asks you on the task before running commands.' },
+  read: { label: 'Read only', text: 'Reads files and works in Helmspace, and asks you on the task before any change.' },
+};
+
+/** The runner asked which agent to start: the person's own agents it can start, in every workspace they are in. */
 export function runnerLinkPage(c: Context, opts: {
   agents: { id: string; name: string; app: string; machine: string | null; workspace: { slug: string; name: string } }[];
   params: Record<string, string | undefined>; csrf: string; email: string;
@@ -179,6 +186,10 @@ export function runnerLinkPage(c: Context, opts: {
     return `<div class="choice"><label class="pick"><input class="sr" type="radio" name="agent" value="${esc(a.id)}"${i === 0 ? ' checked' : ''} required><span class="radio" aria-hidden="true"></span>${appTile(a.app, a.name)}
 <span class="text"><span>${esc(a.name)}</span>${where ? `<span class="small">${esc(where)}</span>` : ''}</span></label></div>`;
   }).join('');
+  const levels = runners.ACCESS_LEVELS.map((level) => `<div class="choice"><label class="pick"><input class="sr" type="radio" name="access" value="${level}"${level === runners.DEFAULT_ACCESS ? ' checked' : ''} required><span class="radio" aria-hidden="true"></span>
+<span class="text"><span>${ACCESS_COPY[level].label}</span><span class="small">${ACCESS_COPY[level].text}</span></span></label></div>`).join('');
+  const harnesses = [...new Set(opts.agents.map((a) => runners.RUNNER_HARNESSES[a.app]).filter(Boolean))];
+  const harness = harnesses.length === 1 ? esc(harnesses[0]!) : null;
   const perm = (text: string) => `<li>${CHECK_ICON}<span>${text}</span></li>`;
   const workspace = several ? '' : ` in ${esc(opts.agents[0]!.workspace.name)}`;
   // Without a port the code is shown to paste, so whoever started this gets it: say so before it is made.
@@ -187,10 +198,13 @@ export function runnerLinkPage(c: Context, opts: {
 <p class="muted">Pick the agent that starts there${workspace}.</p>${pasted}</div>
 <form method="post" action="/oauth/runner">${hidden({ ...opts.params, csrf: opts.csrf })}
 <div class="choices" role="radiogroup" aria-label="Agent">${choices}</div>
+<h2 style="margin-top:22px">What it may do there</h2>
+<div class="choices" role="radiogroup" aria-label="What it may do there">${levels}</div>
+<p class="small" style="margin-top:8px">You can change this in Settings › Agents.</p>
 <h2 style="margin-top:22px">On that machine</h2>
 <ul class="perms">
-${perm('It starts Claude Code as you when the agent gets work, in the folder you ran the command in')}
-${perm('Your Claude Code settings decide what those sessions may do')}
+${perm(`It starts ${harness ?? 'the agent’s app'} as you when the agent gets work, in the folder you ran the command in`)}
+${perm(harness ? `Your ${harness} settings still apply: what they deny stays denied` : 'That app’s own settings still apply: what they deny stays denied')}
 ${perm('Helmspace sends it which task has news, never commands')}
 </ul>
 <div class="row" style="margin-top:24px"><button name="action" value="deny">Cancel</button><button class="primary" name="action" value="approve">Link</button></div>

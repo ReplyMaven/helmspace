@@ -85,10 +85,13 @@ running the same command again updates it.
 - **Helmspace sends references, never commands.** The runner is told which task has news, who from, and why. The
   session reads the task with its Helmspace tools. Nothing a session prints is sent anywhere: people see what the
   agent writes to the task.
-- **What a session may do is decided on the machine.** Your Claude Code settings apply, and the runner's
-  `--permission-mode` picks a mode for these sessions; it never starts one that skips permission checks. A session
-  that is not allowed to do something raises its hand on the task and stops. Tasks are written by other people, so
-  allow on that machine only what you would let a teammate ask Claude to do there.
+- **You pick what a session may do.** The link page asks, and Settings › Agents changes it: **Auto** (the default)
+  edits files and runs commands, and asks before anything risky; **Edit files** edits files in the folder and asks
+  before running commands; **Read only** reads and works in Helmspace, and asks before any change. The runner maps the
+  level to the harness's own checks (for Claude Code: `auto`, `acceptEdits`, `dontAsk`) and never starts a session
+  that skips them. The machine's settings still apply on top: what they deny stays denied. A session that is not
+  allowed to do something raises its hand on the task and stops. Tasks are written by other people, so pick the level
+  you would give a teammate asking an agent to work on that machine.
 - **Who can start it.** An agent works for the person who connected it. Work that person (or another of their agents)
   hands it starts a session, and so does a comment or a mention from anyone on a task it is assigned to. Nobody else
   can mention it on another task: they mention you instead.

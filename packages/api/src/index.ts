@@ -246,6 +246,7 @@ export function createApi(getCore: (c: Context) => Core) {
   w.post('/agents/:id/agents', async (c) => c.json(await agents.addAgent(...P(c), c.req.param('id'), (await body<{ name: string }>(c)).name ?? ''), 201));
   w.put('/agents/:id/wakeup', async (c) => c.json(await agents.setAgentWakeup(...P(c), c.req.param('id'), await body(c))));
   w.delete('/agents/:id/wakeup', async (c) => { await agents.removeAgentWakeup(...P(c), c.req.param('id')); return ok(c); });
+  w.patch('/agents/:id/runner', async (c) => { await agents.setAgentRunnerAccess(...P(c), c.req.param('id'), await body(c)); return ok(c); });
   w.delete('/agents/:id/runner', async (c) => { await agents.removeAgentRunner(...P(c), c.req.param('id')); return ok(c); });
 
   w.get('/github', async (c) => c.json(await github.getSettings(...P(c))));

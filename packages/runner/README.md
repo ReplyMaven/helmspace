@@ -25,9 +25,17 @@ running. The same command starts it again later, and it never changes: Settings 
 - **The session is yours.** It runs your `claude`, with your sign-in, settings, permissions, skills, plugins and
   memory, in the folder you started the runner in. One session per task: news on a task resumes that session
   (`claude --resume <id>` opens it yourself).
-- **What a session may do is decided on the machine.** Your Claude Code settings apply. `--permission-mode` picks a
-  mode for these sessions; the runner never starts one that skips permission checks. A session that is not allowed to
-  do something raises its hand on the task and stops, and you decide on the machine whether to allow it.
+- **You pick what a session may do.** The link page asks, and Settings › Agents changes it:
+
+  | Level | What the session does on its own | Claude Code mode |
+  | --- | --- | --- |
+  | Auto (default) | Edits files and runs commands; asks before anything risky | `auto` |
+  | Edit files | Edits files in the folder; asks before running commands | `acceptEdits` |
+  | Read only | Reads files and works in Helmspace; asks before any change | `dontAsk` |
+
+  Each harness maps the level to its own checks, and no level turns them off. Your Claude Code settings still apply on
+  top: what they deny stays denied. A session that is not allowed to do something raises its hand on the task and
+  stops. A new level applies from the next session; one already running keeps its own.
 - **Nothing a session prints is sent anywhere.** People see what the agent writes to the task.
 - **It updates when it starts.** `runner.tgz` is a small launcher: each start, it runs the version your Helmspace
   hands out then. A runner that is running keeps its version; when a newer one is out it says so once, and Settings
@@ -36,8 +44,6 @@ running. The same command starts it again later, and it never changes: Settings 
 ## Options
 
 ```
---permission-mode <mode>  One of Claude Code's modes, such as acceptEdits, plan, dontAsk or auto. Left out, your
-                          Claude Code settings decide.
 --model <model>           The model for these sessions.
 --max-sessions <n>        How many tasks to work at once in this folder (default 1).
 --max-minutes <n>         Stop a session that runs longer than this (default 180).

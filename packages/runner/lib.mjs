@@ -48,6 +48,27 @@ export function testPrompt(agent) {
 }
 
 /**
+ * What a session may do, by the access level the agent's person picks in Helmspace, in each harness's own terms. No
+ * level turns the harness's checks off: work comes from a shared task list, written by other people. The machine's
+ * own settings still apply on top: what they deny stays denied.
+ */
+export const HARNESSES = {
+  claude: {
+    name: 'Claude Code',
+    levels: {
+      auto: ['--permission-mode', 'auto'],
+      edit: ['--permission-mode', 'acceptEdits'],
+      read: ['--permission-mode', 'dontAsk'],
+    },
+  },
+};
+
+export const ACCESS_LABELS = { auto: 'Auto', edit: 'Edit files', read: 'Read only' };
+
+/** The harness's flags for a level. One this runner does not know, or none, gets the strictest. */
+export const accessArgs = (harness, level) => (Object.hasOwn(harness.levels, level ?? '') ? harness.levels[level] : harness.levels.read);
+
+/**
  * Added to Claude Code's own system prompt for every session the runner starts: where the session is running, and
  * that the task is a record, not a chat. The MCP server's instructions carry the rest (what goes in a comment, a
  * status note, the description).
@@ -83,9 +104,9 @@ export const USAGE = `Usage: npx -y <your-helmspace>/runner.tgz [options]
 Run it in the folder Claude Code should work in. The first time, it opens Helmspace in your browser to link this
 folder to one of your agents. After that, the same command starts it again.
 
+What its sessions may do there is picked in Helmspace when you link it, and in Settings › Agents.
+
 Options:
-  --permission-mode <mode>  Claude Code's permission mode for these sessions, such as acceptEdits, plan, dontAsk
-                            or auto (claude --help lists them). Left out, your own Claude Code settings decide.
   --model <model>           The model for these sessions. Left out, your Claude Code default.
   --max-sessions <n>        How many tasks to work at once in this folder (default 1).
   --max-minutes <n>         Stop a session that runs longer than this (default 180).
@@ -114,7 +135,7 @@ export function serverOrigin(value) {
 /** Reads the command line. Throws an Error whose message is for the person. */
 export function parseArgs(argv) {
   const out = {
-    server: null, workspace: null, relink: false, permissionMode: null, model: null, maxSessions: 1, maxMinutes: 180, claude: 'claude',
+    server: null, workspace: null, relink: false, model: null, maxSessions: 1, maxMinutes: 180, claude: 'claude',
     signOut: false, help: false, version: false,
   };
   const rest = [...argv];
@@ -134,14 +155,6 @@ export function parseArgs(argv) {
       const slug = value(a).trim().toLowerCase();
       if (!/^[a-z0-9-]{1,64}$/.test(slug)) throw new Error('--workspace takes the workspace\'s short name, as in its address (/w/<name>).');
       out.workspace = slug;
-    } else if (a === '--permission-mode') {
-      const mode = value(a);
-      // What a session may do here is this machine's own decision, but never "anything, unasked": work arrives from
-      // a shared task list, written by other people.
-      if (mode === 'bypassPermissions') throw new Error('The runner does not start sessions that skip permission checks. Allow the tools you need in your Claude Code settings instead.');
-      // The modes are Claude Code's own and change between versions: it says so itself if this one is not among them.
-      if (!/^[A-Za-z]+$/.test(mode)) throw new Error('--permission-mode takes one of Claude Code\'s modes, such as acceptEdits or plan.');
-      out.permissionMode = mode;
     } else if (a === '--model') out.model = value(a);
     else if (a === '--claude') out.claude = value(a);
     else if (a === '--max-sessions') {

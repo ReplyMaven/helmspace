@@ -121,7 +121,7 @@ export interface AgentRunnersTable {
   pair_hash: string | null; pair_expires_at: number | null; pair_challenge: string | null; grant_id: string | null; machine: string | null;
   connected_at: number | null; last_seen_at: number | null; cursor: number; pending_since: number | null; last_work_at: number | null;
   last_started_at: number | null; test_started_at: number | null; tested_at: number | null; last_error: string | null; failed_since: number | null;
-  runner_version: string | null;
+  runner_version: string | null; access_level: 'auto' | 'edit' | 'read'; pair_access_level: 'auto' | 'edit' | 'read' | null;
 }
 export type GithubState = 'open' | 'draft' | 'merged' | 'closed' | 'unknown';
 export interface GithubConnectionsTable {

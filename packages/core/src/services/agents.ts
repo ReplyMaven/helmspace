@@ -5,7 +5,7 @@ import { conflict, forbidden, invalid, notFound } from '../errors';
 import { isAdmin, parseScopes, requireScope, requireUser, type Principal } from '../principal';
 import { uuid7 } from '../util';
 import { agentOwnerFor, ANY_OWNER } from './access';
-import { removeRunner, removeRunnerStatements, runnersFor } from './runners';
+import { accessLevelInput, removeRunner, removeRunnerStatements, runnersFor, setAccessLevel } from './runners';
 import { removeWakeup, setWakeup, wakeupsFor, type setWakeupInput } from './wakeups';
 
 /**
@@ -150,6 +150,13 @@ export async function removeAgentWakeup(core: Core, p: Principal, agentId: strin
 export async function removeAgentRunner(core: Core, p: Principal, agentId: string) {
   const a = await own(core, p, agentId);
   await removeRunner(core, a.id);
+}
+
+/** Changes what the sessions its machine starts may do there. */
+export async function setAgentRunnerAccess(core: Core, p: Principal, agentId: string, input: unknown) {
+  const a = await own(core, p, agentId);
+  const { accessLevel } = z.object({ accessLevel: accessLevelInput }).parse(input);
+  await setAccessLevel(core, a.id, accessLevel);
 }
 
 /**

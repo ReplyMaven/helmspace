@@ -99,6 +99,6 @@ Linked: Claude in Acme Marketing.
 Ready. Claude starts here when it gets work.
 <span class="t-dim">14:02</span> MKT-214 · assigned to you by Olivia · started</pre></div>`;
   return `<div class="stage"><div class="stage-copy"><h2 class="stage-headline">Start an agent on your own machine.</h2>
-<p class="stage-lede">When it gets work, the runner starts Claude Code there as you, with your settings and permissions. Helmspace sends it which task has news, never commands.</p></div>
+<p class="stage-lede">When it gets work, the runner starts Claude Code there as you, doing only what you allow it. Helmspace sends it which task has news, never commands.</p></div>
 ${stage({ workspace: 'Acme Marketing', agent: { app: 'claude', name: 'Claude' }, status: 'running', float })}</div>`;
 }
