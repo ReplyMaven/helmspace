@@ -7,14 +7,14 @@
   "main": "src/index.ts",
   "types": "src/index.ts",
   "dependencies": {
-    "@aws-sdk/credential-provider-node": "^3.972.100",
+    "@aws-sdk/credential-provider-node": "^3.972.101",
     "@helmspace/core": "workspace:*",
     "@helmspace/db": "workspace:*",
     "@helmspace/mail": "workspace:*",
     "aws4fetch": "^1.0.20",
     "better-sqlite3": "^13.2.0",
     "kysely": "^0.29.9",
-    "undici": "^8.14.0"
+    "undici": "^8.14.1"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
