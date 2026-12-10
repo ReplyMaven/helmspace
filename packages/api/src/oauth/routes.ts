@@ -1,10 +1,12 @@
 import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { ZodError } from 'zod';
-import { auth, HelmspaceError, oauth } from '@helmspace/core';
+import { auth, HelmspaceError, oauth, runners } from '@helmspace/core';
 import { parseJsonObject } from '../json';
 import { clientIp, currentUser, endSession, startSession, type CoreEnv } from '../session';
-import { authorizePath, codePage, consentPage, errorPage, NO_STORE, signInPage } from './pages';
+import {
+  authorizePath, codePage, consentPage, errorPage, NO_STORE, runnerCodePage, runnerDonePage, runnerLinkPage, runnerNoAgentPage, runnerPath, signInPage,
+} from './pages';
 
 /** Parameters of the authorization request, carried through the sign-in and consent forms. */
 const AUTH_PARAMS = ['client_id', 'redirect_uri', 'response_type', 'code_challenge', 'code_challenge_method', 'state', 'scope', 'resource'] as const;
@@ -13,8 +15,15 @@ function authParams(src: Record<string, string | undefined>): Record<string, str
   return Object.fromEntries(AUTH_PARAMS.map((k) => [k, src[k]]));
 }
 
-/** Only ever return to our own authorize page after signing in. */
-const safeNext = (next: string | undefined) => (next && next.startsWith('/oauth/authorize?') ? next : '/oauth/authorize');
+/** What the runner opens the link page with, carried through sign-in and the form. */
+const LINK_PARAMS = ['challenge', 'state', 'port'] as const;
+
+function linkParams(src: Record<string, string | undefined>): Record<string, string | undefined> {
+  return Object.fromEntries(LINK_PARAMS.map((k) => [k, src[k] || undefined]));
+}
+
+/** Only ever return to our own authorize or runner page after signing in. */
+const safeNext = (next: string | undefined) => (next && (next.startsWith('/oauth/authorize?') || next.startsWith('/oauth/runner?')) ? next : '/oauth/authorize');
 
 async function form(c: Context): Promise<Record<string, string | undefined>> {
   if ((c.req.header('Content-Type') ?? '').includes('application/json')) {
@@ -74,6 +83,33 @@ async function authorize(c: Context<CoreEnv>, params: Record<string, string | un
   }
 }
 
+/** Back to the runner on the person's own machine: the browser goes to 127.0.0.1, where only that runner listens. */
+const toRunner = (req: runners.LinkRequest, fields: Record<string, string>) =>
+  `http://127.0.0.1:${req.port}/callback?${new URLSearchParams({ ...fields, state: req.state })}`;
+
+/**
+ * The page the Helmspace runner opens to link its folder to an agent. The person picks one of their own Claude agents;
+ * the code made for it is bound to the runner's PKCE challenge, and goes back to the runner on 127.0.0.1 (or is shown,
+ * to paste there). Shared by GET (first visit) and POST (the form).
+ */
+async function runnerLink(c: Context<CoreEnv>, params: Record<string, string | undefined>, submitted?: Record<string, string | undefined>) {
+  const core = c.var.core;
+  const req = runners.parseLinkRequest(params);
+  const next = runnerPath(linkParams(params));
+  const signedIn = await currentUser(c);
+  if (!signedIn) return signInPage(c, next);
+  const { token, user } = signedIn;
+  if (!submitted) {
+    const agents = await runners.linkableAgents(core, user.id);
+    if (agents.length === 0) return runnerNoAgentPage(c, user.email, next);
+    return runnerLinkPage(c, { agents, params: linkParams(params), csrf: await runners.linkToken(core, token, req), email: user.email });
+  }
+  if (!(await runners.checkLinkToken(core, token, req, submitted.csrf))) return errorPage(c, 'This page expired. Run the command on your machine again.', 403);
+  if (submitted.action !== 'approve') return req.port ? c.redirect(toRunner(req, { error: 'cancelled' }), 303) : runnerDonePage(c, false);
+  const made = await runners.startPairing(core, user.id, submitted.agent ?? '', req);
+  return req.port ? c.redirect(toRunner(req, { code: made.code }), 303) : runnerCodePage(c, made.code, made.agent.name);
+}
+
 export function oauthRoutes() {
   const app = new Hono<CoreEnv>();
   const open = cors({ origin: '*', allowHeaders: ['Authorization', 'Content-Type', 'MCP-Protocol-Version'], allowMethods: ['GET', 'POST', 'OPTIONS'], maxAge: 86400 });
@@ -121,6 +157,13 @@ export function oauthRoutes() {
     const f = await form(c);
     return authorize(c, f, f);
   });
+
+  pages.get('/oauth/runner', (c) => runnerLink(c, c.req.query()));
+  pages.post('/oauth/runner', async (c) => {
+    const f = await form(c);
+    return runnerLink(c, f, f);
+  });
+  pages.get('/oauth/runner/done', (c) => runnerDonePage(c, c.req.query('linked') !== '0'));
 
   pages.post('/oauth/signin/code', async (c) => {
     const f = await form(c);

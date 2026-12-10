@@ -6,7 +6,7 @@ import { AssigneeGroup } from '../../components/Avatar';
 import { fileIcon, useFileLink, viewKind } from '../../components/FileViewer';
 import { Icon } from '../../components/icons';
 import { TaskLine } from '../../components/TaskLine';
-import { joinNames, ownerOf, unitLabel, type AssigneeUnit } from '../../lib';
+import { joinNames, ownedPrefix, unitLabel, type AssigneeUnit } from '../../lib';
 import { ListRow, RemoveButton, Section, Skel } from '../../ui';
 
 /*
@@ -81,7 +81,7 @@ export function AssigneeRow({ unit, me, note, onRemove }: {
 }) {
   const personName = unit.person && unit.personAssigned ? (unit.person.id === me ? 'You' : unit.person.name) : null;
   const agentNames = joinNames(unit.agents.map((a) => a.name));
-  const owner = unit.person && !unit.personAssigned ? ownerOf(unit.person, me) : null;
+  const owner = unit.person && !unit.personAssigned ? ownedPrefix(unit.person, unit.agents, me) : null;
   return (
     <div className="td-assignee reveal-host">
       <AssigneeGroup unit={unit} size={22} ring="var(--bg-side)" meId={me} />

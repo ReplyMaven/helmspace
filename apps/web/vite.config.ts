@@ -18,14 +18,13 @@ const ownOrigin = (req: any) => {
 };
 
 /**
- * The runner (packages/runner) is handed out by the server itself: packed into public/ under a name that carries its
- * hash, so the command Settings shows always fetches the version this server was built with.
+ * The runner (packages/runner) is handed out by the server itself, packed into public/: runner.tgz, the address the
+ * command names and that never changes, and runner-<version>.tgz with runner.json, which say which version is current.
  */
-const RUNNER = writeTo(join(import.meta.dirname, 'public')) as string;
+writeTo(join(import.meta.dirname, 'public'));
 
 export default defineConfig({
   plugins: [react()],
-  define: { 'import.meta.env.VITE_RUNNER_TGZ': JSON.stringify(RUNNER) },
   server: {
     port: 5173,
     proxy: Object.fromEntries(

@@ -4,8 +4,8 @@ import { AppTile, OwnedAgent } from '../../components/Avatar';
 import { HandIcon, I, Icon } from '../../components/icons';
 import { RowMenu } from '../../components/RowMenu';
 import { useShell } from '../../components/Shell';
-import { forgetPairing, MACHINE_APPS, WAKE_APPS, WakeupDialog } from '../../components/WakeupSetup';
-import { useAgents, useWs } from '../../data';
+import { MACHINE_APPS, WAKE_APPS, WakeupDialog } from '../../components/WakeupSetup';
+import { runnerOutdated, useAgents, useRunnerVersion, useWs } from '../../data';
 import { useInlineEdit, useQueryView, useWsAction } from '../../hooks';
 import { APP_NAMES, canConnectAgents, isAdmin, joinNames, webUrl, when } from '../../lib';
 import { Button, Card, CardEmpty, CardLoading, LinkButton, ListRow, LoadError, MenuItem, MenuSep, PageTitle, RowText, StatusDot, TextInput, useConfirm } from '../../ui';
@@ -31,13 +31,13 @@ function clock(ms: number): string {
     : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-interface WakeLine { text: string; warn: boolean; fix?: boolean; session?: string | null }
+interface WakeLine { text: string; warn: boolean; fix?: boolean; update?: boolean; session?: string | null }
 
 /**
  * Agents that start on their own: with a wake-up link (or a broken one), or because their app subscribed to MCP Events.
  * The rest get no line here; Settings offers the link for apps that can take one.
  */
-function wakeLine(agent: Agent): WakeLine | null {
+function wakeLine(agent: Agent, runner: string | null | undefined): WakeLine | null {
   const r = agent.runner;
   if (r) {
     const failing = r.failedSince ? `Sessions failing on ${r.machine} since ${clock(r.failedSince)}: ${r.lastError ?? 'Claude Code could not run'}` : null;
@@ -48,6 +48,7 @@ function wakeLine(agent: Agent): WakeLine | null {
       return r.waiting ? { text: `${r.machine} has been ${since} · work is waiting.`, warn: true, fix: true } : { text: `Starts on ${r.machine} when it gets work · ${since}`, warn: false };
     }
     if (failing) return { text: failing, warn: true, fix: true };
+    if (runnerOutdated(r, runner)) return { text: `Starts on ${r.machine} when it gets work · a newer runner is out`, warn: false, update: true };
     return { text: r.lastStartedAt ? `Starts on ${r.machine} when it gets work · last started ${when(r.lastStartedAt)}` : `Starts on ${r.machine} when it gets work`, warn: false };
   }
   const k = agent.wakeup;
@@ -130,7 +131,8 @@ function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | n
     selectOnFocus: true,
     ok: (next) => `Renamed to ${next}`,
   });
-  const wake = agent.status === 'active' ? wakeLine(agent) : null;
+  const runner = useRunnerVersion().data;
+  const wake = agent.status === 'active' ? wakeLine(agent, runner) : null;
   const canWake = own && agent.status === 'active' && WAKE_APPS.has(agent.app);
   // Claude and Grok Bot agents get the offer in the row; any agent that can take a link has it in the menu.
   const offerWake = canWake && !agent.wakeup && !agent.runner && !agent.watching && (agent.app === 'claude' || agent.app === 'grokbot');
@@ -142,6 +144,7 @@ function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | n
         {wake.text}
         {wake.session && <> · <LinkButton variant="link" href={wake.session}>Open session<Icon d={I.external} size={10} sw={1.6} /></LinkButton></>}
         {wake.fix && canWake && <> <Button variant="link" onClick={() => setSettingWake(true)}>Fix</Button></>}
+        {wake.update && canWake && <> <Button variant="link" onClick={() => setSettingWake(true)}>Update</Button></>}
       </span>
     </span>
   ) : offerWake ? <Button variant="link" onClick={() => setSettingWake(true)}>Start it when it gets work</Button> : undefined;
@@ -171,7 +174,6 @@ function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | n
                     <MenuItem label="Change where it starts…" onSelect={() => { close(); setSettingWake(true); }} />
                     <MenuItem label={`Stop starting it on ${agent.runner.machine}`} onSelect={() => {
                       close();
-                      forgetPairing(agent.id);
                       void run(() => api.del(wsPath(ws, `/agents/${agent.id}/runner`)), { ok: `${agent.display_name} no longer starts on ${agent.runner!.machine}`, settle: true });
                     }} />
                   </>

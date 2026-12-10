@@ -32,6 +32,23 @@ export const keys = {
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api.get<Me>('/api/me'), retry: false, staleTime: 60_000 });
 /** What this server shows a signed-out visitor at `/`: the product page (helmspace.sh) or sign-in. */
 export const useSite = () => useQuery({ queryKey: ['site'], queryFn: () => api.get<{ landing: boolean; publicUrl: string }>('/api/site'), staleTime: Infinity, retry: false });
+/**
+ * The runner version this server hands out: packages/runner/pack.mjs writes it next to the runner, at /runner.json.
+ * Null when it cannot tell (a server built without the runner).
+ */
+export const useRunnerVersion = () => useQuery({
+  queryKey: ['runner-version'],
+  queryFn: () => fetch('/runner.json', { cache: 'no-cache' }).then((r) => r.json()).then((j: { id?: unknown }) => (typeof j.id === 'string' ? j.id : null)).catch(() => null),
+  staleTime: 10 * 60_000,
+});
+
+/**
+ * Whether a machine's runner is older than the one this server hands out. Every runner since versions has sent one on
+ * its first poll, so a machine that has polled and sent none runs one from before.
+ */
+export const runnerOutdated = (r: { version: string | null; connectedAt: number; lastSeenAt: number | null }, current: string | null | undefined) =>
+  !!current && (r.version ? r.version !== current : (r.lastSeenAt ?? 0) > r.connectedAt);
+
 export const useSetup = () => useQuery({ queryKey: keys.setup, queryFn: () => api.get<{ needed: boolean }>('/api/setup'), staleTime: 60_000 });
 
 interface WorkspaceContext {

@@ -90,3 +90,15 @@ export function consentAside(appName: string, app: string, workspace: string) {
 <p class="stage-lede">It sees tasks and comments, takes the tasks it is given, and raises a hand when it needs someone. You can disconnect it any time in Settings › Agents.</p></div>
 ${stage({ workspace, agent, status: 'running', float })}</div>`;
 }
+
+/** Shown while linking a machine: the runner in its terminal, over Helmspace with the agent at work. */
+export function runnerAside(host: string) {
+  const float = `<div class="stage-float stage-term"><div class="stage-float-head"><b>~/code/acme</b><span class="stage-when">Terminal</span></div>
+<pre><span class="t-dim">$</span> npx -y ${esc(host)}/runner.tgz
+Linked: Claude in Acme Marketing.
+Ready. Claude starts here when it gets work.
+<span class="t-dim">14:02</span> MKT-214 · assigned to you by Olivia · started</pre></div>`;
+  return `<div class="stage"><div class="stage-copy"><h2 class="stage-headline">Start an agent on your own machine.</h2>
+<p class="stage-lede">When it gets work, the runner starts Claude Code there as you, with your settings and permissions. Helmspace sends it which task has news, never commands.</p></div>
+${stage({ workspace: 'Acme Marketing', agent: { app: 'claude', name: 'Claude' }, status: 'running', float })}</div>`;
+}

@@ -24,4 +24,6 @@ deploy/cloudflare/secrets.json
 
 # The packed runner, written at build time (packages/runner/pack.mjs)
 apps/web/public/runner-*.tgz
+apps/web/public/runner.tgz
+apps/web/public/runner.json
 packages/runner/dist/

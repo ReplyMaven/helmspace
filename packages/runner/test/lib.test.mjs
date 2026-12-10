@@ -1,31 +1,82 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { byTask, duration, oneLine, overLimit, parseArgs, systemPrompt, taskPrompt, testPrompt, why } from '../lib.mjs';
-import { pack } from '../pack.mjs';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+import {
+  byTask, choose, duration, linkPage, oneLine, overLimit, parseArgs, pkce, readCallback, readPastedCode, serverOrigin, systemPrompt, taskPrompt, testPrompt, why,
+} from '../lib.mjs';
+import { pack, versionOf, writeTo } from '../pack.mjs';
 
-test('reads the command copied from Helmspace', () => {
-  const a = parseArgs(['https://helm.acme.dev/mcp/acme/', 'hsp_code', '--permission-mode', 'acceptEdits', '--max-sessions', '2']);
-  assert.equal(a.link, 'https://helm.acme.dev/mcp/acme');
-  assert.equal(a.code, 'hsp_code');
+test('needs only the server: the launcher passes where npx got the runner from', () => {
+  const a = parseArgs(['--server', 'https://helm.acme.dev/', '--permission-mode', 'acceptEdits', '--max-sessions', '2', '--workspace', 'Acme']);
+  assert.equal(a.server, 'https://helm.acme.dev');
   assert.equal(a.permissionMode, 'acceptEdits');
   assert.equal(a.maxSessions, 2);
-  assert.equal(parseArgs(['http://localhost:8787/mcp/qa']).link, 'http://localhost:8787/mcp/qa');
+  assert.equal(a.workspace, 'acme');
+  assert.equal(a.relink, false);
+  assert.equal(parseArgs(['--server', 'http://localhost:8787', '--link']).relink, true);
+  assert.equal(parseArgs(['--version']).version, true);
+  assert.equal(parseArgs(['--help']).help, true);
+  assert.throws(() => parseArgs([]), /--server/);
 });
 
-test('refuses links that are not a Helmspace workspace, and plain http to anywhere but this machine', () => {
-  for (const bad of ['http://helm.acme.dev/mcp/acme', 'https://helm.acme.dev/', 'https://helm.acme.dev/mcp/acme/extra', 'https://u:p@helm.acme.dev/mcp/acme', 'https://helm.acme.dev/mcp/acme?x=1', 'nope']) {
-    assert.throws(() => parseArgs([bad]), /link/i, bad);
+test('refuses an address that is not a Helmspace origin, and plain http to anywhere but this machine', () => {
+  for (const bad of ['http://helm.acme.dev', 'https://helm.acme.dev/mcp/acme', 'https://u:p@helm.acme.dev', 'https://helm.acme.dev/?x=1', 'nope']) {
+    assert.throws(() => parseArgs(['--server', bad]), /address/i, bad);
   }
-  assert.throws(() => parseArgs([]), /Helmspace link/);
+  assert.equal(serverOrigin('http://127.0.0.1:8787/'), 'http://127.0.0.1:8787');
+  assert.equal(serverOrigin('http://app.localhost:5173'), 'http://app.localhost:5173');
+});
+
+test('tells someone running an old command that it needs no link or code now', () => {
+  assert.throws(() => parseArgs(['https://helm.acme.dev/mcp/acme', 'hsp_code', '--server', 'https://helm.acme.dev']), /no link or code/);
+  assert.throws(() => parseArgs(['--server', 'https://h.test', '--workspace', '../x']), /short name/);
 });
 
 test('never starts sessions that skip permission checks', () => {
-  assert.equal(parseArgs(['https://h.test/mcp/a', '--permission-mode', 'manual', '--max-minutes', '30']).maxMinutes, 30);
-  assert.throws(() => parseArgs(['https://h.test/mcp/a', '--permission-mode', '--x']), /needs a value/);
-  assert.throws(() => parseArgs(['https://h.test/mcp/a', '--max-minutes', '0']), /1 to 1440/);
-  assert.throws(() => parseArgs(['https://h.test/mcp/a', '--permission-mode', 'bypassPermissions']), /skip permission checks/);
-  assert.throws(() => parseArgs(['https://h.test/mcp/a', '--dangerously-skip-permissions']), /Unknown option/);
-  assert.throws(() => parseArgs(['https://h.test/mcp/a', '--permission-mode']), /needs a value/);
+  const s = ['--server', 'https://h.test'];
+  assert.equal(parseArgs([...s, '--permission-mode', 'manual', '--max-minutes', '30']).maxMinutes, 30);
+  assert.throws(() => parseArgs([...s, '--permission-mode', '--x']), /needs a value/);
+  assert.throws(() => parseArgs([...s, '--max-minutes', '0']), /1 to 1440/);
+  assert.throws(() => parseArgs([...s, '--permission-mode', 'bypassPermissions']), /skip permission checks/);
+  assert.throws(() => parseArgs([...s, '--dangerously-skip-permissions']), /Unknown option/);
+  assert.throws(() => parseArgs([...s, '--permission-mode']), /needs a value/);
+});
+
+test('links with PKCE: the page gets the challenge, and the code only comes back with this runner\'s state', () => {
+  const { verifier, challenge } = pkce();
+  assert.match(verifier, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(challenge, createHash('sha256').update(verifier).digest('base64url'));
+  const here = new URL(linkPage('https://h.test', { challenge, state: 'st-1', port: 51234 }));
+  assert.equal(`${here.origin}${here.pathname}`, 'https://h.test/oauth/runner');
+  assert.deepEqual(Object.fromEntries(here.searchParams), { challenge, state: 'st-1', port: '51234' });
+  assert.equal(new URL(linkPage('https://h.test', { challenge, state: 'st-1' })).searchParams.has('port'), false);
+
+  const code = 'hsp_abcdefghijklmnopqrstuvwxyz012345';
+  assert.deepEqual(readCallback(`/callback?code=${code}&state=st-1`, 'st-1'), { code });
+  assert.equal(readCallback(`/callback?code=${code}&state=other`, 'st-1'), null);
+  assert.equal(readCallback(`/favicon.ico?state=st-1`, 'st-1'), null);
+  assert.deepEqual(readCallback('/callback?error=cancelled&state=st-1', 'st-1'), { error: 'Linking was cancelled in the browser.', cancelled: true });
+  assert.deepEqual(readCallback('/callback?code=nope&state=st-1', 'st-1'), { error: 'The browser did not send a code.' });
+
+  assert.equal(readPastedCode(`  "${code}" `), code);
+  assert.equal(readPastedCode('hsp_short'), null);
+  assert.equal(readPastedCode('rm -rf /'), null);
+});
+
+test('starts the one sign-in this folder has, and asks which when it has several', () => {
+  const acme = { workspaceSlug: 'acme', agent: 'Claude' };
+  const beta = { workspaceSlug: 'beta', agent: 'Release bot' };
+  assert.deepEqual(choose([]), { link: true });
+  assert.deepEqual(choose([acme]), { state: acme });
+  assert.deepEqual(choose([acme], { relink: true }), { link: true });
+  assert.deepEqual(choose([{ ...acme, signedOut: true }]), { link: true });
+  assert.match(choose([acme, beta]).error, /acme \(Claude\), beta \(Release bot\).*--workspace/);
+  assert.deepEqual(choose([acme, beta], { workspace: 'beta' }), { state: beta });
+  assert.deepEqual(choose([acme], { workspace: 'beta' }), { link: true });
 });
 
 test('tells a session which task and why, and nothing a task says', () => {
@@ -67,10 +118,40 @@ test('says how long a session took', () => {
   assert.equal(duration(2 * 3_600_000 + 5 * 60_000), '2h 5m');
 });
 
-test('packs the same bytes every time, named by their hash', () => {
+test('packs the same bytes every time, named by their version, which the package carries', () => {
   const a = pack();
   const b = pack();
   assert.match(a.name, /^runner-[0-9a-f]{10}\.tgz$/);
+  assert.equal(a.name, `runner-${a.id}.tgz`);
   assert.equal(a.name, b.name);
   assert.ok(a.bytes.equals(b.bytes));
+  // The tarball holds the launcher (the command npx runs, executable), the runner, and build.json with the version.
+  const tar = gunzipSync(a.bytes);
+  const entries = [];
+  for (let at = 0; tar[at]; ) {
+    const name = tar.subarray(at, at + 100).toString('latin1').replace(/\0.*$/s, '');
+    const mode = parseInt(tar.subarray(at + 100, at + 108).toString('latin1'), 8);
+    const size = parseInt(tar.subarray(at + 124, at + 136).toString('latin1'), 8);
+    entries.push({ name, mode, body: tar.subarray(at + 512, at + 512 + size).toString('utf8') });
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  assert.deepEqual(entries.map((e) => e.name), ['package/package.json', 'package/launcher.mjs', 'package/runner.mjs', 'package/lib.mjs', 'package/README.md', 'package/build.json']);
+  assert.equal(entries[1].mode, 0o755);
+  assert.deepEqual(JSON.parse(entries.at(-1).body), { id: a.id });
+  assert.equal(JSON.parse(entries[0].body).bin['helmspace-runner'], 'launcher.mjs');
+  // The version changes with any file.
+  assert.notEqual(versionOf([['a', Buffer.from('1')]]), versionOf([['a', Buffer.from('2')]]));
+});
+
+test('writes the address that never changes, the versioned one, and which version is current', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'runner-pack-'));
+  try {
+    writeFileSync(join(dir, 'runner-0123456789.tgz'), 'an older version');
+    const id = writeTo(dir);
+    assert.deepEqual(readdirSync(dir).sort(), ['runner.json', `runner-${id}.tgz`, 'runner.tgz'].sort());
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'runner.json'), 'utf8')), { id, tarball: `runner-${id}.tgz` });
+    assert.ok(readFileSync(join(dir, 'runner.tgz')).equals(readFileSync(join(dir, `runner-${id}.tgz`))));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -74,6 +74,7 @@
 .wk-done-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 10px 0 14px; color: var(--text-2); font-size: var(--fs-md); }
 .wk-when { padding-right: 4px; color: var(--text-4); font-size: var(--fs-sm); }
 .wk-note { margin: 0; line-height: 1.55; }
+.wk-update { display: flex; flex-direction: column; gap: 8px; color: var(--text-2); line-height: 1.55; }
 @media (max-width: 720px) {
   .cn-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cn-split { grid-template-columns: minmax(0, 1fr); min-height: 0; }

@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { bootstrap, call, connectAgent, mcpClient, ok, signIn } from './helpers';
+import { bootstrap, call, connectAgent, mcpClient, ok, runnerLink, runnerPair, signIn } from './helpers';
 
 /** Olivia (owner) and Sam (member), each with their own agents. */
 async function team() {
@@ -50,8 +50,8 @@ describe('agents work for their person', () => {
     const { ws, owner, sam, samClaude, samFact } = await team();
     const agents = `/api/w/${ws}/agents`;
     // Sam's Claude starts on his machine and its app listens for events; his Grok Bot agent has a wake-up link.
-    const code = await ok(`${agents}/${samClaude.agentId}/runner`, { method: 'POST', token: sam, body: {} });
-    await ok(`/mcp/${ws}/runner/pair`, { body: { code: code.code, machine: 'sams-mac' } });
+    const link = await runnerLink(sam, samClaude.agentId);
+    expect((await runnerPair(link.code!, link.verifier, 'sams-mac')).status).toBe(200);
     const ids = (await env.DB.prepare('SELECT agents.workspace_id AS ws, agents.approved_by_user_id AS user FROM agents WHERE id = ?').bind(samClaude.agentId).first<{ ws: string; user: string }>())!;
     await env.DB.prepare("INSERT INTO event_subscriptions (id, workspace_id, agent_id, actor_id, name, url, secret, verified_at, expires_at) VALUES ('sub-1', ?, ?, ?, 'task.assigned', 'https://sam.example/hook', 'x', 0, ?)")
       .bind(ids.ws, samClaude.agentId, samClaude.actorId, Date.now() + 86_400_000).run();
@@ -67,12 +67,14 @@ describe('agents work for their person', () => {
     for (const [method, path, body] of [
       ['PATCH', one, { name: 'Renamed' }], ['POST', `${one}/agents`, { name: 'Another' }],
       ['PUT', `${one}/wakeup`, { url: 'https://bots.grok.test/hook', key: 'k' }], ['DELETE', `${one}/wakeup`, undefined],
-      ['POST', `${one}/runner`, {}], ['DELETE', `${one}/runner`, undefined],
+      ['DELETE', `${one}/runner`, undefined],
     ] as const) {
       const r = await call(path, { method, token: owner, body });
       expect(r.status, `${method} ${path}`).toBe(403);
     }
     expect(await row(sam)).toMatchObject({ display_name: 'Claude', runner: { machine: 'sams-mac' } });
+    // Nor link it to a machine of theirs.
+    expect((await runnerLink(owner, samClaude.agentId)).status).toBe(403);
 
     await ok(one, { method: 'DELETE', token: owner });
     expect(await row(sam)).toBeUndefined();

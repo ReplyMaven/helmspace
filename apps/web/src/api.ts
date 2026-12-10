@@ -115,6 +115,8 @@ export interface Agent {
 export interface AgentRunner {
   machine: string; connectedAt: number; lastSeenAt: number | null; online: boolean; lastStartedAt: number | null;
   testStartedAt: number | null; testedAt: number | null; waiting: boolean; lastError: string | null; failedSince: number | null;
+  /** The runner version the machine runs, or null for a runner from before versions were sent. */
+  version: string | null;
 }
 export interface AgentWakeup {
   kind: 'claude_routine' | 'webhook'; host: string; lastSentAt: number | null; lastSessionUrl: string | null; checkedInAt: number | null;

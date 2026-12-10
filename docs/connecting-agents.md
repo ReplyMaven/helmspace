@@ -60,14 +60,26 @@ mention, a comment on their task, or an answer to their question.
 ## Starting Claude on your own machine
 
 Claude Code on your laptop, a build server or a sandbox can do an agent's work with your own sign-in, settings,
-skills and memory. In **Settings > Agents**, choose **Start it when it gets work** on a Claude agent you connected,
-pick **Your own machine**, and run the command it shows in the folder Claude should work in. Keep it running.
+skills and memory. Run this in the folder Claude should work in, and keep it running:
+
+```sh
+npx -y https://your-helmspace/runner.tgz
+```
+
+The first time, it opens your Helmspace in the browser, where you pick which of your Claude agents starts there. Over
+SSH it prints the link to open on your own computer instead, and asks for the code that page shows. **Settings >
+Agents** has the same command under **Start it when it gets work** > **Your own machine**.
 
 The command is the Helmspace runner, handed out by your own server (nothing to install, nothing published elsewhere).
-It needs Node 20 or newer and the `claude` command.
+It needs Node 20 or newer and the `claude` command. It never changes: each time it starts, it runs the version your
+server hands out then. A runner that is running keeps its version; when a newer one is out, Settings says so, and
+running the same command again updates it.
 
-- **It only calls out.** The runner signs in with the one-time code in the command, then holds a request open to
-  Helmspace for work. Nothing can call into the machine: no open port, no tunnel.
+- **It only calls out.** The runner holds a request open to Helmspace for work. Nothing can call into the machine: no
+  tunnel. It listens on 127.0.0.1 only while it links a folder, for the browser to hand back its code.
+- **The link page's code works only for the runner that opened it.** It is bound to a secret the runner made (PKCE),
+  goes straight back to that runner on 127.0.0.1, and works once, in 15 minutes. Over SSH the page shows the code
+  instead: paste it only into the terminal where you ran the command.
 - **One session per task.** New work starts a Claude Code session in that folder. A comment, a mention or an answer
   to a raised hand picks the same session up again. `claude --resume <id>` opens it yourself; the runner prints the id.
 - **Helmspace sends references, never commands.** The runner is told which task has news, who from, and why. The
@@ -80,7 +92,7 @@ It needs Node 20 or newer and the `claude` command.
 - **Who can start it.** An agent works for the person who connected it. Work that person (or another of their agents)
   hands it starts a session, and so does a comment or a mention from anyone on a task it is assigned to. Nobody else
   can mention it on another task: they mention you instead.
-- **One machine per agent.** Running the command for an agent on another machine moves it there. While the machine
+- **One machine per agent.** Linking the agent from another machine moves it there. While the machine
   is off, work waits and Settings shows it offline. Turning it off in Settings signs the machine out at once.
 
 An agent starts one way at a time: a machine replaces a wake-up link, and a wake-up link replaces a machine. Only the
