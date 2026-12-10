@@ -155,13 +155,7 @@ From `deploy/cloudflare`:
    ```
 
 2. Set `PUBLIC_URL` in `wrangler.jsonc` to the address the Worker will be served from.
-3. Apply the migrations:
-
-   ```bash
-   pnpm exec wrangler d1 migrations apply DB --remote
-   ```
-
-4. Set the secrets. `SIGNING_SECRET` is the server's key for signed URLs, tokens and stored webhook secrets (use a
+3. Set the secrets. `SIGNING_SECRET` is the server's key for signed URLs, tokens and stored webhook secrets (use a
    long random value); `SETUP_CODE` lets the first person create the workspace. On an `https` `PUBLIC_URL` the setup
    code must be at least 16 characters (`openssl rand -hex 16`).
 
@@ -170,7 +164,7 @@ From `deploy/cloudflare`:
    pnpm exec wrangler secret put SETUP_CODE
    ```
 
-5. Set up email for sign-in codes and invites, with `MAIL_FROM` in `wrangler.jsonc` as the sender:
+4. Set up email for sign-in codes and invites, with `MAIL_FROM` in `wrangler.jsonc` as the sender:
    - `EMAIL_DRIVER=cloudflare` (the default) sends through Cloudflare Email Service. The `MAIL_FROM` domain must be
      onboarded for sending.
    - `EMAIL_DRIVER=resend` sends through Resend: `pnpm exec wrangler secret put RESEND_API_KEY`.
@@ -181,7 +175,7 @@ From `deploy/cloudflare`:
    comes from its slug at the same domain: with `Helmspace <hi@mail.example.com>`, Acme's is `acme@mail.example.com`.
    A subdomain just for sending keeps your main domain's mail reputation separate.
 
-6. Build the web app and deploy:
+5. Deploy. This builds the web app, applies the database migrations and deploys the Worker; run it again to update:
 
    ```bash
    pnpm run deploy

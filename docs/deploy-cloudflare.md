@@ -15,13 +15,7 @@ All commands run from `deploy/cloudflare`.
    ```
 
 2. Set `PUBLIC_URL` in `wrangler.jsonc` to the address the Worker will be served from.
-3. Apply the migrations:
-
-   ```bash
-   pnpm exec wrangler d1 migrations apply DB --remote
-   ```
-
-4. Set the secrets. `SIGNING_SECRET` signs links and codes and encrypts stored tokens (use `openssl rand -hex 32`;
+3. Set the secrets. `SIGNING_SECRET` signs links and codes and encrypts stored tokens (use `openssl rand -hex 32`;
    to change it later, see [rotating the signing secret](configuration.md#rotating-the-signing-secret));
    `SETUP_CODE` lets the first person create the workspace. On an `https` `PUBLIC_URL` the setup code must be at
    least 16 characters (`openssl rand -hex 16`).
@@ -31,7 +25,7 @@ All commands run from `deploy/cloudflare`.
    pnpm exec wrangler secret put SETUP_CODE
    ```
 
-5. Set up email ([Email](email.md)). Set `MAIL_FROM` in `wrangler.jsonc` (`vars`) to your sender, e.g.
+4. Set up email ([Email](email.md)). Set `MAIL_FROM` in `wrangler.jsonc` (`vars`) to your sender, e.g.
    `Helmspace <helmspace@notifications.example.com>`, and `EMAIL_DRIVER` to `cloudflare` (the default), `resend` or
    `ses`. With Cloudflare Email Service, the `MAIL_FROM` domain must be onboarded:
 
@@ -42,14 +36,14 @@ All commands run from `deploy/cloudflare`.
    With `ses`, set `SES_REGION` in `vars` (the Worker does not fall back to `AWS_REGION`) and the
    `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` secrets. With `resend`, set the `RESEND_API_KEY` secret.
 
-6. Build the web app and deploy:
+5. Deploy:
 
    ```bash
    pnpm run deploy
    ```
 
-   This builds the web app into `apps/web/dist`, which the Worker serves, then runs `wrangler deploy`. If you run
-   `wrangler deploy` yourself, run `pnpm build` from the repository root first.
+   This builds the web app into `apps/web/dist`, which the Worker serves, applies the database migrations, then runs
+   `wrangler deploy`. Run it again to update.
 
 Open `PUBLIC_URL` and create the first workspace with the setup code.
 
@@ -59,8 +53,7 @@ Open `PUBLIC_URL` and create the first workspace with the setup code.
   Worker. Recommended in production.
 - D1 keeps 30 days of point-in-time history: `wrangler d1 time-travel restore` rolls the database back.
 - Keep your production settings in a separate `wrangler.production.jsonc` (ignored by git): copy `wrangler.jsonc`
-  and change what you need. To deploy it, run `pnpm build` from the repository root, then
-  `pnpm exec wrangler deploy -c wrangler.production.jsonc` from `deploy/cloudflare`.
+  and change what you need. Deploy it with `pnpm run deploy -c wrangler.production.jsonc`.
 - Keep `assets.run_worker_first` as `wrangler.jsonc` has it, in a production config too. Besides the API, OAuth, MCP
   and file paths, it sends `/robots.txt`, `/sitemap.xml`, `/`, `/contact-sales` and `/s/*` (public share links) to
   the Worker. Without them, robots.txt and sitemap.xml fall through to the web app instead of the Worker's answers,

@@ -60,8 +60,8 @@ that window; `wrangler d1 export` takes a full SQL dump to keep.
    With plain `docker run`, pull or build the new image, then remove the container and start it again with the same
    settings and volume.
 
-The server applies new database migrations by itself when it starts. On Cloudflare, run
-`wrangler d1 migrations apply DB --remote` before `pnpm run deploy`.
+The server applies new database migrations by itself when it starts. On Cloudflare, `pnpm run deploy` applies them
+before it deploys.
 
 If the new version refuses to start because `SIGNING_SECRET` is shorter than 32 characters, replace it as in
 [Rotating the signing secret](configuration.md#rotating-the-signing-secret): nothing stored is lost.

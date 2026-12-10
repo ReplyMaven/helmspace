@@ -154,7 +154,7 @@ export function parseArgs(argv) {
       out.maxMinutes = n;
     } else if (a.startsWith('-')) throw new Error(`Unknown option ${a}.`);
     // The command used to carry a link and a setup code. It needs neither now: it links in the browser.
-    else throw new Error(`Unexpected "${oneLine(a, 60)}". The command needs no link or code now: run npx -y <your-helmspace>/runner.tgz.`);
+    else throw new Error(`Unexpected "${oneLine(a, 60)}". The command takes no link or code: npx -y <your-helmspace>/runner.tgz [options]`);
   }
   if (out.help || out.version) return out;
   if (!out.server) throw new Error('Give your Helmspace\'s address: --server https://your-helmspace');

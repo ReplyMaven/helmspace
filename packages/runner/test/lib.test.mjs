@@ -31,8 +31,8 @@ test('refuses an address that is not a Helmspace origin, and plain http to anywh
   assert.equal(serverOrigin('http://app.localhost:5173'), 'http://app.localhost:5173');
 });
 
-test('tells someone running an old command that it needs no link or code now', () => {
-  assert.throws(() => parseArgs(['https://helm.acme.dev/mcp/acme', 'hsp_code', '--server', 'https://helm.acme.dev']), /no link or code/);
+test('takes no link or code on the command line', () => {
+  assert.throws(() => parseArgs(['https://helm.acme.dev/mcp/acme', 'hsp_code', '--server', 'https://helm.acme.dev']), /takes no link or code/);
   assert.throws(() => parseArgs(['--server', 'https://h.test', '--workspace', '../x']), /short name/);
 });
 
