@@ -245,7 +245,8 @@
 }
 .td-placeholder { color: var(--text-4); }
 .td-assignee { display: flex; align-items: center; gap: 10px; min-height: 40px; }
-.td-assignee-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Two lines before it cuts: a person with two agents rarely fits on one. */
+.td-assignee-name { flex: 1 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
 .td-sub-note { font-size: var(--fs-sm); color: var(--text-4); white-space: nowrap; }
 .td-assignee-with { color: var(--text-4); }
 .td-sub-note.attention { color: var(--attention-text); }
