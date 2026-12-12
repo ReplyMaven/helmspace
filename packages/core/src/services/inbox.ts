@@ -141,8 +141,11 @@ export async function changesSince(core: Core, p: Principal, raw: z.input<typeof
   const input = changesInput.parse(raw);
   requireScope(p, 'tasks:read');
   const limit = input.limit ?? 200;
-  const rows = await core.k.selectFrom('activity_events').selectAll().where('workspace_id', '=', p.workspaceId).where('cursor', '>', input.since)
-    .orderBy('cursor', 'asc').limit(limit + 1).execute();
+  // One task's changes, when asked: a task the caller can't see is not found.
+  const task = input.taskId ? await core.task(p, input.taskId) : null;
+  let q = core.k.selectFrom('activity_events').selectAll().where('workspace_id', '=', p.workspaceId).where('cursor', '>', input.since);
+  if (task) q = q.where('task_id', '=', task.id);
+  const rows = await q.orderBy('cursor', 'asc').limit(limit + 1).execute();
   const page = rows.slice(0, limit);
   // The cursor still moves past them, but changes in private projects the caller is not in are left out.
   const hidden = await hiddenProjects(core, p);

@@ -55,6 +55,12 @@ describe('tasks', () => {
     expect(next.events.map((e: any) => e.type)).toEqual(['task_created']);
     expect(next.cursor).toBeGreaterThan(first.cursor);
     expect((await bot.mustTool('get_updates', { since: next.cursor })).events).toHaveLength(0);
+    // One task's changes only, not the workspace's history.
+    const two = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Two' } });
+    await ok(`/api/w/${ws}/tasks/${two.id}/comments`, { token: owner, body: { body: 'On two.' } });
+    const scoped = await bot.mustTool('get_updates', { taskId: two.ref });
+    expect(scoped.events.map((e: any) => [e.type, e.taskId])).toEqual([['task_created', two.id], ['commented', two.id]]);
+    expect((await bot.tool('get_updates', { taskId: 'MKT-999' })).isError).toBe(true);
   });
 
   it('comments, mentions and the activity thread', async () => {
