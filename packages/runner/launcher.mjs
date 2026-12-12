@@ -88,7 +88,8 @@ async function current(origin) {
 }
 
 const origin = server();
-const dir = (origin && !args.includes('--help') && !args.includes('-h') ? await current(origin) : null) ?? here;
+// For --help too: it describes the version that would run, not whichever copy npx kept.
+const dir = (origin ? await current(origin) : null) ?? here;
 const runner = join(dir, 'runner.mjs');
 process.argv = [process.argv[0], runner, ...args, ...(origin && !args.includes('--server') ? ['--server', origin] : [])];
 await import(pathToFileURL(runner).href);

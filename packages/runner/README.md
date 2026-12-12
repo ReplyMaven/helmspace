@@ -26,6 +26,8 @@ running. The same command starts it again later, and it never changes: Settings 
 - **The session is yours.** It runs your `claude`, with your sign-in, settings, permissions, skills, plugins and
   memory, in the folder you started the runner in. One session per task: news on a task resumes that session. The
   task shows where it started, and its … menu copies the resume command and the session's id for you.
+- **Every task starts right away.** Each task with work gets its own session as soon as it lands, alongside any
+  already running: one long task holds up no other. `--max-sessions` sets a limit.
 - **You pick what a session may do.** The link page asks, and Settings › Agents changes it:
 
   | Level | What the session does on its own | Claude Code mode |
@@ -58,7 +60,7 @@ running. The same command starts it again later, and it never changes: Settings 
 --model <model>           The model for these sessions.
 --show-in-harness         Also show its sessions in Claude Code itself. Left out, the switch in Helmspace decides.
 --no-show-in-harness      Never show them there, whatever Helmspace says.
---max-sessions <n>        How many tasks to work at once in this folder (default 1).
+--max-sessions <n>        Work at most this many tasks at once. Left out, every task with work starts right away.
 --max-minutes <n>         Stop a session that runs longer than this (default 180).
 --claude <path>           The Claude Code command (default: claude).
 --link                    Link this folder again, to the same agent or another one.

@@ -121,7 +121,7 @@ Options:
   --show-in-harness         Also show its sessions in Claude Code itself: background sessions, with Remote
                             Control. Left out, the switch in Helmspace decides.
   --no-show-in-harness      Never show them there, whatever Helmspace says.
-  --max-sessions <n>        How many tasks to work at once in this folder (default 1).
+  --max-sessions <n>        Work at most this many tasks at once. Left out, every task with work starts right away.
   --max-minutes <n>         Stop a session that runs longer than this (default 180).
   --claude <path>           The Claude Code command (default: claude).
   --link                    Link this folder again, to the same agent or another one.
@@ -162,7 +162,7 @@ const HARNESS_OWN = new Set([
 /** Reads the command line. Throws an Error whose message is for the person. */
 export function parseArgs(argv) {
   const out = {
-    server: null, workspace: null, relink: false, model: null, maxSessions: 1, maxMinutes: 180, claude: 'claude',
+    server: null, workspace: null, relink: false, model: null, maxSessions: null, maxMinutes: 180, claude: 'claude',
     signOut: false, help: false, version: false, showInHarness: null, harnessArgs: [],
   };
   const rest = [...argv];
@@ -194,7 +194,7 @@ export function parseArgs(argv) {
     else if (a === '--claude') out.claude = value(a);
     else if (a === '--max-sessions') {
       const n = Number(value(a));
-      if (!Number.isInteger(n) || n < 1 || n > 8) throw new Error('--max-sessions must be a number from 1 to 8.');
+      if (!Number.isInteger(n) || n < 1 || n > 64) throw new Error('--max-sessions must be a number from 1 to 64.');
       out.maxSessions = n;
     } else if (a === '--max-minutes') {
       const n = Number(value(a));

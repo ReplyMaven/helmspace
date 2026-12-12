@@ -783,7 +783,7 @@ const retries = new Map();
 function pump() {
   if (stopping || !ready || !heard) return;
   for (const items of byTask(state.queue)) {
-    if (running.size >= opts.maxSessions) return;
+    if (opts.maxSessions && running.size >= opts.maxSessions) return;
     const taskId = items[0].taskId;
     if (running.has(taskId) || (retries.get(taskId)?.at ?? 0) > Date.now()) continue;
     running.add(taskId);
