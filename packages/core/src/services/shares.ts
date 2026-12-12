@@ -203,7 +203,7 @@ export async function view(core: Core, token: string, ref: string | null, ctx: {
     core.k.selectFrom('task_labels').innerJoin('labels', 'labels.id', 'task_labels.label_id').select(['labels.name', 'labels.color']).where('task_labels.task_id', '=', task.id).execute(),
     core.k.selectFrom('tasks').selectAll().where('parent_task_id', '=', task.id).where('deleted_at', 'is', null).orderBy('sort_key').execute(),
     core.k.selectFrom('comments').selectAll().where('task_id', '=', task.id).where('deleted_at', 'is', null).orderBy('created_at', 'desc').limit(MAX_MESSAGES).execute(),
-    core.k.selectFrom('activity_events').select(['type', 'payload']).where('task_id', '=', task.id).where('type', 'in', ['review_requested', 'permission_asked']).execute(),
+    core.k.selectFrom('activity_events').select('payload').where('task_id', '=', task.id).where('type', '=', 'review_requested').execute(),
     core.k.selectFrom('attachments').selectAll().where('task_id', '=', task.id).where('status', '=', 'ready').where('deleted_at', 'is', null).orderBy('created_at').execute(),
   ]);
   const actor = (id: string) => (actors.has(id) ? publicActor(actors.get(id)!) : null);
@@ -216,14 +216,11 @@ export async function view(core: Core, token: string, ref: string | null, ctx: {
     ? await core.k.selectFrom('tasks').selectAll().where('id', '=', task.parent_task_id).executeTakeFirst()
     : undefined;
   const parentAssignees = parent ? await assigneesOf(core, [parent.id]) : new Map<string, string[]>();
-  const commentOf = (h: (typeof hands)[number]) => parseJson<{ commentId?: string }>(h.payload, {}).commentId;
-  const handIds = new Set(hands.filter((h) => h.type === 'review_requested').map(commentOf));
-  // A session's question names a file or a command on someone's machine: it stays in the workspace.
-  const questionIds = new Set(hands.filter((h) => h.type === 'permission_asked').map(commentOf));
+  const handIds = new Set(hands.map((h) => parseJson<{ commentId?: string }>(h.payload, {}).commentId));
   const fileView = async (a: (typeof files)[number]): Promise<PublicFile> => ({
     id: a.id, filename: hideEmails(a.filename), contentType: a.content_type, size: a.size, meta: parseJson(a.meta, {}), url: await signedFileUrl(core, a.id),
   });
-  const shown = comments.reverse().filter((c) => !questionIds.has(c.id));
+  const shown = comments.reverse();
   const messages: PublicMessage[] = await Promise.all(shown.map(async (c) => ({
     id: c.id, hand: handIds.has(c.id), author: actor(c.actor_id), body: hideEmails(c.body_md), createdAt: c.created_at, editedAt: c.edited_at,
     files: await Promise.all(files.filter((f) => f.comment_id === c.id).map(fileView)),

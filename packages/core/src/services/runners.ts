@@ -22,10 +22,9 @@ import type { Core } from '../core';
 import type { InboxReason } from '../batch';
 import { forbidden, HelmspaceError, invalid, notFound } from '../errors';
 import { requireScope, type Principal } from '../principal';
-import { ipBucket, randomToken, sha256, timingSafeEqual, uuid7 } from '../util';
+import { ipBucket, parseJson, randomToken, sha256, timingSafeEqual, uuid7 } from '../util';
 import { mentionReaches, projectAccess } from './access';
 import { avatarUrl } from './avatars';
-import { insertComment } from './comments';
 import { mintGrant, s256 } from './oauth/token';
 
 const MINUTE = 60_000;
@@ -58,6 +57,8 @@ const MAX_WAIT = 25_000;
 const WAIT_STEP = 2_500;
 
 const text = (max: number) => z.string().trim().max(max).transform((s) => s.replace(/[\x00-\x1f\x7f]+/g, ' ').trim());
+/** Like text, for what a runner says about itself: cut to fit rather than refused, so a long message can't stop it. */
+const capped = (max: number) => z.string().max(10_000).transform((s) => s.replace(/[\x00-\x1f\x7f]+/g, ' ').trim().slice(0, max));
 
 // ---------------------------------------------------------------- settings (people)
 
@@ -296,6 +297,13 @@ export function queueRunStatement(core: Core, workspaceId: string, actorId: stri
 
 // ---------------------------------------------------------------- the runner asks for work
 
+/** A session the runner started, and how to open it on the machine. */
+const sessionInput = z.object({
+  sessionId: z.string().regex(/^[0-9A-Za-z_-]{6,64}$/),
+  resume: text(300).pipe(z.string().min(1)),
+  url: z.string().max(500).nullable().optional(),
+});
+
 const pollInput = z.object({
   /** How far the runner has taken: the `through` of an earlier answer, once its items are saved on the machine. */
   ack: z.number().int().min(0).optional(),
@@ -312,14 +320,11 @@ const pollInput = z.object({
   /** The runner's version (its build id). Older runners send none. */
   version: z.string().regex(/^[0-9a-z]{1,64}$/).optional(),
   /** How showing sessions in their native harness stands on the machine: set by its command or not, and why it can't. */
-  harness: z.object({ byCommand: z.boolean().nullable(), note: text(200).nullable() }).optional(),
+  harness: z.object({ byCommand: z.boolean().nullable(), note: capped(200).nullable() }).optional(),
   /** Sessions started since the last request: each shows on its task, with how to open it on the machine. */
-  sessions: z.array(z.object({
-    taskId: z.string().min(1).max(64),
-    sessionId: z.string().regex(/^[0-9A-Za-z_-]{6,64}$/),
-    resume: text(300).pipe(z.string().min(1)),
-    url: z.string().max(500).nullable().optional(),
-  })).max(10).optional(),
+  sessions: z.array(sessionInput.extend({ taskId: z.string().min(1).max(64) })).max(10).optional(),
+  /** The runner just started: no session of its waits on a question any more. */
+  fresh: z.boolean().optional(),
 });
 
 export interface RunItem { ref: string; taskId: string; title: string; reason: InboxReason; from: string; url: string }
@@ -409,6 +414,7 @@ export async function poll(core: Core, p: Principal, raw: unknown, signal?: Abor
     }).where('agent_id', '=', p.agentId).where('grant_id', '=', p.grantId).compile(),
   ]);
   if (input.sessions?.length) await noteSessions(core, p, row.machine ?? 'a machine', input.sessions);
+  if (input.fresh) await expireQuestions(core, p);
 
   // The first look always reads the inbox, whatever the waiting mark says; while waiting, only the mark is read.
   const deadline = Date.now() + input.wait * 1000;
@@ -440,12 +446,15 @@ export async function poll(core: Core, p: Principal, raw: unknown, signal?: Abor
 
 // ---------------------------------------------------------------- sessions on the task
 
-/** A link a harness gave for watching a session: https only, kept as it came. */
+/** Where the harnesses that show sessions in their own app watch them: a link anywhere else is not one of theirs. */
+const HARNESS_HOSTS = new Set(['claude.ai']);
+
+/** A link a harness gave for watching a session: https, on its own host. */
 const harnessUrl = (raw: string | null | undefined): string | null => {
   if (!raw) return null;
   try {
     const u = new URL(raw);
-    return u.protocol === 'https:' && !u.username && !u.password ? u.href : null;
+    return u.protocol === 'https:' && HARNESS_HOSTS.has(u.hostname) && !u.port && !u.username && !u.password ? u.href : null;
   } catch {
     return null;
   }
@@ -456,34 +465,43 @@ const harnessUrl = (raw: string | null | undefined): string | null => {
  * command, the session's id, and its link in the native harness when it shows there). A session told of again (picked
  * up later, or its link found after it started) only updates how to open it. A task the agent can't see is passed over.
  */
-async function noteSessions(core: Core, p: Principal, machine: string, sessions: NonNullable<z.infer<typeof pollInput>['sessions']>) {
-  const b = core.batch(p);
-  let any = false;
+async function noteSessions(core: Core, p: Principal, machine: string, sessions: (z.infer<typeof sessionInput> & { taskId: string })[]) {
   // One session told of twice in one request (it started, then its link came) is one session.
   const once = new Map<string, (typeof sessions)[number]>();
   for (const s of sessions) {
     const before = once.get(`${s.taskId} ${s.sessionId}`);
     once.set(`${s.taskId} ${s.sessionId}`, { ...s, url: s.url ?? before?.url ?? null });
   }
-  for (const s of once.values()) {
-    const task = await core.task(p, s.taskId).catch(() => null);
-    if (!task) continue;
-    const known = await core.k.selectFrom('runner_sessions').select('id').where('task_id', '=', task.id).where('agent_id', '=', p.agentId!)
-      .where('session_id', '=', s.sessionId).executeTakeFirst();
-    if (known) {
-      b.add(core.k.updateTable('runner_sessions').set({ resume: s.resume, ...(s.url !== undefined && s.url !== null ? { url: harnessUrl(s.url) } : {}) }).where('id', '=', known.id));
+  // A report sent again while the first was still being read finds the session there already: then it is one too.
+  for (let attempt = 0; ; attempt++) {
+    const b = core.batch(p);
+    let any = false;
+    for (const s of once.values()) {
+      const task = await core.task(p, s.taskId).catch(() => null);
+      if (!task) continue;
+      const known = await core.k.selectFrom('runner_sessions').select('id').where('task_id', '=', task.id).where('agent_id', '=', p.agentId!)
+        .where('session_id', '=', s.sessionId).executeTakeFirst();
       any = true;
-      continue;
+      if (known) {
+        b.add(core.k.updateTable('runner_sessions').set({ resume: s.resume, ...(s.url ? { url: harnessUrl(s.url) } : {}) }).where('id', '=', known.id));
+        continue;
+      }
+      b.guard(sql`NOT EXISTS (SELECT 1 FROM runner_sessions WHERE task_id = ${task.id} AND agent_id = ${p.agentId!} AND session_id = ${s.sessionId})`);
+      // How to open it stays out of the event, which the whole workspace's change feed carries.
+      const id = uuid7(core.now());
+      b.add(core.k.insertInto('runner_sessions').values({
+        id, workspace_id: p.workspaceId, task_id: task.id, agent_id: p.agentId!, session_id: s.sessionId, resume: s.resume, url: harnessUrl(s.url), started_at: core.now(),
+      }));
+      b.event('session_started', task.id, { machine, runnerSessionId: id });
     }
-    // How to open it stays out of the event, which the whole workspace's change feed carries.
-    const id = uuid7(core.now());
-    b.add(core.k.insertInto('runner_sessions').values({
-      id, workspace_id: p.workspaceId, task_id: task.id, agent_id: p.agentId!, session_id: s.sessionId, resume: s.resume, url: harnessUrl(s.url), started_at: core.now(),
-    }));
-    b.event('session_started', task.id, { machine, runnerSessionId: id });
-    any = true;
+    if (!any) return;
+    try {
+      await b.commit();
+      return;
+    } catch (e) {
+      if (attempt > 0 || core.db.classifyError(e).kind !== 'guard') throw e;
+    }
   }
-  if (any) await b.commit();
 }
 
 /** How to open each session on its machine, for the agent's person: by the ids `session_started` events carry. */
@@ -504,56 +522,74 @@ const QUESTION_TTL = 24 * HOUR;
 export const QUESTION_KINDS = ['write', 'run', 'fetch', 'use'] as const;
 export type QuestionKind = (typeof QUESTION_KINDS)[number];
 export type QuestionAnswer = 'allow' | 'deny' | 'expired';
+/** The most a question shows. The runner doesn't ask about a step that won't fit: nobody should allow what they can't read. */
+const QUESTION_MAX = 2000;
+
+/** Characters that print as nothing or turn text around, shown as their code: what the person reads is what runs. */
+const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f­؜ᅟᅠ឴឵᠎​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ]/g;
+export const visible = (s: string) => s.replace(/\r\n?/g, '\n').replace(INVISIBLE, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
 
 const askInput = z.object({
   taskId: z.string().min(1).max(64),
   kind: z.enum(QUESTION_KINDS),
-  /** What it is about: the file, the command, the address, or the tool's name. */
-  detail: text(300).pipe(z.string().min(1)),
+  /** What it is about, in full: the file, the command, the address, or the tool and what it is given. */
+  detail: z.string().max(QUESTION_MAX).transform((d) => visible(d).trim()).pipe(z.string().min(1)),
+  /** The session asking: its task says it started before it shows what it asks. */
+  session: sessionInput.optional(),
 });
-
-const VERB: Record<QuestionKind, string> = { write: 'write', run: 'run', fetch: 'fetch', use: 'use' };
-/** The question as the task shows it, in the agent's words. The detail is quoted as code, so nothing in it is formatting. */
-export const questionText = (kind: QuestionKind, detail: string) => `Can I ${VERB[kind]} \`${detail.replace(/`/g, "'")}\`?`;
 
 /** The machine this call comes from, if it is still the agent's: questions come only from a linked runner. */
 async function runnerOf(core: Core, p: Principal) {
   if (p.kind !== 'agent' || !p.agentId || !p.grantId || !p.ownerUserId) throw new RunnerGone();
-  const row = await core.k.selectFrom('agent_runners').select(['agent_id']).where('agent_id', '=', p.agentId).where('grant_id', '=', p.grantId).executeTakeFirst();
+  const row = await core.k.selectFrom('agent_runners').select(['agent_id', 'machine']).where('agent_id', '=', p.agentId).where('grant_id', '=', p.grantId).executeTakeFirst();
   if (!row) throw new RunnerGone();
-  return { agentId: p.agentId, grantId: p.grantId, ownerUserId: p.ownerUserId };
-}
-
-/** Whether the hand raised last on the task is a question from a session (not the agent asking for a review). */
-async function lastHandIsQuestion(core: Core, taskId: string) {
-  const latest = await core.k.selectFrom('activity_events').select('type').where('task_id', '=', taskId).where('type', 'in', ['review_requested', 'permission_asked'])
-    .orderBy('cursor', 'desc').limit(1).executeTakeFirst();
-  return latest?.type === 'permission_asked';
-}
-
-const openQuestions = (core: Core, taskId: string) => core.k.selectFrom('runner_questions').select('runner_questions.id').where('runner_questions.task_id', '=', taskId)
-  .where('runner_questions.answer', 'is', null).where('runner_questions.asked_at', '>', core.now() - QUESTION_TTL);
-
-/** Whether the task waits on a question a session asked: a comment doesn't answer that, its buttons do. */
-export async function questionWaiting(core: Core, taskId: string) {
-  const [last, open] = await Promise.all([lastHandIsQuestion(core, taskId), openQuestions(core, taskId).limit(1).executeTakeFirst()]);
-  return last && !!open;
+  return { agentId: p.agentId, grantId: p.grantId, ownerUserId: p.ownerUserId, machine: row.machine ?? 'a machine' };
 }
 
 /**
- * Whether the task should go back to what it was once this question is settled: it was waiting because of it (no
- * hand raised since), and no other question is open on it.
+ * The questions on a task still waiting: not answered, not too old, and from the machine the agent still starts on (a
+ * machine linked again, or removed, has no session left to take the answer).
  */
-async function settlesTask(core: Core, task: { id: string; status: string }, questionId: string) {
-  if (task.status !== 'needs_attention') return false;
-  const [last, other] = await Promise.all([lastHandIsQuestion(core, task.id), openQuestions(core, task.id).where('runner_questions.id', '!=', questionId).limit(1).executeTakeFirst()]);
-  return last && !other;
+const openQuestions = (core: Core, taskId: string) => core.k.selectFrom('runner_questions')
+  .innerJoin('agent_runners', (j) => j.onRef('agent_runners.agent_id', '=', 'runner_questions.agent_id').onRef('agent_runners.grant_id', '=', 'runner_questions.grant_id'))
+  .select(['runner_questions.id', 'runner_questions.agent_id'])
+  .where('runner_questions.task_id', '=', taskId).where('runner_questions.answer', 'is', null).where('runner_questions.asked_at', '>', core.now() - QUESTION_TTL);
+
+/**
+ * The raised hands on a task that still wait: its open questions, latest first, and the review it waits on, if any
+ * (asked since the task last came to need attention, and not answered). Each comes with the cursor of the event that
+ * raised it: the one raised last is the one a reply goes to.
+ */
+export async function handsOf(core: Core, task: { id: string; status: string }) {
+  const [events, open] = await Promise.all([
+    core.k.selectFrom('activity_events').select(['cursor', 'type', 'payload']).where('task_id', '=', task.id)
+      .where('type', 'in', ['review_requested', 'review_answered', 'permission_asked']).orderBy('cursor', 'desc').limit(200).execute(),
+    openQuestions(core, task.id).execute(),
+  ]);
+  const agents = new Map(open.map((q) => [q.id, q.agent_id]));
+  const questions: { id: string; agentId: string; cursor: number }[] = [];
+  let review: number | null = null;
+  let before = task.status !== 'needs_attention';
+  for (const e of events) {
+    const payload = parseJson<{ questionId?: string; from?: string }>(e.payload, {});
+    if (e.type === 'permission_asked' && payload.questionId && agents.has(payload.questionId)) {
+      questions.push({ id: payload.questionId, agentId: agents.get(payload.questionId)!, cursor: e.cursor });
+    }
+    if (before) continue;
+    if (e.type === 'review_answered') before = true;
+    else if (e.type === 'review_requested') review ??= e.cursor;
+    // The hand that made the task need attention: a review asked before it was answered, or the task moved on.
+    if (e.type !== 'review_answered' && payload.from !== 'needs_attention') before = true;
+  }
+  const latest = questions[0];
+  return { questions, review, waitsOnQuestion: !!latest && (review === null || latest.cursor > review) };
 }
 
 /**
  * A session on the machine needs permission for a step its access level doesn't cover: the agent raises a hand on the
- * task with the question, the task waits for a person, and the agent's person hears about it. Only they can answer:
- * it runs on their machine, as them.
+ * task, the task waits for a person, and the agent's person hears about it. Only they can answer: it runs on their
+ * machine, as them. What the step is (a file, a command) is for them only, so it stays out of the event, which the
+ * whole workspace's change feed carries.
  */
 export async function askQuestion(core: Core, p: Principal, raw: unknown): Promise<{ id: string }> {
   const runner = await runnerOf(core, p);
@@ -561,6 +597,7 @@ export async function askQuestion(core: Core, p: Principal, raw: unknown): Promi
   const input = askInput.parse(raw);
   await core.rateLimit(`runner-ask:${runner.grantId}`, 120, HOUR, 'Too many questions from this machine. Wait a while.');
   const task = await core.task(p, input.taskId);
+  if (input.session) await noteSessions(core, p, runner.machine, [{ ...input.session, taskId: input.taskId }]);
   const owner = await core.k.selectFrom('actors').select('id').where('workspace_id', '=', p.workspaceId).where('user_id', '=', runner.ownerUserId).executeTakeFirst();
   const now = core.now();
   const id = uuid7(now);
@@ -569,32 +606,37 @@ export async function askQuestion(core: Core, p: Principal, raw: unknown): Promi
     id, workspace_id: p.workspaceId, task_id: task.id, agent_id: runner.agentId, grant_id: runner.grantId, kind: input.kind, detail: input.detail,
     answer: null, asked_at: now, answered_at: null, answered_by_actor_id: null,
   }));
-  const commentId = insertComment(core, b, task.id, questionText(input.kind, input.detail), now);
   // A closed task stays closed: the question still shows, and can still be answered.
-  const waits = task.status !== 'done' && task.status !== 'canceled';
-  if (waits) {
+  if (task.status !== 'done' && task.status !== 'canceled') {
     b.add(core.k.updateTable('tasks').set({
       status: 'needs_attention',
       status_before_attention: task.status === 'needs_attention' ? task.status_before_attention : task.status,
       updated_at: now,
     }).where('id', '=', task.id));
   }
-  b.event('permission_asked', task.id, { questionId: id, kind: input.kind, detail: input.detail, commentId, from: task.status });
+  b.event('permission_asked', task.id, { questionId: id, kind: input.kind, from: task.status });
   if (owner) b.inbox([owner.id], task.id, 'needs_attention');
   await b.commit();
   return { id };
 }
 
-/** Records an answer, and sends the task back to what it was when this question was why it waited. */
+/** Records an answer, and sends the task back to what it was once nothing else on it waits: no other question, no review. */
 async function settle(core: Core, p: Principal, q: { id: string; task_id: string }, answer: QuestionAnswer) {
   const task = await core.k.selectFrom('tasks').select(['id', 'status', 'status_before_attention']).where('id', '=', q.task_id).executeTakeFirstOrThrow();
-  const back = await settlesTask(core, task, q.id);
+  const hands = await handsOf(core, task);
+  const back = task.status === 'needs_attention' && hands.review === null && hands.questions.every((o) => o.id === q.id);
   const to = task.status_before_attention ?? 'in_progress';
   const now = core.now();
   const b = core.batch(p);
   b.guard(sql`EXISTS (SELECT 1 FROM runner_questions WHERE id = ${q.id} AND answer IS NULL)`);
-  b.add(core.k.updateTable('runner_questions').set({ answer, answered_at: now, answered_by_actor_id: p.actorId }).where('id', '=', q.id).where('answer', 'is', null));
-  if (back) b.add(core.k.updateTable('tasks').set({ status: to, status_before_attention: null, updated_at: now }).where('id', '=', task.id).where('status', '=', 'needs_attention'));
+  b.add(core.k.updateTable('runner_questions').set({ answer, answered_at: now, answered_by_actor_id: answer === 'expired' ? null : p.actorId })
+    .where('id', '=', q.id).where('answer', 'is', null));
+  // Checked again as it is written: of two questions settled at once, the second one sends the task back.
+  if (back) {
+    b.add(core.k.updateTable('tasks').set({ status: to, status_before_attention: null, updated_at: now }).where('id', '=', task.id).where('status', '=', 'needs_attention')
+      .where(sql<boolean>`NOT EXISTS (SELECT 1 FROM runner_questions q JOIN agent_runners r ON r.agent_id = q.agent_id AND r.grant_id = q.grant_id
+        WHERE q.task_id = ${task.id} AND q.answer IS NULL AND q.asked_at > ${now - QUESTION_TTL})`));
+  }
   b.event('permission_answered', task.id, { questionId: q.id, answer, ...(back ? { status: { from: 'needs_attention', to } } : {}) });
   try {
     await b.commit();
@@ -615,12 +657,12 @@ export async function answerQuestion(core: Core, p: Principal, taskRef: string, 
   const { allow } = answerInput.parse(raw);
   const task = await core.task(p, taskRef);
   const q = await core.k.selectFrom('runner_questions').innerJoin('agents', 'agents.id', 'runner_questions.agent_id')
-    .select(['runner_questions.id', 'runner_questions.task_id', 'runner_questions.answer', 'runner_questions.asked_at', 'agents.approved_by_user_id', 'agents.display_name'])
+    .select(['runner_questions.id', 'runner_questions.task_id', 'runner_questions.answer', 'agents.approved_by_user_id', 'agents.display_name'])
     .where('runner_questions.id', '=', questionId).where('runner_questions.task_id', '=', task.id).executeTakeFirst();
   if (!q) throw notFound('Question');
   if (q.approved_by_user_id !== p.userId) throw forbidden(`Only the person who runs ${q.display_name} can answer this: it runs on their machine.`);
   if (q.answer) throw invalid('This was answered already.');
-  if (q.asked_at <= core.now() - QUESTION_TTL) throw invalid(`This ran out. ${q.display_name} went on without it.`);
+  if (!(await openQuestions(core, task.id).where('runner_questions.id', '=', q.id).executeTakeFirst())) throw invalid(`This ran out. ${q.display_name} went on without it.`);
   await settle(core, p, q, allow ? 'allow' : 'deny');
 }
 
@@ -628,17 +670,24 @@ const REPLY_ALLOW = /^\s*(yes|y|yep|yeah|ok|okay|sure|allow|allowed|go ahead)[\s
 const REPLY_DENY = /^\s*(no|n|nope|deny|denied|don'?t)[\s.!]*$/i;
 
 /**
- * A reply of a plain yes or no answers the one question waiting on the task, when it comes from the person whose
- * agent asked it: the same as its Allow or Deny. Null when the reply is not that.
+ * A reply of a plain yes or no answers the question waiting on the task, as its Allow or Deny would: when that question
+ * is the hand raised last and the only one open, it comes from the replying person's agent, and nothing was said on the
+ * task since it was asked (a yes after other words may be for them). Null when the reply is not that.
  */
-export async function replyAnswer(core: Core, p: Principal, taskId: string, body: string) {
+export async function replyAnswer(core: Core, p: Principal, task: { id: string; status: string }, body: string) {
   if (p.kind !== 'user' || !p.userId) return null;
   const answer: QuestionAnswer | null = REPLY_ALLOW.test(body) ? 'allow' : REPLY_DENY.test(body) ? 'deny' : null;
   if (!answer) return null;
-  const open = await openQuestions(core, taskId).innerJoin('agents', 'agents.id', 'runner_questions.agent_id')
-    .select(['runner_questions.task_id', 'agents.approved_by_user_id']).limit(2).execute();
-  const q = open.length === 1 && open[0]!.approved_by_user_id === p.userId ? open[0]! : null;
-  return q ? { question: { id: q.id, task_id: q.task_id }, answer } : null;
+  const hands = await handsOf(core, task);
+  const q = hands.questions[0];
+  if (!q || !hands.waitsOnQuestion || hands.questions.length !== 1) return null;
+  const [agent, since] = await Promise.all([
+    core.k.selectFrom('agents').select('approved_by_user_id').where('id', '=', q.agentId).executeTakeFirst(),
+    core.k.selectFrom('activity_events').select('id').where('task_id', '=', task.id).where('cursor', '>', q.cursor)
+      .where('type', 'in', ['commented', 'review_requested']).limit(1).executeTakeFirst(),
+  ]);
+  if (agent?.approved_by_user_id !== p.userId || since) return null;
+  return { question: { id: q.id, task_id: task.id }, answer };
 }
 
 /** Settles a question a reply answered. It may have been answered a moment before: then the reply is only a comment. */
@@ -647,6 +696,18 @@ export async function answerByReply(core: Core, p: Principal, reply: NonNullable
     await settle(core, p, reply.question, reply.answer);
   } catch (e) {
     if (!(e instanceof HelmspaceError)) throw e;
+  }
+}
+
+/** The runner just started: no session of the agent's waits on a question any more, so those ran out. */
+async function expireQuestions(core: Core, p: Principal) {
+  const open = await core.k.selectFrom('runner_questions').select(['id', 'task_id']).where('agent_id', '=', p.agentId!).where('answer', 'is', null).execute();
+  for (const q of open) {
+    try {
+      await settle(core, p, q, 'expired');
+    } catch (e) {
+      if (!(e instanceof HelmspaceError)) throw e;
+    }
   }
 }
 
@@ -671,17 +732,27 @@ export async function questionState(core: Core, p: Principal, questionId: string
   } catch (e) {
     if (!(e instanceof HelmspaceError)) throw e;
   }
-  const now = await core.k.selectFrom('runner_questions').select('answer').where('id', '=', q.id).executeTakeFirstOrThrow();
-  return { answer: now.answer };
+  const after = await core.k.selectFrom('runner_questions').select('answer').where('id', '=', q.id).executeTakeFirstOrThrow();
+  return { answer: after.answer };
 }
 
-/** How each question on an activity page stands now, for the page to show its buttons or its answer. */
-export async function questionAnswers(core: Core, workspaceId: string, ids: string[]): Promise<Map<string, QuestionAnswer | null>> {
-  const out = new Map<string, QuestionAnswer | null>();
+/**
+ * How each question on an activity page stands: still waiting (its buttons), answered, or ran out. What it asks is for
+ * the agent's person only: it names a file or a command on their machine.
+ */
+export async function questionsFor(core: Core, p: Principal, ids: string[]): Promise<Map<string, { answer: QuestionAnswer | null; detail?: string }>> {
+  const out = new Map<string, { answer: QuestionAnswer | null; detail?: string }>();
   if (!ids.length) return out;
-  const rows = await core.k.selectFrom('runner_questions').select(['id', 'answer', 'asked_at']).where('workspace_id', '=', workspaceId).where('id', 'in', ids).execute();
+  const rows = await core.k.selectFrom('runner_questions').innerJoin('agents', 'agents.id', 'runner_questions.agent_id')
+    .leftJoin('agent_runners', (j) => j.onRef('agent_runners.agent_id', '=', 'runner_questions.agent_id').onRef('agent_runners.grant_id', '=', 'runner_questions.grant_id'))
+    .select(['runner_questions.id', 'runner_questions.answer', 'runner_questions.asked_at', 'runner_questions.detail', 'agents.approved_by_user_id', 'agent_runners.agent_id as live'])
+    .where('runner_questions.workspace_id', '=', p.workspaceId).where('runner_questions.id', 'in', ids).execute();
   const stale = core.now() - QUESTION_TTL;
-  for (const r of rows) out.set(r.id, r.answer ?? (r.asked_at <= stale ? 'expired' : null));
+  const theirs = p.kind === 'user' && !!p.userId;
+  for (const r of rows) {
+    const answer = r.answer ?? (r.asked_at <= stale || !r.live ? 'expired' : null);
+    out.set(r.id, { answer, ...(theirs && r.approved_by_user_id === p.userId ? { detail: r.detail } : {}) });
+  }
   return out;
 }
 

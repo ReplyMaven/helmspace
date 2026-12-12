@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import {
-  ACCESS_LABELS, accessArgs, sessionSettings, backgroundedId, byTask, choose, duration, HARNESSES, harnessLink, linkPage, oneLine, overLimit, parseArgs, pkce, question,
+  ACCESS_LABELS, accessArgs, QUESTION_MAX, sessionSettings, backgroundedId, byTask, choose, duration, HARNESSES, harnessLink, linkPage, oneLine, overLimit, parseArgs, pkce, question,
   readCallback, readPastedCode, resumeCommand, serverOrigin, shellWord,
   systemPrompt, taskPrompt, testPrompt, why,
 } from '../lib.mjs';
@@ -44,7 +44,7 @@ test('never starts sessions that skip permission checks', () => {
   // What a session may do is the level picked in Helmspace: nothing on the command line widens it.
   for (const flag of ['--permission-mode', '--dangerously-skip-permissions']) assert.throws(() => parseArgs([...s, flag, 'bypassPermissions']), /Unknown option/);
   // Nor what goes to Claude Code after --.
-  for (const own of ['--permission-mode=bypassPermissions', '--dangerously-skip-permissions', '--allowedTools', '--allow-dangerously-skip-permissions', '--resume', '-p']) {
+  for (const own of ['--permission-mode=bypassPermissions', '--dangerously-skip-permissions', '--allowedTools', '--allow-dangerously-skip-permissions', '--resume', '-p', '--settings', '--system-prompt', '--model=opus']) {
     assert.throws(() => parseArgs([...s, '--', '--add-dir', '../lib', own]), /can't go after --/, own);
   }
   for (const harness of Object.values(HARNESSES)) {
@@ -68,14 +68,19 @@ test('takes where sessions show, and the person\'s own options for Claude Code a
 
 test('puts a step that needs permission as a question: the file, the command, the address, or the tool', () => {
   const at = { folder: '/Users/ada/app', home: '/Users/ada' };
-  assert.deepEqual(question('Write', { file_path: '/Users/ada/app/src/a.ts', content: 'x' }, at), { kind: 'write', detail: 'src/a.ts' });
-  assert.deepEqual(question('Edit', { file_path: '/Users/ada/.zshrc' }, at), { kind: 'write', detail: '~/.zshrc' });
-  assert.deepEqual(question('NotebookEdit', { notebook_path: '/tmp/n.ipynb' }, at), { kind: 'write', detail: '/tmp/n.ipynb' });
-  assert.deepEqual(question('Bash', { command: 'npm test\n  && rm -rf build' }, at), { kind: 'run', detail: 'npm test && rm -rf build' });
-  assert.deepEqual(question('WebFetch', { url: 'https://example.com/a' }, at), { kind: 'fetch', detail: 'https://example.com/a' });
-  assert.deepEqual(question('mcp__github__create_issue', { title: 'x' }, at), { kind: 'use', detail: 'mcp__github__create_issue' });
-  assert.deepEqual(question('Write', {}, at), { kind: 'use', detail: 'Write' });
-  assert.equal(question('Bash', { command: 'x'.repeat(1000) }, at).detail.length, 300);
+  assert.deepEqual(question('Write', { file_path: '/Users/ada/app/src/a.ts', content: 'x' }, at), { kind: 'write', detail: 'src/a.ts', fits: true });
+  assert.deepEqual(question('Edit', { file_path: '/Users/ada/.zshrc' }, at), { kind: 'write', detail: '~/.zshrc', fits: true });
+  assert.deepEqual(question('NotebookEdit', { notebook_path: '/tmp/n.ipynb' }, at), { kind: 'write', detail: '/tmp/n.ipynb', fits: true });
+  // All of it, as it runs: lines kept, and what prints as nothing shown as its code.
+  assert.deepEqual(question('Bash', { command: 'npm test\r\n  && rm -rf build \u202e# ok' }, at), { kind: 'run', detail: 'npm test\n  && rm -rf build \\u{202e}# ok', fits: true });
+  assert.deepEqual(question('WebFetch', { url: 'https://example.com/a' }, at), { kind: 'fetch', detail: 'https://example.com/a', fits: true });
+  // A tool shows with what it is given.
+  assert.deepEqual(question('mcp__github__create_issue', { title: 'x' }, at), { kind: 'use', detail: 'mcp__github__create_issue {"title":"x"}', fits: true });
+  assert.deepEqual(question('Write', {}, at), { kind: 'use', detail: 'Write', fits: true });
+  // Too long to read on the task: not asked.
+  const long = question('Bash', { command: 'x'.repeat(QUESTION_MAX + 1) }, at);
+  assert.equal(long.fits, false);
+  assert.equal(long.detail.length, QUESTION_MAX + 1);
 });
 
 test('says how to open a session again here, from its folder', () => {
@@ -91,6 +96,7 @@ test('reads what claude --bg and its logs say', () => {
   assert.equal(backgroundedId('Workspace not trusted. Run `claude` in /x once and accept the trust prompt, then retry.'), null);
   assert.equal(harnessLink('\x1b[3B  /remote-control is active · Continue here, on your phone, or at https://claude.ai/code/session_01BB71Z3[K'), 'https://claude.ai/code/session_01BB71Z3');
   assert.equal(harnessLink('no link here http://claude.ai/code/session_x'), null);
+  assert.equal(harnessLink('see https://evil.test/code/session_x'), null);
 });
 
 test('adds the hook that sends permission questions to the runner, quoted for the shell', () => {

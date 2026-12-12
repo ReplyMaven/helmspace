@@ -48,7 +48,8 @@ end inside the Workers runtime, and `deploy/node/test` covers the Node server an
 - `packages/adapters-*` implement those ports for a runtime, and `deploy/*` wire a runtime together.
 - Database writes go through `Db.batch` and are all or nothing. There are no interactive transactions, so code behaves
   the same on D1 and on SQLite.
-- Schema changes are new files in `packages/db/migrations/sqlite`. Never edit a migration that has shipped.
+- The schema is one file, `packages/db/migrations/sqlite/0001_init.sql`. Change it there rather than adding a
+  migration file.
 
 ## Style
 

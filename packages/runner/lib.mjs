@@ -154,6 +154,9 @@ const HARNESS_OWN = new Set([
   '-p', '--print', '--bg', '--background', '--output-format', '--input-format', '--resume', '-r', '--continue', '-c', '--session-id', '--fork-session',
   '--permission-mode', '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions', '--permission-prompt-tool',
   '--allowedTools', '--allowed-tools', '--mcp-config', '--strict-mcp-config', '--worktree', '-w',
+  // Its own settings (where the hook that asks on the task is), instructions, name and model, and its Remote Control.
+  '--settings', '--setting-sources', '--system-prompt', '--system-prompt-file', '--append-system-prompt', '--append-system-prompt-file',
+  '--name', '-n', '--model', '--remote-control',
 ]);
 
 /** Reads the command line. Throws an Error whose message is for the person. */
@@ -273,19 +276,28 @@ export function shownPath(path, folder, home) {
 const WRITES = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const RUNS = new Set(['Bash', 'PowerShell']);
 
+/** The most a question shows. A step that doesn't fit is not put to the person: nobody should allow what they can't read. */
+export const QUESTION_MAX = 2000;
+
+/** Characters that print as nothing or turn text around, shown as their code: what the person reads is what runs. */
+const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]/g;
+export const visible = (s) => String(s).replace(/\r\n?/g, '\n').replace(INVISIBLE, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
+
 /**
- * What a step that needs permission is about, from what Claude Code tells the hook: { kind, detail }, where kind is
- * write, run, fetch or use, and detail the file, the command, the address or the tool, on one capped line.
+ * What a step that needs permission is about, from what Claude Code tells the hook: { kind, detail, fits }, where kind
+ * is write, run, fetch or use, and detail all of it, as the person will read it: the file, the command, the address, or
+ * the tool with what it is given. `fits` is false when that is too long to put to them.
  */
 export function question(tool, input, { folder, home } = {}) {
   const name = oneLine(tool, 120) || 'a tool';
   const i = input && typeof input === 'object' ? input : {};
   let kind = 'use';
-  let detail = name;
+  let detail = Object.keys(i).length ? `${name} ${JSON.stringify(i)}` : name;
   if (WRITES.has(tool) && (i.file_path || i.notebook_path)) [kind, detail] = ['write', shownPath(i.file_path ?? i.notebook_path, folder, home)];
-  else if (RUNS.has(tool) && i.command) [kind, detail] = ['run', i.command];
-  else if (tool === 'WebFetch' && i.url) [kind, detail] = ['fetch', i.url];
-  return { kind, detail: oneLine(detail, 300) || name };
+  else if (RUNS.has(tool) && i.command) [kind, detail] = ['run', String(i.command)];
+  else if (tool === 'WebFetch' && i.url) [kind, detail] = ['fetch', String(i.url)];
+  detail = visible(detail).trim() || name;
+  return { kind, detail, fits: detail.length <= QUESTION_MAX };
 }
 
 /** How to open a session again on this machine: Claude Code finds it by the folder it ran in. */
@@ -301,9 +313,9 @@ export function backgroundedId(text) {
   return /backgrounded\s*·\s*([0-9a-f]{6,64})\b/.exec(String(text ?? '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ''))?.[1] ?? null;
 }
 
-/** The address a background session's Remote Control gave for watching it, from its output, or null. */
+/** The address a background session's Remote Control gave for watching it, on claude.ai, from its output, or null. */
 export function harnessLink(text) {
-  return /https:\/\/[\w.-]+\/code\/session_[\w-]+/.exec(String(text ?? '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ''))?.[0] ?? null;
+  return /https:\/\/claude\.ai\/code\/session_[\w-]+/.exec(String(text ?? '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ''))?.[0] ?? null;
 }
 
 /** Quotes one word for the shell Claude Code runs a hook command in. */

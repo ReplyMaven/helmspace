@@ -508,21 +508,30 @@ describe("a machine's sessions on their task", () => {
     // Twice in one request is one session too.
     await s.poll(s.m.access_token, { sessions: [{ ...session, sessionId: 'third-session', url: null }, { ...session, sessionId: 'third-session', url: 'https://claude.ai/code/session_03' }] });
     expect((await s.activity()).filter((i) => i.type === 'session_started' && i.payload.sessionId === 'third-session').map((i) => i.payload.url)).toEqual(['https://claude.ai/code/session_03']);
-    // Only a web link of its own is kept.
-    await s.poll(s.m.access_token, { sessions: [{ ...session, sessionId: 'second-session', url: 'javascript:alert(1)' }] });
-    expect((await s.activity()).filter((i) => i.type === 'session_started').at(-1).payload).toMatchObject({ sessionId: 'second-session', url: null });
+    // Only the harness's own link is kept.
+    await s.poll(s.m.access_token, { sessions: [{ ...session, sessionId: 'second-session', url: 'javascript:alert(1)' }, { ...session, sessionId: 'fourth-session', url: 'https://evil.test/code/session_04' }] });
+    expect((await s.activity()).filter((i) => i.type === 'session_started').slice(-2).map((i) => [i.payload.sessionId, i.payload.url]))
+      .toEqual([['second-session', null], ['fourth-session', null]]);
     expect((await s.poll(s.m.access_token, { sessions: [{ ...session, sessionId: '../x' }] })).status).toBe(400);
   });
 
   it('puts a step a session needs permission for to the agent\'s person on the task, and the session hears their answer', async () => {
     const s = await withTask();
-    const asked = await s.runner('/questions', { taskId: s.task.id, kind: 'write', detail: 'src/features/teams/TeamTab.tsx' });
+    const session = { sessionId: 'f381e72f-ad76-4060-a31a-642f2781f350', resume: 'cd ~/app && claude --resume f381e72f-ad76-4060-a31a-642f2781f350' };
+    const asked = await s.runner('/questions', { taskId: s.task.id, kind: 'write', detail: 'src/features/teams/TeamTab.tsx', session });
     expect(asked.status).toBe(200);
     const id = asked.json.id as string;
     await settle();
     expect(await s.status()).toBe('needs_attention');
-    const hand = (await s.activity()).find((i) => i.type === 'permission_asked');
-    expect(hand).toMatchObject({ actor: { id: s.claude.actorId }, payload: { questionId: id, kind: 'write', answer: null }, comment: { body: 'Can I write `src/features/teams/TeamTab.tsx`?' } });
+    // The task says the session started, then what it asks: the file only to the agent's person, and in no comment.
+    const mine = await s.activity();
+    expect(mine.map((i) => i.type).slice(-2)).toEqual(['session_started', 'permission_asked']);
+    expect(mine.at(-1)).toMatchObject({ actor: { id: s.claude.actorId }, payload: { questionId: id, kind: 'write', detail: 'src/features/teams/TeamTab.tsx', answer: null } });
+    expect(mine.at(-1).comment).toBeUndefined();
+    const theirs = (await s.activity(s.maya)).find((i) => i.type === 'permission_asked');
+    expect(theirs.payload).toEqual({ questionId: id, kind: 'write', from: 'in_progress', answer: null });
+    const changes = await ok(`/api/w/${s.ws}/tasks/${s.task.ref}`, { token: s.maya });
+    expect(JSON.stringify(changes)).not.toContain('TeamTab');
     expect((await ok(`/api/w/${s.ws}/inbox`, { token: s.owner })).some((e: any) => e.reason === 'needs_attention' && e.task?.id === s.task.id)).toBe(true);
     expect((await s.runner(`/questions/${id}`)).json).toEqual({ answer: null });
     // Not Maya's to answer: it runs on the owner's machine. A comment doesn't answer it either.
@@ -538,18 +547,53 @@ describe("a machine's sessions on their task", () => {
     expect(items.find((i) => i.type === 'permission_answered')).toMatchObject({ payload: { questionId: id, answer: 'allow' } });
   });
 
-  it('takes a plain yes or no in reply as the answer', async () => {
+  it('shows the whole of what it asks, with nothing hidden in it', async () => {
     const s = await withTask();
+    const detail = 'git status\nrm -rf build \u202e# done';
+    const id = (await s.runner('/questions', { taskId: s.task.id, kind: 'run', detail })).json.id;
+    const hand = (await s.activity()).find((i) => i.payload.questionId === id);
+    expect(hand.payload.detail).toBe('git status\nrm -rf build \\u{202e}# done');
+    expect((await s.runner('/questions', { taskId: s.task.id, kind: 'run', detail: 'x'.repeat(2001) })).status).toBe(400);
+  });
+
+  it('takes a plain yes or no in reply as the answer, when it is the hand raised last and nothing else was said', async () => {
+    const s = await withTask();
+    const comment = (token: string, body: string) => ok(`/api/w/${s.ws}/tasks/${s.task.id}/comments`, { token, body: { body } });
     const first = (await s.runner('/questions', { taskId: s.task.id, kind: 'run', detail: 'npm test' })).json.id;
-    await ok(`/api/w/${s.ws}/tasks/${s.task.id}/comments`, { token: s.owner, body: { body: 'Yes!' } });
+    await comment(s.owner, 'Yes!');
     expect((await s.runner(`/questions/${first}`)).json).toEqual({ answer: 'allow' });
     expect(await s.status()).toBe('in_progress');
     const second = (await s.runner('/questions', { taskId: s.task.id, kind: 'fetch', detail: 'https://example.com' })).json.id;
-    // From someone else, a no is only a comment.
-    await ok(`/api/w/${s.ws}/tasks/${s.task.id}/comments`, { token: s.maya, body: { body: 'no' } });
-    expect((await s.runner(`/questions/${second}`)).json).toEqual({ answer: null });
-    await ok(`/api/w/${s.ws}/tasks/${s.task.id}/comments`, { token: s.owner, body: { body: 'no' } });
+    await comment(s.owner, 'no');
     expect((await s.runner(`/questions/${second}`)).json).toEqual({ answer: 'deny' });
+    // From someone else, a no is only a comment; and once something else was said, so is the owner's.
+    const third = (await s.runner('/questions', { taskId: s.task.id, kind: 'run', detail: 'make deploy' })).json.id;
+    await comment(s.maya, 'no');
+    await comment(s.owner, 'no');
+    expect((await s.runner(`/questions/${third}`)).json).toEqual({ answer: null });
+    expect((await s.answer(third, true)).status).toBe(200);
+    // A review the agent asks for after a question is the hand a reply goes to: the question waits for its buttons.
+    const fourth = (await s.runner('/questions', { taskId: s.task.id, kind: 'run', detail: 'npm publish' })).json.id;
+    const { mustTool } = await mcpClient(s.ws, s.claude.token);
+    await mustTool('request_review', { taskId: s.task.id, message: 'Ready to publish?' });
+    await comment(s.owner, 'ok');
+    expect((await s.runner(`/questions/${fourth}`)).json).toEqual({ answer: null });
+    expect(await s.status()).toBe('needs_attention');
+    expect((await s.answer(fourth, false)).status).toBe(200);
+    expect(await s.status()).toBe('in_progress');
+  });
+
+  it('keeps a review asked before a question waiting when the question is answered', async () => {
+    const s = await withTask();
+    const { mustTool } = await mcpClient(s.ws, s.claude.token);
+    await mustTool('request_review', { taskId: s.task.id, message: 'Which header style?' });
+    const id = (await s.runner('/questions', { taskId: s.task.id, kind: 'write', detail: 'src/a.ts' })).json.id;
+    expect((await s.answer(id, true)).status).toBe(200);
+    expect(await s.status()).toBe('needs_attention');
+    // The person's reply answers the review, and the task goes back to work.
+    await ok(`/api/w/${s.ws}/tasks/${s.task.id}/comments`, { token: s.owner, body: { body: 'The bold one.' } });
+    expect(await s.status()).toBe('in_progress');
+    expect((await s.activity()).some((i) => i.type === 'review_answered')).toBe(true);
   });
 
   it('ends a question the session stopped waiting for: nobody can answer it, and the task shows it went unanswered', async () => {
@@ -565,6 +609,26 @@ describe("a machine's sessions on their task", () => {
     advance(25 * 60 * MINUTE);
     expect((await s.answer(old, true)).status).toBe(400);
     expect((await s.activity()).filter((i) => i.type === 'permission_asked').map((i) => i.payload.answer)).toEqual(['expired', 'expired']);
+  });
+
+  it('ends the questions of sessions a runner left behind: when it starts again, or the folder is linked again', async () => {
+    const s = await withTask();
+    const id = (await s.runner('/questions', { taskId: s.task.id, kind: 'run', detail: 'npm test' })).json.id;
+    expect((await s.poll(s.m.access_token, { fresh: true })).status).toBe(200);
+    expect((await s.activity()).find((i) => i.payload.questionId === id).payload.answer).toBe('expired');
+    expect(await s.status()).toBe('in_progress');
+    // Linked again: the machine before can't take an answer any more.
+    const left = (await s.runner('/questions', { taskId: s.task.id, kind: 'run', detail: 'npm run e2e' })).json.id;
+    await s.machine('studio-mac');
+    expect((await s.activity()).find((i) => i.payload.questionId === left).payload.answer).toBe('expired');
+    expect((await s.answer(left, true)).status).toBe(400);
+  });
+
+  it('takes a long note about the native harness, cut to fit', async () => {
+    const s = await setup();
+    const m = await s.machine();
+    expect((await s.poll(m.access_token, { harness: { byCommand: null, note: 'x'.repeat(400) } })).status).toBe(200);
+    expect((await s.agentRow()).runner.harnessNote).toHaveLength(200);
   });
 
   it('asks only from the linked machine, about tasks the agent can see, and keeps each machine to its own questions', async () => {

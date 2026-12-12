@@ -38,8 +38,9 @@ running. The same command starts it again later, and it never changes: Settings 
   top: what they deny stays denied. A new level applies from the next session; one already running keeps its own.
 - **It asks you on the task.** When a session needs permission for a step, it raises its hand on the task ("Can I
   write `src/app.ts`?") and waits. Allow or Deny there, or reply yes or no, and the session carries on. Only you, the
-  agent's person, can answer. With no answer while the session may still run, the step is denied, and the hand shows
-  it was not answered.
+  agent's person, see what it asks and can answer; teammates see what kind of step it is. A step too long to read
+  there is denied, and the session is told to do it in smaller steps. With no answer while the session may still run,
+  or once the runner stops, the step is denied, and the hand shows it was not answered.
 - **Its sessions can show in Claude Code itself.** Off unless you turn it on: on the link page, in Settings › Agents
   (… › Show in its native harness), or with `--show-in-harness` (`--no-show-in-harness` keeps it off, whatever
   Helmspace says). Each session then runs in the background with Remote Control, so `claude agents`, the Claude app

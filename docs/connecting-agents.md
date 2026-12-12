@@ -93,8 +93,9 @@ running the same command again updates it.
   that skips them. The machine's settings still apply on top: what they deny stays denied. Tasks are written by other
   people, so pick the level you would give a teammate asking an agent to work on that machine.
 - **It asks on the task.** A step the session needs permission for raises its hand on the task ("Can I write
-  `src/app.ts`?"). Its person answers with Allow or Deny, or a reply of yes or no, and the session carries on. Nobody
-  else can answer it. With no answer while the session may still run, the step is denied.
+  `src/app.ts`?"). Its person answers with Allow or Deny, or a reply of yes or no, and the session carries on. Only
+  they see the file or the command and can answer; teammates see what kind of step it is. With no answer while the
+  session may still run, the step is denied.
 - **Its sessions can show in its native harness.** Off by default: the link page has the switch, and so does the
   agent's … menu in Settings › Agents. For Claude Code, each session then runs in the background with Remote Control,
   so it shows in `claude agents`, the Claude app and claude.ai/code. The runner's `--show-in-harness` and

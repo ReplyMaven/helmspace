@@ -10,7 +10,7 @@ import { actorMap, attachmentView, taskLink, type ActorRef, type AttachmentView 
 import { signedFileUrl } from './files';
 import { agentOwnerFor, ANY_OWNER, outsiders, outsiderSentence, taskProject } from './access';
 import { linkFromText, syncAfterCommit } from './github';
-import { answerByReply, questionAnswers, questionWaiting, replyAnswer, sessionDetails } from './runners';
+import { answerByReply, handsOf, questionsFor, replyAnswer, sessionDetails } from './runners';
 
 const MENTION = /@\[actor:([A-Za-z0-9-]{1,64})\]/g;
 
@@ -71,8 +71,14 @@ export async function linkAttachments(core: Core, p: Principal, b: Batch, taskId
  */
 export async function answerReviewIfNeeded(core: Core, p: Principal, b: Batch, task: TasksTable): Promise<void> {
   if (!actsAsPerson(p) || task.status !== 'needs_attention') return;
-  // A question from a session on the agent's machine is answered with its own buttons, not by a comment.
-  if (await questionWaiting(core, task.id)) return;
+  // A question from a session on the agent's machine, raised last, is answered with its own buttons (or a yes or no),
+  // not by a comment. A review raised after one is answered, and the task still waits on the question.
+  const hands = await handsOf(core, task);
+  if (hands.waitsOnQuestion) return;
+  if (hands.questions.length) {
+    if (hands.review !== null) await notifyReviewAnswered(core, b, task);
+    return;
+  }
   const to = task.status_before_attention ?? 'in_progress';
   b.add(core.k.updateTable('tasks').set({ status: to, status_before_attention: null }).where('id', '=', task.id));
   await notifyReviewAnswered(core, b, task, { status: { from: 'needs_attention', to } });
@@ -142,7 +148,7 @@ export async function addComment(core: Core, p: Principal, raw: z.input<typeof a
       if (!a || a.task_id !== task.id) throw invalid('Anchor attachment is not on this task');
     }
     // "yes" or "no" from the person a session asked: its answer, as Allow or Deny would be.
-    const reply = await replyAnswer(core, p, task.id, input.body);
+    const reply = await replyAnswer(core, p, task, input.body);
     const b = core.batch(p);
     const id = insertComment(core, b, task.id, input.body, now, input.anchor);
     for (const actorId of mentioned) b.add(core.k.insertInto('mentions').values({ comment_id: id, actor_id: actorId }));
@@ -232,7 +238,7 @@ export async function listActivity(core: Core, p: Principal, raw: z.input<typeof
     const payload = parseJson<Record<string, unknown>>(e.payload, {});
     const item: ActivityItem = { cursor: e.cursor, id: e.id, type: e.type, actor: actors.get(e.actor_id) ?? null, createdAt: e.created_at, payload };
     const c = typeof payload.commentId === 'string' ? comments.find((x) => x.id === payload.commentId) : undefined;
-    if (c && (e.type === 'commented' || e.type === 'review_requested' || e.type === 'permission_asked')) {
+    if (c && (e.type === 'commented' || e.type === 'review_requested')) {
       item.comment = {
         id: c.id,
         body: c.deleted_at ? '' : c.body_md,
@@ -252,14 +258,12 @@ export async function listActivity(core: Core, p: Principal, raw: z.input<typeof
     const details = await sessionDetails(core, p, started.map((i) => i.payload.runnerSessionId as string));
     for (const i of started) i.payload = { machine: i.payload.machine, ...details.get(i.payload.runnerSessionId as string) };
   }
-  // A question shows how it stands now: still waiting (its buttons), or answered.
+  // A question shows how it stands now: still waiting (its buttons), answered, or ran out. What it asks (a file or a
+  // command on the machine) shows to the agent's person only.
   const asked = items.filter((i) => i.type === 'permission_asked' && typeof i.payload.questionId === 'string');
   if (asked.length) {
-    const answers = await questionAnswers(core, p.workspaceId, asked.map((i) => i.payload.questionId as string));
-    for (const i of asked) {
-      const id = i.payload.questionId as string;
-      i.payload = { ...i.payload, answer: answers.has(id) ? answers.get(id) : 'expired' };
-    }
+    const questions = await questionsFor(core, p, asked.map((i) => i.payload.questionId as string));
+    for (const i of asked) i.payload = { ...i.payload, answer: 'expired', ...questions.get(i.payload.questionId as string) };
   }
   return { items, olderCursor: rows.length > limit ? page[0]!.cursor : null };
 }

@@ -449,32 +449,40 @@ const ANSWERED = { allow: 'allowed', deny: 'denied', expired: 'not answered' };
 
 /**
  * A session needs permission for a step: the question goes on its task for the agent's person, and this waits for
- * their answer. It stops waiting when the session's time is up, it ends, or this runner stops: then nobody can answer
- * it any more, and the step is denied. Null when Helmspace could not be asked: Claude Code then asks its own way.
+ * their answer ({ answer, message? }). It stops waiting when the session's time is up, it ends, or this runner stops:
+ * then nobody can answer it any more, and the step is denied. Null when Helmspace could not be asked: Claude Code then
+ * asks its own way.
  */
 async function relay(session, tool, input, gone, sessionId) {
   const q = question(tool, input, { folder, home: homedir() });
+  const shown = oneLine(q.detail, 200);
+  if (!q.fits) {
+    log(`${session.ref} needs permission to ${q.kind} ${shown}: too long to ask on the task, so it is denied.`);
+    return { answer: 'deny', message: 'This is too long to ask about on the task. Do it in smaller steps the person can read, or say on the task what you need.' };
+  }
   // The task says the session started before it shows what the session asks.
   session.started?.(sessionId);
-  await said(5_000);
-  const asked = await toHelmspace('/runner/questions', { taskId: session.taskId, kind: q.kind, detail: q.detail }).catch((e) => ({ status: 0, json: { error: { message: e.message } } }));
+  const own = typeof sessionId === 'string' && /^[\w-]{6,64}$/.test(sessionId) ? { session: { sessionId, resume: resumeCommand(sessionId, folder, homedir()) } } : {};
+  const asked = await toHelmspace('/runner/questions', { taskId: session.taskId, kind: q.kind, detail: q.detail, ...own })
+    .catch((e) => ({ status: 0, json: { error: { message: e.message } } }));
   if (asked.status !== 200 || typeof asked.json?.id !== 'string') {
-    log(`${session.ref} needs permission to ${q.kind} ${q.detail}, but Helmspace could not be asked: ${oneLine(messageOf(asked), 120)}`);
+    log(`${session.ref} needs permission to ${q.kind} ${shown}, but Helmspace could not be asked: ${oneLine(messageOf(asked), 120)}`);
     return null;
   }
-  log(`${session.ref} asks: can I ${q.kind} ${q.detail}? · answer on the task`);
+  log(`${session.ref} asks: can I ${q.kind} ${shown}? · answer on the task`);
   for (;;) {
     const expire = gone.aborted || stopping || Date.now() >= session.limitAt;
     let answer = null;
     try {
       const r = await toHelmspace(`/runner/questions/${encodeURIComponent(asked.json.id)}`, expire ? { expire: true } : {});
-      answer = r.status === 404 ? 'expired' : Object.hasOwn(ANSWERED, r.json?.answer ?? '') ? r.json.answer : null;
+      // Gone (this folder was linked again, or the machine removed): nobody can answer it here any more.
+      answer = r.status === 404 || r.status === 409 ? 'expired' : Object.hasOwn(ANSWERED, r.json?.answer ?? '') ? r.json.answer : null;
     } catch (e) {
       if (e instanceof SignedOut) answer = 'expired';
     }
     if (answer || expire) {
-      log(`${session.ref} ${ANSWERED[answer ?? 'expired']}: ${q.kind} ${q.detail}`);
-      return answer ?? 'expired';
+      log(`${session.ref} ${ANSWERED[answer ?? 'expired']}: ${q.kind} ${shown}`);
+      return { answer: answer ?? 'expired' };
     }
     await waitOrAbort(3_000, gone);
   }
@@ -498,14 +506,15 @@ async function answerAsk(body, res) {
   res.on('close', () => { if (!res.writableFinished) gone.abort(); });
   session.asks.add(gone);
   try {
-    const answer = await relay(session, got.tool, got.input, gone.signal, typeof got.sessionId === 'string' ? got.sessionId : null);
+    const result = await relay(session, got.tool, got.input, gone.signal, typeof got.sessionId === 'string' ? got.sessionId : null);
     if (res.destroyed) return;
-    if (!answer) {
+    if (!result) {
       res.writeHead(502).end();
       return;
     }
+    const { answer, message } = result;
     const reply = answer === 'allow' ? { behavior: 'allow' }
-      : { behavior: 'deny', message: `${answer === 'deny' ? 'Denied on the task' : 'Nobody answered on the task in time'}. Go on without it, or say on the task what you needed.` };
+      : { behavior: 'deny', message: message ?? `${answer === 'deny' ? 'Denied on the task' : 'Nobody answered on the task in time'}. Go on without it, or say on the task what you needed.` };
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply));
   } finally {
     session.asks.delete(gone);
@@ -716,7 +725,7 @@ async function runBackground({ prompt, sessionId, resume, name, level, taskId, o
       // Its turn is over once it is done, or idle twice in a row (it ended on a question for the person: their reply
       // on the task picks it up again).
       idle = me?.status === 'idle' ? idle + 1 : 0;
-      const over = !me || me.state === 'done' || me.state === 'failed' || idle >= 2;
+      const over = !me || me.state === 'done' || me.state === 'failed' || me.state === 'stopped' || idle >= 2;
       if (list && !waiting && (seen ? over : Date.now() - started > 60_000)) {
         tellOnce();
         return seen ? { ok: true, sessionId: session } : { ok: false, detail: 'The background session did not show in claude agents' };
@@ -754,7 +763,8 @@ function tell(fields) {
 const showing = () => opts.showInHarness ?? !!state.showInHarness;
 /** Why sessions can't show there right now, as last told to Helmspace. */
 let harnessNote;
-function noteHarness(note) {
+function noteHarness(reason) {
+  const note = reason === null ? null : oneLine(reason, 200);
   if (note === harnessNote) return;
   harnessNote = note;
   tell({ harness: { byCommand: opts.showInHarness, note } });
@@ -932,6 +942,11 @@ async function ask() {
     const token = await accessToken();
     const r = await postJson(`${link}/runner/poll`, { ack: state.through, wait: HOLD_SECONDS, idle: !ready, version: BUILD, ...sending }, { token, signal: wake.signal });
     if (r.status === 200 && r.json) return r.json;
+    if (r.status === 400) {
+      // Refused as it is, it would only be refused again: dropped, so the runner carries on taking work.
+      log(`Helmspace refused what this runner said: ${oneLine(messageOf(r), 160)}`);
+      return null;
+    }
     // Not delivered: say it again next time.
     report = merged(sending, report);
     if (r.status === 401) {
@@ -997,6 +1012,9 @@ function stop(message, code = 0) {
   if (stopping) return;
   stopping = true;
   wake?.abort();
+  // Questions waiting on the task are said to have run out, as far as there is time to.
+  let asking = 0;
+  for (const t of live.values()) for (const a of t.asks) asking += (a.abort(), 1);
   for (const child of children) child.kill('SIGTERM');
   for (const id of background) {
     try {
@@ -1011,7 +1029,7 @@ function stop(message, code = 0) {
   rmSync(askFile, { force: true });
   if (message) (code ? console.error : say)(message);
   // Give the sessions a moment to end; what they were working on is picked up again next time.
-  setTimeout(() => process.exit(code), children.size || background.size ? 1_500 : 0);
+  setTimeout(() => process.exit(code), children.size || background.size || asking ? 1_500 : 0);
 }
 process.on('SIGINT', () => stop('\nStopped. Work that arrives waits in Helmspace until you run this again.'));
 process.on('SIGTERM', () => stop(''));
@@ -1048,8 +1066,10 @@ async function watchForUpdate() {
 
 try {
   say(`Helmspace runner · ${state.agent} on ${machine} · ${shownFolder}`);
-  // Helmspace hears whether the command decides where sessions show, and that nothing stands in the way yet.
+  // Helmspace hears whether the command decides where sessions show, and that nothing stands in the way yet; and that
+  // no session from before waits on a question any more.
   noteHarness(null);
+  tell({ fresh: true });
   const listening = listen();
   // Looked at below; a sign-in that ended during the test is the reason to give, not the test.
   let ended = null;

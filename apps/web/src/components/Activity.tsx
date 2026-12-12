@@ -40,16 +40,56 @@ export function ThreadRow({ id, rail, files, hl, after, children }: {
 }
 
 /**
- * The question a session on the agent's machine is waiting on, when that is the task's latest raised hand: it is
- * answered with Allow or Deny (or a plain yes or no), not by a review. `mine` when the viewer is the agent's person.
+ * The raised hands still waiting on a task, as Helmspace counts them: its open questions (latest first), and the review
+ * it waits on, if any (asked since the task last came to need attention, and not answered). `question` is the open
+ * question when it was raised after that review: then it is the hand a reply goes to.
  */
-export function useWaitingQuestion(task: TaskDetail): { mine: boolean } | null {
+function handsIn(items: ActivityItem[], status: string) {
+  const questions: ActivityItem[] = [];
+  let review: ActivityItem | null = null;
+  let before = status !== 'needs_attention';
+  for (const i of [...items].sort((a, b) => b.cursor - a.cursor)) {
+    if (i.type === 'permission_asked' && i.payload.answer === null) questions.push(i);
+    if (before || !['review_requested', 'review_answered', 'permission_asked'].includes(i.type)) continue;
+    if (i.type === 'review_answered') before = true;
+    else if (i.type === 'review_requested') review ??= i;
+    if (i.type !== 'review_answered' && i.payload.from !== 'needs_attention') before = true;
+  }
+  const latest = questions[0];
+  return { questions, review, question: latest && (!review || latest.cursor > review.cursor) ? latest : null };
+}
+
+/**
+ * The question a session on the agent's machine is waiting on, when it is the task's latest raised hand: it is answered
+ * with Allow or Deny, not by a review. `mine` when the viewer is the agent's person; `byReply` when a plain yes or no
+ * answers it too (it is the only one open).
+ */
+export function useWaitingQuestion(task: TaskDetail): { mine: boolean; byReply: boolean } | null {
   const { ws, info } = useWs();
   const activity = useActivity(ws, task.ref);
-  if (task.status !== 'needs_attention') return null;
-  const latest = [...(activity.data?.items ?? [])].reverse().find((i) => i.type === 'review_requested' || i.type === 'permission_asked');
-  if (latest?.type !== 'permission_asked' || latest.payload.answer !== null) return null;
-  return { mine: latest.actor?.ownerId === info.you.actorId };
+  const hands = handsIn(activity.data?.items ?? [], task.status);
+  if (!hands.question) return null;
+  const mine = hands.question.actor?.ownerId === info.you.actorId;
+  return { mine, byReply: mine && hands.questions.length === 1 };
+}
+
+const ASKS: Record<string, [verb: string, what: string]> = {
+  write: ['write', 'write a file'], run: ['run', 'run a command'], fetch: ['fetch', 'fetch a page'], use: ['use', 'use a tool'],
+};
+
+/**
+ * What a session asks, in full, for the agent's person: "Can I run `npm test`?", or the whole of a longer one below.
+ * Everyone else sees what kind of step it is: the file or the command is on their machine.
+ */
+function QuestionText({ kind, detail }: { kind: unknown; detail: unknown }) {
+  const [verb, what] = ASKS[String(kind)] ?? ASKS.use!;
+  if (typeof detail !== 'string') return <div className="md td-question-text"><p>Needs permission to {what}.</p></div>;
+  const short = detail.length <= 80 && !detail.includes('\n');
+  return (
+    <div className="md td-question-text">
+      {short ? <p>Can I {verb} <code>{detail}</code>?</p> : <><p>Can I {verb} this?</p><pre><code>{detail}</code></pre></>}
+    </div>
+  );
 }
 
 /** "Dana commented · 2h": who, what, when. `hand` lines a raised hand's glyph up with the words. */
@@ -216,12 +256,12 @@ export function ActivityThread({ task, selection, onSelect }: { task: TaskDetail
   const items = useMemo(() => [...log.items.values()].sort((a, b) => a.cursor - b.cursor)
     .filter((i) => !isHidden(i) && !(i.type === 'attached' && inComments.has(String(i.payload.attachmentId)))), [log.items, inComments]);
   const entries = useMemo(() => mergeRelated(items), [items]);
-  // The raised hand that is still waiting: the latest one, while the task needs attention. A question from a session
-  // on the agent's machine is answered with its own buttons, so a review asked before it is not the one waiting.
+  // The review still waiting, when it is the latest hand. A question from a session on the agent's machine raised after
+  // it is answered with its own buttons first.
   const lastHand = useMemo(() => {
-    const latest = [...items].reverse().find((i) => i.type === 'review_requested' || i.type === 'permission_asked');
-    return latest?.type === 'review_requested' ? latest : undefined;
-  }, [items]);
+    const hands = handsIn(items, task.status);
+    return hands.review && !hands.question ? hands.review : undefined;
+  }, [items, task.status]);
   const handOpen = task.status === 'needs_attention';
   const [reply, setReply] = useState<ReplyTo | null>(null);
   const replyTo = handOpen && reply?.cursor === lastHand?.cursor ? reply : null;
@@ -377,7 +417,7 @@ function ActivityRow({ item, task, selection, onSelect, cont = false, hl, hand, 
       line = <ThreadLine who={name} at={item.createdAt} hand>raised a hand <HandIcon size={13} color={waiting ? undefined : 'var(--text-5)'} /></ThreadLine>;
       body = (
         <>
-          {item.comment && <CommentBody comment={item.comment} actors={actors} selection={selection} onSelect={onSelect} />}
+          <QuestionText kind={p.kind} detail={p.detail} />
           {/* It runs on their machine, as them: only the agent's person answers it. */}
           {waiting && item.actor?.ownerId === me && typeof p.questionId === 'string' && <QuestionActions task={task} questionId={p.questionId} />}
           {p.answer === 'expired' && <p className="td-hand-done">Not answered</p>}

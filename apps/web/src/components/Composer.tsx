@@ -125,7 +125,8 @@ export function Composer({ task, selection, onClearSelection, area, replyTo, onC
       )}
       <label htmlFor="comment" className="sr">Comment</label>
       <MentionArea id="comment" task={task} area={area} value={text} onChange={setText} mentions={mentions} onMentionsChange={setMentions}
-        placeholder={replyTo && !replyTo.mine ? `What should ${replyTo.name} change?` : question?.mine ? 'Reply yes or no, or use Allow and Deny.'
+        placeholder={replyTo && !replyTo.mine ? `What should ${replyTo.name} change?` : question?.byReply ? 'Reply yes or no, or use Allow and Deny.'
+          : question?.mine ? 'Use Allow or Deny on each question.'
           : task.status === 'needs_attention' && !question ? 'Answer the raised hand. Your reply sends the task back to work.'
             : 'Leave a comment. @mention an assignee to ask for a change.'}
         // ⌘↵ sends (the box submits its form). Like the title and brief, Escape leaves the box (the draft stays), so the

@@ -546,9 +546,15 @@ CREATE TABLE agent_runners (
   actor_id TEXT NOT NULL REFERENCES actors(id),
   set_by_user_id TEXT NOT NULL REFERENCES users(id),
   created_at INTEGER NOT NULL,
-  -- SHA-256 of the one-time code in the command the person copies; NULL once a machine used it.
+  -- A machine is linked from the page the runner opens: the one-time code is made there, and only the runner that
+  -- opened the page can use it. SHA-256 of that code (NULL once a machine used it), and the runner's PKCE challenge
+  -- (S256) it is bound to, checked with its verifier.
   pair_hash TEXT UNIQUE,
   pair_expires_at INTEGER,
+  pair_challenge TEXT,
+  -- What the link page picked, applied when the machine it was made for links.
+  pair_access_level TEXT CHECK (pair_access_level IN ('auto', 'edit', 'read')),
+  pair_show_in_harness INTEGER,
   -- The machine's sign-in (oauth_grants.id); NULL until a machine connects.
   grant_id TEXT,
   machine TEXT,
@@ -565,6 +571,49 @@ CREATE TABLE agent_runners (
   test_started_at INTEGER,
   tested_at INTEGER,
   last_error TEXT,
-  failed_since INTEGER
+  failed_since INTEGER,
+  -- The version the machine's runner runs (its build id), so Settings can say when a newer one waits for a restart.
+  runner_version TEXT,
+  -- What the sessions the machine starts may do there, picked by the agent's person: auto (does what is safe on its
+  -- own), edit (edits files, asks for the rest) or read (asks for any change). Each harness maps it to its own checks.
+  access_level TEXT NOT NULL DEFAULT 'auto' CHECK (access_level IN ('auto', 'edit', 'read')),
+  -- Whether those sessions also show in their native harness, picked by the agent's person. They run through
+  -- Helmspace either way.
+  show_in_harness INTEGER NOT NULL DEFAULT 0,
+  -- What the runner says about that: set by its command (1 on, 0 off) or NULL when it follows Helmspace, and why the
+  -- sessions can't show there (NULL when they can, or when it is off).
+  harness_by_command INTEGER,
+  harness_note TEXT
 );
 CREATE INDEX agent_runners_actor ON agent_runners (actor_id);
+
+-- A step a session on the machine needs permission for, put to the agent's person on the task. The session waits for
+-- the answer: allow or deny from the person, or expired when nobody answered in time.
+CREATE TABLE runner_questions (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  grant_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('write', 'run', 'fetch', 'use')),
+  detail TEXT NOT NULL,
+  answer TEXT CHECK (answer IN ('allow', 'deny', 'expired')),
+  asked_at INTEGER NOT NULL,
+  answered_at INTEGER,
+  answered_by_actor_id TEXT REFERENCES actors(id)
+);
+CREATE INDEX runner_questions_open ON runner_questions (task_id) WHERE answer IS NULL;
+
+-- A session the runner started for a task, as its task shows it: the machine for everyone, and how to open it there
+-- (the resume command, with its folder, and its link in the native harness) for the agent's person only.
+CREATE TABLE runner_sessions (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+  task_id TEXT NOT NULL REFERENCES tasks(id),
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  session_id TEXT NOT NULL,
+  resume TEXT NOT NULL,
+  url TEXT,
+  started_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX runner_sessions_session ON runner_sessions (task_id, agent_id, session_id);
