@@ -84,8 +84,8 @@ export async function answerReviewIfNeeded(core: Core, p: Principal, b: Batch, t
   await notifyReviewAnswered(core, b, task, { status: { from: 'needs_attention', to } });
 }
 
-/** Tells the agent that raised the hand that a person responded. */
-export async function notifyReviewAnswered(core: Core, b: Batch, task: TasksTable, payload: Record<string, unknown> = {}): Promise<void> {
+/** Tells the agent that raised the hand that a person responded. Closing the task answers it too, with no more work to do: then the agent is not woken. */
+export async function notifyReviewAnswered(core: Core, b: Batch, task: TasksTable, payload: Record<string, unknown> = {}, tell = true): Promise<void> {
   const requester = await core.k
     .selectFrom('activity_events')
     .select('actor_id')
@@ -95,7 +95,7 @@ export async function notifyReviewAnswered(core: Core, b: Batch, task: TasksTabl
     .limit(1)
     .executeTakeFirst();
   b.event('review_answered', task.id, payload);
-  if (requester) b.inbox([requester.actor_id], task.id, 'review_answered');
+  if (requester && tell) b.inbox([requester.actor_id], task.id, 'review_answered');
 }
 
 /**

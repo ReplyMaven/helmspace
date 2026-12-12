@@ -375,7 +375,9 @@ export async function updateTask(core: Core, p: Principal, raw: z.input<typeof u
       set.sort_key = sortKeyBetween(neighbour?.sort_key ?? null, after?.sort_key ?? null);
       changes.moved = true;
     }
-    if (input.status !== undefined && input.status !== task.status) {
+    // An agent on its own that marks its work done hands it to people to review instead (handBack, below).
+    const handing = input.status === 'done' && task.status !== 'done' && alone(p);
+    if (input.status !== undefined && input.status !== task.status && !handing) {
       const next = input.status as TaskStatus;
       if (CLOSED.includes(next)) await assertAgentMayClose(core, p, b, task);
       Object.assign(set, statusColumns(task, next, now));
@@ -387,20 +389,22 @@ export async function updateTask(core: Core, p: Principal, raw: z.input<typeof u
       for (const labelId of labelIds) b.add(core.k.insertInto('task_labels').values({ task_id: task.id, label_id: labelId }));
       changes.labels = input.labels;
     }
-    if (Object.keys(changes).length === 0) {
+    if (Object.keys(changes).length === 0 && !handing) {
       const [s] = await taskSummaries(core, p.workspaceId, [task]);
       return s!;
     }
+    if (handing) Object.assign(set, handBackColumns(task));
     b.guard(sql`EXISTS (SELECT 1 FROM tasks WHERE id = ${task.id} AND updated_at = ${task.updated_at})`);
     b.add(core.k.updateTable('tasks').set(set).where('id', '=', task.id));
     if (set.title !== undefined || set.description_md !== undefined) {
       ftsStatements(core, b, { ...task, title: set.title ?? task.title, description_md: set.description_md ?? task.description_md });
     }
     const links = set.description_md !== undefined ? await linkFromText(core, b, task.id, set.description_md) : [];
-    b.event('task_updated', task.id, changes);
-    if (set.status) await notifyStatusChange(core, p, b, task, set.status);
+    if (Object.keys(changes).length) b.event('task_updated', task.id, changes);
+    const added = handing ? await handBack(core, p, b, task, null, now) : [];
+    if (!handing && set.status) await notifyStatusChange(core, p, b, task, set.status);
     const updated = { ...task, ...set } as TasksTable;
-    const [summary] = await taskSummaries(core, p.workspaceId, [updated]);
+    const summary = withAssignees((await taskSummaries(core, p.workspaceId, [updated]))[0]!, await actorMapFor(core, p, added));
     b.idempotent(opKey('update_task', input.idempotencyKey), summary);
     await b.commit();
     syncAfterCommit(core, p.workspaceId, links);
@@ -443,6 +447,55 @@ async function moveSubtree(core: Core, p: Principal, b: Batch, task: TasksTable,
   b.add(sql`${subtree(task.id)} UPDATE tasks SET project_id = ${target?.id ?? null}, open_to_workspace = 0 WHERE id IN (SELECT id FROM sub) AND id != ${task.id}`.compile(core.k));
 }
 
+/** A task handed back for review waits on a person, and remembers where it was. */
+function handBackColumns(task: TasksTable) {
+  return {
+    status: 'needs_attention' as TaskStatus,
+    status_before_attention: task.status === 'needs_attention' ? task.status_before_attention : task.status,
+    completed_at: null,
+  };
+}
+
+/**
+ * Who reviews what an agent finished: its person, and whoever put it on the task (for an agent, that agent's person).
+ * People still in the workspace who can see the task, the agent's person first.
+ */
+async function reviewersOf(core: Core, p: Principal, task: TasksTable): Promise<string[]> {
+  const by = await core.k.selectFrom('task_assignees')
+    .innerJoin('actors', 'actors.id', 'task_assignees.assigned_by_actor_id')
+    .leftJoin('agents', 'agents.id', 'actors.agent_id')
+    .select(['actors.kind', 'actors.user_id', 'agents.approved_by_user_id as agentOwnerId'])
+    .where('task_assignees.task_id', '=', task.id).where('task_assignees.actor_id', '=', p.actorId)
+    .executeTakeFirst();
+  const userIds = [...new Set([personOf(p), by?.kind === 'user' ? by.user_id : by?.agentOwnerId].filter((u): u is string => !!u))];
+  if (userIds.length === 0) return [];
+  const project = await taskProject(core, task);
+  const rows = await core.k.selectFrom('actors')
+    .innerJoin('members', (j) => j.onRef('members.user_id', '=', 'actors.user_id').onRef('members.workspace_id', '=', 'actors.workspace_id'))
+    .select(['actors.id', 'actors.user_id'])
+    .where('actors.workspace_id', '=', task.workspace_id).where('actors.kind', '=', 'user')
+    .where('actors.user_id', 'in', userIds).where('members.left_at', 'is', null)
+    .execute();
+  return userIds.flatMap((u) => rows.filter((r) => r.user_id === u && (!project?.private || project.members.has(u))).map((r) => r.id));
+}
+
+/**
+ * An agent on its own does not close a task it finished: it hands it to people to review. The task raises a hand with
+ * the result (the summary, when there is one), its reviewers are put on it, and they hear about it. A person closes it,
+ * or answers and the agent carries on.
+ */
+async function handBack(core: Core, p: Principal, b: Batch, task: TasksTable, commentId: string | null, now: number): Promise<string[]> {
+  const reviewers = await reviewersOf(core, p, task);
+  const current = await core.assigneeIds(task.id);
+  const add = reviewers.filter((r) => !current.includes(r));
+  for (const actorId of add) b.add(core.k.insertInto('task_assignees').values({ task_id: task.id, actor_id: actorId, assigned_by_actor_id: p.actorId, assigned_at: now }));
+  // What they hear is the raised hand below, once.
+  if (add.length) b.event('assigned', task.id, { actorIds: add });
+  b.event('review_requested', task.id, { commentId, from: task.status, finished: true });
+  b.inbox([...new Set([...(await humansToNotify(core, task)), ...reviewers])], task.id, 'needs_attention');
+  return add;
+}
+
 /** Who hears that a task's status changed. Must follow an event() in the batch. */
 async function notifyStatusChange(core: Core, p: Principal, b: Batch, task: TasksTable, to: TaskStatus): Promise<void> {
   // Released for work (queued or started) from the backlog, or reopened: its agents hear about it now, as when assigned.
@@ -451,7 +504,7 @@ async function notifyStatusChange(core: Core, p: Principal, b: Batch, task: Task
   if (to === 'needs_attention') b.inbox(await humansToNotify(core, task), task.id, 'needs_attention');
   // An agent, or GitHub when a pull request merged: the people on it hear that it is finished.
   else if (CLOSED.includes(to) && !actsAsPerson(p)) b.inbox(await humansToNotify(core, task), task.id, 'completed');
-  else if (task.status === 'needs_attention' && actsAsPerson(p)) await notifyReviewAnswered(core, b, task);
+  else if (task.status === 'needs_attention' && actsAsPerson(p)) await notifyReviewAnswered(core, b, task, {}, !CLOSED.includes(to));
 }
 
 /**
@@ -520,6 +573,9 @@ export async function assign(core: Core, p: Principal, raw: z.input<typeof assig
     return result;
   });
 }
+
+/** A summary read before the batch commits, with the assignees it adds. */
+const withAssignees = (s: TaskSummary, added: TaskSummary['assignees']): TaskSummary => added.length ? { ...s, assignees: [...s.assignees, ...added] } : s;
 
 async function actorMapFor(core: Core, p: Principal, ids: string[]) {
   const m = await actorMap(core, p.workspaceId);
@@ -707,14 +763,25 @@ export async function completeTask(core: Core, p: Principal, raw: z.input<typeof
     await core.checkQuota(p);
     const now = core.now();
     const b = core.batch(p);
-    await assertAgentMayClose(core, p, b, task);
+    const handing = alone(p) && task.status !== 'done';
+    if (!handing) await assertAgentMayClose(core, p, b, task);
     let summaryId: string | null = null;
     let links: string[] = [];
     if (input.summary) {
       requireScope(p, 'comments:write');
       summaryId = insertComment(core, b, task.id, input.summary, now);
       links = await linkFromText(core, b, task.id, input.summary);
-      b.event('commented', task.id, { commentId: summaryId });
+      // Handed back, the summary is what the raised hand says.
+      if (!handing) b.event('commented', task.id, { commentId: summaryId });
+    }
+    if (handing) {
+      b.add(core.k.updateTable('tasks').set({ ...handBackColumns(task), updated_at: now }).where('id', '=', task.id));
+      const added = await handBack(core, p, b, task, summaryId, now);
+      const summary = withAssignees((await taskSummaries(core, p.workspaceId, [{ ...task, ...handBackColumns(task), updated_at: now }]))[0]!, await actorMapFor(core, p, added));
+      b.idempotent(opKey('complete_task', input.idempotencyKey), summary);
+      await b.commit();
+      syncAfterCommit(core, p.workspaceId, links);
+      return summary!;
     }
     b.add(core.k.updateTable('tasks').set({ ...statusColumns(task, 'done', now), updated_at: now }).where('id', '=', task.id));
     // The summary rides along, so "Claude finished it" can show what it said.

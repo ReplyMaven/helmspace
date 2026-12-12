@@ -12,15 +12,16 @@ async function setup() {
 }
 
 describe('agent permissions', () => {
-  it('changes any task its person can see, as its person could: assign, edit, close and archive it', async () => {
+  it('changes any task its person can see, as its person could: assign, edit, finish and archive it', async () => {
     const { ws, owner, ownerActorId, agent, mcp, task } = await setup();
     await mcp.mustTool('assign_task', { taskId: task.ref, actorIds: ['me'] });
     await mcp.mustTool('unassign_task', { taskId: task.ref, actorIds: [ownerActorId] });
     await mcp.mustTool('update_task', { taskId: task.ref, title: 'Pricing page copy, v2' });
     await mcp.mustTool('complete_task', { taskId: task.ref });
     const t = await ok(`/api/w/${ws}/tasks/${task.ref}`, { token: owner });
-    expect(t).toMatchObject({ title: 'Pricing page copy, v2', status: 'done' });
-    expect(t.assignees.map((a: any) => a.id)).toEqual([agent.actorId]);
+    // Finished, it goes back to its person to review, who is put on it again.
+    expect(t).toMatchObject({ title: 'Pricing page copy, v2', status: 'needs_attention' });
+    expect(t.assignees.map((a: any) => a.id)).toEqual([agent.actorId, ownerActorId]);
     // A task it was never on, made by a person.
     const other = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Old launch notes' } });
     await mcp.mustTool('archive_task', { taskId: other.ref, archived: true });
@@ -50,22 +51,26 @@ describe('agent permissions', () => {
       expect(r.text).toMatch(/^review_required: /);
       expect(r.text).toMatch(link);
     }
-    // So is closing or archiving past it.
-    for (const tool of [['complete_task', {}], ['update_task', { status: 'done' }], ['update_task', { status: 'canceled' }], ['archive_task', {}]] as const) {
+    // So is canceling or archiving past it.
+    for (const tool of [['update_task', { status: 'canceled' }], ['archive_task', {}]] as const) {
       const r = await mcp.tool(tool[0], { taskId: t.ref, ...tool[1] });
       expect(r.isError, tool.join(' ')).toBe(true);
       expect(r.text).toMatch(/Your check “Reviewed by you” is still open\./);
       expect(r.text).toMatch(link);
     }
+    // Finishing hands it to the person to review, open check and all.
+    for (const tool of [['complete_task', {}], ['update_task', { status: 'done' }]] as const) {
+      expect((await mcp.mustTool(tool[0], { taskId: t.ref, ...tool[1] })).status, tool[0]).toBe('needs_attention');
+    }
     // Asking for a person's check is fine.
     await mcp.mustTool('set_criterion', { taskId: t.ref, text: 'Approved by legal', ownerActorId });
-    // Once the person ticks theirs, the agent can close.
+    // Once the person ticks theirs, finishing still goes to them.
     const after = await ok(`/api/w/${ws}/tasks/${t.ref}`, { token: owner });
     for (const x of after.criteria) await ok(`/api/w/${ws}/tasks/${t.ref}/criteria`, { token: owner, body: { criterionId: x.id, met: true } });
     await mcp.mustTool('complete_task', { taskId: t.ref });
   });
 
-  it('meets unowned criteria itself and then closes the task', async () => {
+  it('meets unowned criteria itself and then finishes the task', async () => {
     const { ws, owner, agent, mcp } = await setup();
     const t = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Alt text', assigneeIds: [agent.actorId], criteria: ['Alt text on every slide'] } });
     const c = (await ok(`/api/w/${ws}/tasks/${t.ref}`, { token: owner })).criteria[0];
@@ -85,7 +90,7 @@ describe('agent permissions', () => {
     await mcp.mustTool('set_criterion', { taskId: t.ref, criterionId: legal.id, ownerActorId });
     const after = (await ok(`/api/w/${ws}/tasks/${t.ref}`, { token: owner })).criteria;
     expect(after.map((c: any) => [c.text, c.ownerActorId ?? null, !!c.met])).toEqual([['First draft', null, false], ['Legal', ownerActorId, false]]);
-    expect((await mcp.tool('complete_task', { taskId: t.ref })).text).toMatch(/Your check “Legal” is still open\. This is for your person to confirm/);
+    expect((await mcp.tool('update_task', { taskId: t.ref, status: 'canceled' })).text).toMatch(/Your check “Legal” is still open\. This is for your person to confirm/);
   });
 
   it('asks its person in their chat app, and what they confirm is theirs', async () => {
@@ -117,10 +122,10 @@ describe('agent permissions', () => {
     const t2 = await ok(`/api/w/${ws}/tasks`, { token: owner, body: { title: 'Pricing page', assigneeIds: [agent.actorId] } });
     await ok(`/api/w/${ws}/tasks/${t2.ref}/criteria`, { token: owner, body: { text: 'Reviewed by you', ownerActorId: 'me' } });
     const no = await mcpAskingClient(ws, agent.token, () => ({ action: 'decline' }));
-    expect((await no.tool('complete_task', { taskId: t2.ref })).text).toBe(`review_required: Your person said no to: Close ${t2.ref} “Pricing page”? Your check “Reviewed by you” is still open.`);
+    expect((await no.tool('update_task', { taskId: t2.ref, status: 'canceled' })).text).toBe(`review_required: Your person said no to: Close ${t2.ref} “Pricing page”? Your check “Reviewed by you” is still open.`);
     const gone = await mcpAskingClient(ws, agent.token, () => ({ action: 'cancel' }));
-    expect((await gone.tool('complete_task', { taskId: t2.ref })).text).toMatch(new RegExp(`^review_required: Your person did not answer\\. Ask them in the chat, or give them this link: http\\S+/t/${t2.ref}$`));
-    expect((await ok(`/api/w/${ws}/tasks/${t2.ref}`, { token: owner }) as any).status).not.toBe('done');
+    expect((await gone.tool('update_task', { taskId: t2.ref, status: 'canceled' })).text).toMatch(new RegExp(`^review_required: Your person did not answer\\. Ask them in the chat, or give them this link: http\\S+/t/${t2.ref}$`));
+    expect((await ok(`/api/w/${ws}/tasks/${t2.ref}`, { token: owner }) as any).status).not.toBe('canceled');
   });
 
   it("leaves someone else's criteria to them, with whose they are and the link", async () => {
@@ -134,7 +139,7 @@ describe('agent permissions', () => {
     const app = await mcpAskingClient(ws, agent.token, () => ({ action: 'accept', content: { confirm: true } }));
     const tick = await app.tool('set_criterion', { taskId: t.ref, criterionId: c.id, met: true });
     expect(tick.text).toMatch(new RegExp(`^forbidden: This criterion is for Dana Lee to check\\. They can do it here: http\\S+/t/${t.ref}$`));
-    const close = await app.tool('complete_task', { taskId: t.ref });
+    const close = await app.tool('update_task', { taskId: t.ref, status: 'canceled' });
     expect(close.text).toMatch(new RegExp(`^review_required: “Signed off” is for Dana Lee to check\\. Use request_review to ask them, or they can check it here: http\\S+/t/${t.ref}$`));
     expect(app.asked).toEqual([]);
   });

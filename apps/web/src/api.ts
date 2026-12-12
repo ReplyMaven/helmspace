@@ -60,6 +60,8 @@ export interface CommentView { id: string; body: string; anchor: { attachmentId:
 export interface ActivityItem { cursor: number; id: string; type: string; actor: ActorRef | null; createdAt: number; payload: Record<string, unknown>; comment?: CommentView }
 export interface InboxEntry {
   id: string; reason: string; cursor: number; createdAt: number; read: boolean; task: TaskSummary | null; from: ActorRef | null; comment: { id: string; body: string } | null;
+  /** A raised hand that hands finished work back for review. */
+  finished?: true;
 }
 export interface WorkspaceSettings { key: string; membersCanConnectAgents: boolean; openSignups: boolean; accessDomains: string[]; publicLinks: boolean }
 export interface WorkspaceInfo {

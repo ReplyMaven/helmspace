@@ -91,7 +91,7 @@ describe('review flow', () => {
     expect(after[1].payload).toEqual({ status: { from: 'needs_attention', to: 'in_progress' } });
   });
 
-  it('an agent cannot archive a task that waits for a person, and its finished work shows as finished', async () => {
+  it('an agent cannot archive a task that waits for a person, and its finished work comes back for review', async () => {
     const { ws, owner, mcp } = await setup();
     const t = await mcp.mustTool('create_task', { title: 'Mine', assigneeIds: ['me'] });
     await mcp.mustTool('request_review', { taskId: t.ref, message: 'Look' });
@@ -101,7 +101,7 @@ describe('review flow', () => {
     await ok(`/api/w/${ws}/tasks/${t.ref}/comments`, { token: owner, body: { body: 'Go ahead' } });
     await mcp.mustTool('update_task', { taskId: t.ref, status: 'done' });
     const inbox = await ok(`/api/w/${ws}/inbox`, { token: owner });
-    expect(inbox[0].reason).toBe('completed');
+    expect(inbox[0]).toMatchObject({ reason: 'needs_attention', finished: true });
   });
 
 });
@@ -111,7 +111,7 @@ describe('limits and lists', () => {
     const { mcp } = await setup();
     const t = await mcp.mustTool('create_task', { title: 'K', assigneeIds: ['me'], idempotencyKey: 'same' });
     const done = await mcp.mustTool('complete_task', { taskId: t.ref, idempotencyKey: 'same' });
-    expect(done.status).toBe('done');
+    expect(done.status).toBe('needs_attention');
   });
 
   it('holds the write quota of 120 a minute against parallel requests', async () => {

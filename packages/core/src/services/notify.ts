@@ -108,6 +108,18 @@ async function taskEmail(core: Core, ws: MailWorkspace, actors: Map<string, Acto
     html: page({ title: o.subject, preheader: o.preheader, body: stack(o.body), footer }),
   });
 
+  if (hand?.from && hand.finished) {
+    const s = said(hand, 600);
+    const files = hand.comment ? await core.k.selectFrom('attachments').select(['filename', 'size']).where('comment_id', '=', hand.comment.id)
+      .where('status', '=', 'ready').where('deleted_at', 'is', null).limit(6).execute() : [];
+    return mail({
+      from: hand.from, subject: `${hand.from.name} finished ${task.ref}, for your review`, preheader: hand.comment ? firstLine(s.text) : task.title,
+      text: `${hand.from.name} finished ${task.ref}, for your review.${hand.comment ? `\n\n${s.text}` : ''}`,
+      body: [...head(who(hand.from, publicUrl, 'finished it, for your review', 'attention', true),
+        stack([hand.comment && body(s), files.length > 0 && files.map((f) => fileChip(f.filename, size(f.size))).join('')], S[3])),
+      buttons({ label: `Review ${task.ref}`, url: taskUrl })],
+    });
+  }
   if (hand?.from) {
     const q = said(hand, 600);
     return mail({

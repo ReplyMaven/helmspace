@@ -122,7 +122,7 @@ export function InboxPage() {
             <>
               {t.task && <span className="ref ibx-ref">{t.task.ref}</span>}
               {chip && <span className={`ibx-chip ${chip.tone}`}>{chip.text}</span>}
-              <b>{who}</b> {REASON[e.reason] ?? e.reason.replace(/_/g, ' ')}{excerpt ? `: “${excerpt}”` : ''}
+              <b>{who}</b> {e.finished ? 'finished this, for review' : REASON[e.reason] ?? e.reason.replace(/_/g, ' ')}{excerpt ? `: “${excerpt}”` : ''}
             </>
           } />
           <span className="ibx-side">
