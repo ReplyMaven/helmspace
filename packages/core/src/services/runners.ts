@@ -483,7 +483,8 @@ async function noteSessions(core: Core, p: Principal, machine: string, sessions:
         .where('session_id', '=', s.sessionId).executeTakeFirst();
       any = true;
       if (known) {
-        b.add(core.k.updateTable('runner_sessions').set({ resume: s.resume, ...(s.url ? { url: harnessUrl(s.url) } : {}) }).where('id', '=', known.id));
+        const url = harnessUrl(s.url);
+        b.add(core.k.updateTable('runner_sessions').set({ resume: s.resume, ...(url ? { url } : {}) }).where('id', '=', known.id));
         continue;
       }
       b.guard(sql`NOT EXISTS (SELECT 1 FROM runner_sessions WHERE task_id = ${task.id} AND agent_id = ${p.agentId!} AND session_id = ${s.sessionId})`);
@@ -526,7 +527,7 @@ export type QuestionAnswer = 'allow' | 'deny' | 'expired';
 const QUESTION_MAX = 2000;
 
 /** Characters that print as nothing or turn text around, shown as their code: what the person reads is what runs. */
-const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f­؜ᅟᅠ឴឵᠎​-‏‪-‮⁠-⁯ㅤ︀-️﻿ﾠ]/g;
+const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\ufff9-\ufffb\uffa0\u{e0000}-\u{e007f}]/gu;
 export const visible = (s: string) => s.replace(/\r\n?/g, '\n').replace(INVISIBLE, (c) => `\\u{${c.codePointAt(0)!.toString(16)}}`);
 
 const askInput = z.object({
@@ -703,6 +704,25 @@ export async function answerByReply(core: Core, p: Principal, reply: NonNullable
 async function expireQuestions(core: Core, p: Principal) {
   const open = await core.k.selectFrom('runner_questions').select(['id', 'task_id']).where('agent_id', '=', p.agentId!).where('answer', 'is', null).execute();
   for (const q of open) {
+    try {
+      await settle(core, p, q, 'expired');
+    } catch (e) {
+      if (!(e instanceof HelmspaceError)) throw e;
+    }
+  }
+}
+
+/**
+ * A machine that is no longer the agent's (removed, replaced, or its person left) has no session left to take an answer:
+ * its questions in the workspace ran out, and a task that waited only on them goes back to what it was. Run after the
+ * machine's row is gone.
+ */
+export async function expireOrphanQuestions(core: Core, p: Principal) {
+  const orphans = await core.k.selectFrom('runner_questions')
+    .leftJoin('agent_runners', (j) => j.onRef('agent_runners.agent_id', '=', 'runner_questions.agent_id').onRef('agent_runners.grant_id', '=', 'runner_questions.grant_id'))
+    .select(['runner_questions.id', 'runner_questions.task_id'])
+    .where('runner_questions.workspace_id', '=', p.workspaceId).where('runner_questions.answer', 'is', null).where('agent_runners.agent_id', 'is', null).execute();
+  for (const q of orphans) {
     try {
       await settle(core, p, q, 'expired');
     } catch (e) {

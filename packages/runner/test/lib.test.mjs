@@ -78,6 +78,8 @@ test('puts a step that needs permission as a question: the file, the command, th
   assert.deepEqual(question('mcp__github__create_issue', { title: 'x' }, at), { kind: 'use', detail: 'mcp__github__create_issue {"title":"x"}', fits: true });
   assert.deepEqual(question('Write', {}, at), { kind: 'use', detail: 'Write', fits: true });
   // Too long to read on the task: not asked.
+  // Characters past the first 65,536 too (tag characters print as nothing), and line separators.
+  assert.equal(question('Bash', { command: 'ls \u{e0041}\u2028x' }, at).detail, 'ls \\u{e0041}\\u{2028}x');
   const long = question('Bash', { command: 'x'.repeat(QUESTION_MAX + 1) }, at);
   assert.equal(long.fits, false);
   assert.equal(long.detail.length, QUESTION_MAX + 1);

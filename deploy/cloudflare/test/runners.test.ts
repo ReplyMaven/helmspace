@@ -510,6 +510,9 @@ describe("a machine's sessions on their task", () => {
     expect((await s.activity()).filter((i) => i.type === 'session_started' && i.payload.sessionId === 'third-session').map((i) => i.payload.url)).toEqual(['https://claude.ai/code/session_03']);
     // Only the harness's own link is kept.
     await s.poll(s.m.access_token, { sessions: [{ ...session, sessionId: 'second-session', url: 'javascript:alert(1)' }, { ...session, sessionId: 'fourth-session', url: 'https://evil.test/code/session_04' }] });
+    // Nor does one replace a link it had.
+    await s.poll(s.m.access_token, { sessions: [{ ...session, url: 'https://evil.test/code/session_05' }] });
+    expect((await s.activity()).find((i) => i.payload.sessionId === session.sessionId).payload.url).toBe('https://claude.ai/code/session_02');
     expect((await s.activity()).filter((i) => i.type === 'session_started').slice(-2).map((i) => [i.payload.sessionId, i.payload.url]))
       .toEqual([['second-session', null], ['fourth-session', null]]);
     expect((await s.poll(s.m.access_token, { sessions: [{ ...session, sessionId: '../x' }] })).status).toBe(400);
@@ -622,6 +625,15 @@ describe("a machine's sessions on their task", () => {
     await s.machine('studio-mac');
     expect((await s.activity()).find((i) => i.payload.questionId === left).payload.answer).toBe('expired');
     expect((await s.answer(left, true)).status).toBe(400);
+  });
+
+  it('sends a task back when the machine its question waits on is removed', async () => {
+    const s = await withTask();
+    const id = (await s.runner('/questions', { taskId: s.task.id, kind: 'run', detail: 'npm test' })).json.id;
+    expect(await s.status()).toBe('needs_attention');
+    await ok(`/api/w/${s.ws}/agents/${s.claude.agentId}/runner`, { method: 'DELETE', token: s.owner });
+    expect(await s.status()).toBe('in_progress');
+    expect((await s.activity()).find((i) => i.payload.questionId === id).payload.answer).toBe('expired');
   });
 
   it('takes a long note about the native harness, cut to fit', async () => {

@@ -56,13 +56,16 @@ function handsIn(items: ActivityItem[], status: string) {
     if (i.type !== 'review_answered' && i.payload.from !== 'needs_attention') before = true;
   }
   const latest = questions[0];
-  return { questions, review, question: latest && (!review || latest.cursor > review.cursor) ? latest : null };
+  const question = latest && (!review || latest.cursor > review.cursor) ? latest : null;
+  // A yes or no answers it only while nothing else was said on the task since: a yes after other words may be for them.
+  const quiet = !!question && !items.some((i) => i.cursor > question.cursor && (i.type === 'commented' || i.type === 'review_requested'));
+  return { questions, review, question, quiet };
 }
 
 /**
  * The question a session on the agent's machine is waiting on, when it is the task's latest raised hand: it is answered
  * with Allow or Deny, not by a review. `mine` when the viewer is the agent's person; `byReply` when a plain yes or no
- * answers it too (it is the only one open).
+ * answers it too (it is the only one open, and nothing was said since).
  */
 export function useWaitingQuestion(task: TaskDetail): { mine: boolean; byReply: boolean } | null {
   const { ws, info } = useWs();
@@ -70,7 +73,7 @@ export function useWaitingQuestion(task: TaskDetail): { mine: boolean; byReply: 
   const hands = handsIn(activity.data?.items ?? [], task.status);
   if (!hands.question) return null;
   const mine = hands.question.actor?.ownerId === info.you.actorId;
-  return { mine, byReply: mine && hands.questions.length === 1 };
+  return { mine, byReply: mine && hands.questions.length === 1 && hands.quiet };
 }
 
 const ASKS: Record<string, [verb: string, what: string]> = {
@@ -257,11 +260,11 @@ export function ActivityThread({ task, selection, onSelect }: { task: TaskDetail
     .filter((i) => !isHidden(i) && !(i.type === 'attached' && inComments.has(String(i.payload.attachmentId)))), [log.items, inComments]);
   const entries = useMemo(() => mergeRelated(items), [items]);
   // The review still waiting, when it is the latest hand. A question from a session on the agent's machine raised after
-  // it is answered with its own buttons first.
+  // it is answered with its own buttons first. Read from every event: an answered review is hidden from the thread.
   const lastHand = useMemo(() => {
-    const hands = handsIn(items, task.status);
+    const hands = handsIn([...log.items.values()], task.status);
     return hands.review && !hands.question ? hands.review : undefined;
-  }, [items, task.status]);
+  }, [log.items, task.status]);
   const handOpen = task.status === 'needs_attention';
   const [reply, setReply] = useState<ReplyTo | null>(null);
   const replyTo = handOpen && reply?.cursor === lastHand?.cursor ? reply : null;

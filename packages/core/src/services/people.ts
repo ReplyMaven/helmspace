@@ -11,6 +11,7 @@ import { agentOwnerFor, ANY_OWNER } from './access';
 import { accessApprovedMail, email, inviteMail, isPublicMailDomain } from './mail';
 import { avatarUrl } from './avatars';
 import { actorMap, actorRef, type ActorRef } from './views';
+import { expireOrphanQuestions } from './runners';
 import { mailTeam, mailWorkspace } from './mail-data';
 
 const accessDomain = z.string().trim().toLowerCase().transform((d) => d.replace(/^@/, ''))
@@ -149,6 +150,7 @@ export async function removeMember(core: Core, p: Principal, userId: string) {
   b.guard(keepsAnOwner(p.workspaceId));
   b.event('member_removed', null, { userId });
   await b.commit();
+  await expireOrphanQuestions(core, p);
   if (core.ports.realtime) core.defer(core.ports.realtime.disconnect(p.workspaceId, { userId }));
 }
 

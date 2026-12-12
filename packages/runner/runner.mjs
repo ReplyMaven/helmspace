@@ -943,8 +943,13 @@ async function ask() {
     const r = await postJson(`${link}/runner/poll`, { ack: state.through, wait: HOLD_SECONDS, idle: !ready, version: BUILD, ...sending }, { token, signal: wake.signal });
     if (r.status === 200 && r.json) return r.json;
     if (r.status === 400) {
-      // Refused as it is, it would only be refused again: dropped, so the runner carries on taking work.
+      // Refused as it is, it would only be refused again. The session lines are the likeliest part: the rest (a test's
+      // result, an error) is said once more without them, then dropped too, so the runner carries on taking work.
       log(`Helmspace refused what this runner said: ${oneLine(messageOf(r), 160)}`);
+      if (sending.sessions) {
+        const { sessions, ...rest } = sending;
+        report = merged(rest, report);
+      }
       return null;
     }
     // Not delivered: say it again next time.

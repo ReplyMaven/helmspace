@@ -280,7 +280,7 @@ const RUNS = new Set(['Bash', 'PowerShell']);
 export const QUESTION_MAX = 2000;
 
 /** Characters that print as nothing or turn text around, shown as their code: what the person reads is what runs. */
-const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\uffa0]/g;
+const INVISIBLE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff\ufff9-\ufffb\uffa0\u{e0000}-\u{e007f}]/gu;
 export const visible = (s) => String(s).replace(/\r\n?/g, '\n').replace(INVISIBLE, (c) => `\\u{${c.codePointAt(0).toString(16)}}`);
 
 /**
