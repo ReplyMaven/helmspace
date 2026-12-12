@@ -203,4 +203,8 @@ export const updateProfileInput = z.object({
   notifications: z.partialRecord(z.enum(NOTIFY_KEYS as [NotifyKey, ...NotifyKey[]]), z.boolean()).optional(),
 });
 export const searchInput = z.object({ query: z.string().min(1).max(200), limit: z.number().int().min(1).max(50).optional() });
-export const changesInput = z.object({ since: z.number().int().min(0).default(0), limit: z.number().int().min(1).max(500).optional() });
+export const changesInput = z.object({
+  since: z.number().int().min(0).default(0),
+  limit: z.number().int().min(1).max(500).optional(),
+  taskId: taskRef.optional().describe('Only what changed on this task: id, number (207) or reference (MKT-207)'),
+});
