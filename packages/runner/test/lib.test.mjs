@@ -16,6 +16,8 @@ test('needs only the server: the launcher passes where npx got the runner from',
   const a = parseArgs(['--server', 'https://helm.acme.dev/', '--max-sessions', '2', '--workspace', 'Acme']);
   assert.equal(a.server, 'https://helm.acme.dev');
   assert.equal(a.maxSessions, 2);
+  assert.equal(parseArgs(['--server', 'https://helm.acme.dev']).maxSessions, null);
+  assert.throws(() => parseArgs(['--server', 'https://helm.acme.dev', '--max-sessions', '0']), /--max-sessions/);
   assert.equal(a.workspace, 'acme');
   assert.equal(a.relink, false);
   assert.equal(parseArgs(['--server', 'http://localhost:8787', '--link']).relink, true);
