@@ -20,6 +20,8 @@ export interface InboxEntry {
   from: ActorRef | null;
   /** The comment that caused it, for mentions, feedback and answered reviews. */
   comment: { id: string; body: string } | null;
+  /** A raised hand that hands finished work back for review. */
+  finished?: true;
 }
 
 /** Inbox items with no task, or whose task is visible and not deleted. */
@@ -42,11 +44,16 @@ export async function entries(core: Core, p: Principal, opts: { unreadOnly: bool
   if (opts.unreadOnly) q = q.where('inbox_items.read_at', 'is', null);
   if (opts.ids) q = q.where('inbox_items.id', 'in', opts.ids);
   const rows = (await q.orderBy('inbox_items.event_cursor', 'desc').limit(opts.limit).execute())
-    .map((r) => ({ ...r, commentId: parseJson<{ commentId?: string }>(r.payload, {}).commentId }));
+    .map((r) => {
+      const payload = parseJson<{ commentId?: string; finished?: boolean }>(r.payload, {});
+      return { ...r, commentId: payload.commentId, finished: payload.finished === true };
+    });
+  // Finished work handed back with no summary: its result is the agent's latest comment, as for the reasons below.
+  const fallsBack = (r: { reason: string; finished: boolean }) => COMMENT_REASONS.includes(r.reason) || r.finished;
   const taskIds = [...new Set(rows.map((r) => r.task_id).filter((t): t is string => !!t))];
   const commentIds = [...new Set(rows.map((r) => r.commentId).filter((c): c is string => !!c))];
   // An item whose event names no comment (an answered review) shows the latest comment by that actor on the task.
-  const fallbackTaskIds = [...new Set(rows.filter((r) => !r.commentId && r.task_id && COMMENT_REASONS.includes(r.reason)).map((r) => r.task_id!))];
+  const fallbackTaskIds = [...new Set(rows.filter((r) => !r.commentId && r.task_id && fallsBack(r)).map((r) => r.task_id!))];
   const [tasks, actors, named, latest] = await Promise.all([
     Promise.all(chunks(taskIds).map((part) => core.k.selectFrom('tasks').selectAll().where('id', 'in', part).execute())).then((r) => r.flat()),
     actorMap(core, p.workspaceId),
@@ -58,7 +65,7 @@ export async function entries(core: Core, p: Principal, opts: { unreadOnly: bool
   ]);
   const summaries = await taskSummaries(core, p.workspaceId, tasks);
   return rows.map((r) => {
-    const c = r.commentId ? named.find((x) => x.id === r.commentId) : COMMENT_REASONS.includes(r.reason)
+    const c = r.commentId ? named.find((x) => x.id === r.commentId) : fallsBack(r)
       ? latest.find((x) => x.task_id === r.task_id && x.actor_id === r.actor_id) : undefined;
     return {
       id: r.id,
@@ -69,6 +76,7 @@ export async function entries(core: Core, p: Principal, opts: { unreadOnly: bool
       task: summaries.find((s) => s.id === r.task_id) ?? null,
       from: actors.get(r.actor_id) ?? null,
       comment: c ? { id: c.id, body: c.body_md } : null,
+      ...(r.finished ? { finished: true as const } : {}),
     };
   });
 }

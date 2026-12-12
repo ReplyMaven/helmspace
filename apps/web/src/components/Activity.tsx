@@ -455,8 +455,8 @@ function ActivityRow({ item, task, selection, onSelect, cont = false, hl, hand, 
       line = head('restored this task from the archive');
       break;
     case 'review_requested':
-      // Only the hand still waiting is amber; answered ones go quiet.
-      line = <ThreadLine who={name} at={item.createdAt} hand>raised a hand <HandIcon size={13} color={hand?.open ? undefined : 'var(--text-5)'} /></ThreadLine>;
+      // Only the hand still waiting is amber; answered ones go quiet. An agent that finished hands the task back this way.
+      line = <ThreadLine who={name} at={item.createdAt} hand>{p.finished ? 'finished, for review' : 'raised a hand'} <HandIcon size={13} color={hand?.open ? undefined : 'var(--text-5)'} /></ThreadLine>;
       body = (
         <>
           {item.comment && <CommentBody comment={item.comment} actors={actors} selection={selection} onSelect={onSelect} />}

@@ -217,8 +217,9 @@ describe('Task emails', () => {
     advance(6 * MIN);
     await runScheduled();
     const [mail] = to('owner@acme.test');
-    expect(mail?.subject).toBe(`Claude finished ${task.ref}`);
-    expect(mail?.html).toContain('finished it');
+    expect(mail?.subject).toBe(`Claude finished ${task.ref}, for your review`);
+    expect(mail?.html).toContain('finished it, for your review');
+    expect(mail?.html).toContain(`Review ${task.ref}`);
     expect(mail?.html).not.toContain('<script>');
     expect(mail?.html).toContain('&lt;script&gt;');
     expect(mail?.html).toContain('<a href="https://example.com/s"');
