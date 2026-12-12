@@ -122,6 +122,14 @@ export interface AgentRunnersTable {
   connected_at: number | null; last_seen_at: number | null; cursor: number; pending_since: number | null; last_work_at: number | null;
   last_started_at: number | null; test_started_at: number | null; tested_at: number | null; last_error: string | null; failed_since: number | null;
   runner_version: string | null; access_level: 'auto' | 'edit' | 'read'; pair_access_level: 'auto' | 'edit' | 'read' | null;
+  show_in_harness: number; pair_show_in_harness: number | null; harness_by_command: number | null; harness_note: string | null;
+}
+export interface RunnerSessionsTable {
+  id: string; workspace_id: string; task_id: string; agent_id: string; session_id: string; resume: string; url: string | null; started_at: number;
+}
+export interface RunnerQuestionsTable {
+  id: string; workspace_id: string; task_id: string; agent_id: string; grant_id: string; kind: 'write' | 'run' | 'fetch' | 'use'; detail: string;
+  answer: 'allow' | 'deny' | 'expired' | null; asked_at: number; answered_at: number | null; answered_by_actor_id: string | null;
 }
 export type GithubState = 'open' | 'draft' | 'merged' | 'closed' | 'unknown';
 export interface GithubConnectionsTable {
@@ -174,6 +182,8 @@ export interface DB {
   event_deliveries: EventDeliveriesTable;
   agent_wakeups: AgentWakeupsTable;
   agent_runners: AgentRunnersTable;
+  runner_questions: RunnerQuestionsTable;
+  runner_sessions: RunnerSessionsTable;
   github_connections: GithubConnectionsTable;
   github_links: GithubLinksTable;
   task_shares: TaskSharesTable;

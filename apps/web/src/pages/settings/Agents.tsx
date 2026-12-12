@@ -55,8 +55,11 @@ function wakeLine(agent: Agent, runner: string | null | undefined): WakeLine | n
       return r.waiting ? { text: `${r.machine} has been ${since} · work is waiting.`, warn: true, fix: true } : { text: `Starts on ${r.machine} when it gets work · ${since}`, warn: false };
     }
     if (failing) return { text: failing, warn: true, fix: true };
-    if (runnerOutdated(r, runner)) return { text: `Starts on ${r.machine} when it gets work · a newer runner is out`, warn: false, update: true };
-    return { text: r.lastStartedAt ? `Starts on ${r.machine} when it gets work · last started ${when(r.lastStartedAt)}` : `Starts on ${r.machine} when it gets work`, warn: false };
+    // Its sessions still run when they can't show in its native harness: the line says why, to fix on the machine.
+    if (r.showInHarness && r.harnessNote) return { text: `Can’t show in its native harness: ${r.harnessNote}.`, warn: true };
+    const shown = r.showInHarness ? ` · shown in its native harness${r.harnessByCommand !== null ? ', set by its command' : ''}` : '';
+    if (runnerOutdated(r, runner)) return { text: `Starts on ${r.machine} when it gets work${shown} · a newer runner is out`, warn: false, update: true };
+    return { text: `Starts on ${r.machine} when it gets work${shown}${r.lastStartedAt ? ` · last started ${when(r.lastStartedAt)}` : ''}`, warn: false };
   }
   const k = agent.wakeup;
   if (k) {
@@ -162,9 +165,11 @@ function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | n
     <ListRow density="lg">
       <OwnedAgent agent={{ id: agent.actorId, name: agent.display_name, kind: 'agent', app: agent.app }} owner={owner} size={30} ring="var(--bg-raised)" />
       <RowText className="s-agent-text" warn={wake?.warn} sub={sub}
-        title={name.editing ? <TextInput variant="inline" maxLength={80} aria-label={`New name for ${agent.display_name}`} {...name.fieldProps} /> : name.shown} />
+        title={name.editing ? <TextInput variant="inline" maxLength={80} aria-label={`New name for ${agent.display_name}`} {...name.fieldProps} />
+          : agent.runner && agent.status === 'active' ? <span className="s-agent-name">{name.shown}<StatusDot tone={agent.runner.online ? 'done' : 'muted'} label={agent.runner.online ? 'Online' : 'Offline'} /></span>
+            : name.shown} />
       {own && agent.status === 'active' && agent.runner && (
-        <span className="s-role">
+        <span className="s-access">
           <Select<AccessLevel> size="sm" label={`What ${agent.display_name} may do on ${agent.runner.machine}`} value={agent.runner.accessLevel} options={ACCESS_OPTIONS}
             onChange={(next) => {
               const label = ACCESS_OPTIONS.find((o) => o.value === next)!.label;
@@ -172,11 +177,11 @@ function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | n
             }} />
         </span>
       )}
-      <RowNote warn={agent.status === 'suspended'} className="hide-sm s-agent-state">
-        {agent.status === 'suspended' ? 'Paused · reconnect'
-          : agent.runner ? <StatusDot tone={agent.runner.online ? 'done' : 'muted'} label={agent.runner.online ? 'Online' : 'Offline'} />
-            : agent.last_seen_at ? `Active ${when(agent.last_seen_at)}` : 'Not active yet'}
-      </RowNote>
+      {!(agent.runner && agent.status === 'active') && (
+        <RowNote warn={agent.status === 'suspended'} className="hide-sm s-agent-state">
+          {agent.status === 'suspended' ? 'Paused · reconnect' : agent.last_seen_at ? `Active ${when(agent.last_seen_at)}` : 'Not active yet'}
+        </RowNote>
+      )}
       <MenuSlot>
         {canRemove && (
           <RowMenu label={`Options for ${agent.display_name}`}>
@@ -187,11 +192,23 @@ function AgentRow({ agent, connection }: { agent: Agent; connection: Agent[] | n
                 {canWake && !starts && <MenuItem label="Start it when it gets work…" onSelect={() => { close(); setSettingWake(true); }} />}
                 {canWake && agent.runner && (
                   <>
-                    <MenuItem label="Change where it starts…" onSelect={() => { close(); setSettingWake(true); }} />
+                    <MenuItem label="Move to another machine…" onSelect={() => { close(); setSettingWake(true); }} />
                     <MenuItem label={`Stop starting it on ${agent.runner.machine}`} onSelect={() => {
                       close();
                       void run(() => api.del(wsPath(ws, `/agents/${agent.id}/runner`)), { ok: `${agent.display_name} no longer starts on ${agent.runner!.machine}`, settle: true });
                     }} />
+                    {agent.runner.harnessView && (
+                      // The runner's command can decide it instead: then this shows what it decided, and can't change it.
+                      <MenuItem label="Show in its native harness" checked={agent.runner.showInHarness} disabled={agent.runner.harnessByCommand !== null}
+                        title={agent.runner.harnessByCommand !== null ? 'Set by the command that runs it' : undefined}
+                        onSelect={() => {
+                          close();
+                          const show = !agent.runner!.showInHarness;
+                          void run(() => api.patch(wsPath(ws, `/agents/${agent.id}/runner`), { showInHarness: show }), {
+                            ok: show ? `${agent.display_name}’s sessions show in its native harness, from the next one` : `${agent.display_name}’s sessions stay out of its native harness, from the next one`, settle: true,
+                          });
+                        }} />
+                    )}
                   </>
                 )}
                 {canWake && agent.wakeup && (

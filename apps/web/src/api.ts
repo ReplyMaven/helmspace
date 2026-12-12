@@ -119,6 +119,14 @@ export interface AgentRunner {
   version: string | null;
   /** What the sessions it starts may do there. */
   accessLevel: AccessLevel;
+  /** Whether its harness can show the sessions in its own app (its native harness). */
+  harnessView: boolean;
+  /** Whether they show there: the person's choice, unless the runner's command set it. */
+  showInHarness: boolean;
+  /** Set by the runner's command (true on, false off); null when it follows the choice here. */
+  harnessByCommand: boolean | null;
+  /** Why they can't show there right now; null when they can, or when it is off. */
+  harnessNote: string | null;
 }
 /** What a machine's sessions may do there: each harness maps the level to its own checks. */
 export type AccessLevel = 'auto' | 'edit' | 'read';

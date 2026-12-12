@@ -199,13 +199,13 @@ export async function connectAgent(ws: string, session: string, name: string, ap
  * What the Helmspace runner does to link a folder: it opens the link page with its PKCE challenge, the person picks
  * `agentId`, and the code comes back to the runner on 127.0.0.1 (with `port`) or shows on the page (without).
  */
-export async function runnerLink(session: string, agentId: string, opts: { port?: string | null; action?: string; csrf?: string; access?: string } = {}) {
+export async function runnerLink(session: string, agentId: string, opts: { port?: string | null; action?: string; csrf?: string; access?: string; harness?: boolean } = {}) {
   const { verifier, challenge } = await pkce();
   const params: Record<string, string> = { challenge, state: 'st-runner-1', ...(opts.port === null ? {} : { port: opts.port ?? '4567' }) };
   const page = await SELF.fetch(`${BASE}/oauth/runner?${new URLSearchParams(params)}`, { headers: { Cookie: `${COOKIE}=${session}` }, redirect: 'manual' });
   const html = await page.text();
   const csrf = opts.csrf ?? /name="csrf" value="([^"]+)"/.exec(html)?.[1] ?? '';
-  const res = await form('/oauth/runner', { ...params, csrf, action: opts.action ?? 'approve', agent: agentId, ...(opts.access ? { access: opts.access } : {}) }, { Cookie: `${COOKIE}=${session}` });
+  const res = await form('/oauth/runner', { ...params, csrf, action: opts.action ?? 'approve', agent: agentId, ...(opts.access ? { access: opts.access } : {}), ...(opts.harness ? { harness: 'on' } : {}) }, { Cookie: `${COOKIE}=${session}` });
   const location = res.headers.get('Location');
   const back = location?.startsWith('http://127.0.0.1:') ? new URL(location) : null;
   const code = back?.searchParams.get('code') ?? /class="code"[^>]*>([^<]+)</.exec(res.text)?.[1] ?? null;

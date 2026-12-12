@@ -101,6 +101,20 @@ export function buildApp<E extends Env = Env>(o: AppOptions<E>): Hono<AppEnv<E>>
     const principal = await oauth.accessPrincipal(core, token, c.req.param('ws'), { quiet: true });
     return c.json(await runners.poll(core, principal, await runnerJson(c), c.req.raw.signal), 200, { 'Cache-Control': 'no-store' });
   });
+  /**
+   * A session on the runner's machine needs permission for a step: the question goes on the task for the agent's
+   * person, and the runner asks how it stands until it is answered (or says it stopped waiting).
+   */
+  const runnerCall = (handle: (core: Core, principal: Principal, c: Context<AppEnv<E>>) => Promise<unknown>) => async (c: Context<AppEnv<E>>) => {
+    const core = o.coreFor(c);
+    c.set('core', core);
+    const token = bearer(c);
+    if (!token) return c.json({ error: { code: 'unauthorized', message: 'Sign this machine in again from Helmspace' } }, 401);
+    const principal = await oauth.accessPrincipal(core, token, c.req.param('ws') ?? '', { quiet: true });
+    return c.json(await handle(core, principal, c), 200, { 'Cache-Control': 'no-store' });
+  };
+  app.post('/mcp/:ws/runner/questions', runnerCall(async (core, principal, c) => runners.askQuestion(core, principal, await runnerJson(c))));
+  app.post('/mcp/:ws/runner/questions/:id', runnerCall(async (core, principal, c) => runners.questionState(core, principal, c.req.param('id') ?? '', await runnerJson(c))));
 
   /** Realtime: the app opens a WebSocket here and refetches what it shows whenever a { cursor } nudge arrives. */
   app.get('/api/w/:ws/realtime', async (c) => {

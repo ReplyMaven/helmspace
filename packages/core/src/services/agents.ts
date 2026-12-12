@@ -5,7 +5,7 @@ import { conflict, forbidden, invalid, notFound } from '../errors';
 import { isAdmin, parseScopes, requireScope, requireUser, type Principal } from '../principal';
 import { uuid7 } from '../util';
 import { agentOwnerFor, ANY_OWNER } from './access';
-import { accessLevelInput, removeRunner, removeRunnerStatements, runnersFor, setAccessLevel } from './runners';
+import { removeRunner, removeRunnerStatements, runnersFor, setRunnerOptions } from './runners';
 import { removeWakeup, setWakeup, wakeupsFor, type setWakeupInput } from './wakeups';
 
 /**
@@ -152,11 +152,10 @@ export async function removeAgentRunner(core: Core, p: Principal, agentId: strin
   await removeRunner(core, a.id);
 }
 
-/** Changes what the sessions its machine starts may do there. */
+/** Changes what the sessions its machine starts may do there, and whether they show in their native harness. */
 export async function setAgentRunnerAccess(core: Core, p: Principal, agentId: string, input: unknown) {
   const a = await own(core, p, agentId);
-  const { accessLevel } = z.object({ accessLevel: accessLevelInput }).parse(input);
-  await setAccessLevel(core, a.id, accessLevel);
+  await setRunnerOptions(core, a.id, a.app, input);
 }
 
 /**

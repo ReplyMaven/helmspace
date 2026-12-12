@@ -167,11 +167,11 @@ function runnerPage(c: Context, title: string, body: string, status = 200) {
   return page(c, title, body, status, runnerAside(new URL(c.req.url).host));
 }
 
-/** What each access level lets a machine's sessions do, as the link page says it. */
+/** What each access level lets a machine's sessions do, as the link page says it. It asks on the task. */
 const ACCESS_COPY: Record<runners.AccessLevel, { label: string; text: string }> = {
-  auto: { label: 'Auto', text: 'Edits files and runs commands on its own, and asks you on the task before anything risky.' },
-  edit: { label: 'Edit files', text: 'Edits files in that folder, and asks you on the task before running commands.' },
-  read: { label: 'Read only', text: 'Reads files and works in Helmspace, and asks you on the task before any change.' },
+  auto: { label: 'Auto', text: 'Asks before anything risky' },
+  edit: { label: 'Edit files', text: 'Asks before running commands' },
+  read: { label: 'Read only', text: 'Asks before any change' },
 };
 
 /** The runner asked which agent to start: the person's own agents it can start, in every workspace they are in. */
@@ -188,25 +188,18 @@ export function runnerLinkPage(c: Context, opts: {
   }).join('');
   const levels = runners.ACCESS_LEVELS.map((level) => `<div class="choice"><label class="pick"><input class="sr" type="radio" name="access" value="${level}"${level === runners.DEFAULT_ACCESS ? ' checked' : ''} required><span class="radio" aria-hidden="true"></span>
 <span class="text"><span>${ACCESS_COPY[level].label}</span><span class="small">${ACCESS_COPY[level].text}</span></span></label></div>`).join('');
-  const harnesses = [...new Set(opts.agents.map((a) => runners.RUNNER_HARNESSES[a.app]).filter(Boolean))];
-  const harness = harnesses.length === 1 ? esc(harnesses[0]!) : null;
-  const perm = (text: string) => `<li>${CHECK_ICON}<span>${text}</span></li>`;
-  const workspace = several ? '' : ` in ${esc(opts.agents[0]!.workspace.name)}`;
+  // Showing sessions in their native harness is offered when the agents' harness has an app to show them in.
+  const view = opts.agents.some((a) => runners.harnessCanShow(a.app));
   // Without a port the code is shown to paste, so whoever started this gets it: say so before it is made.
   const pasted = opts.params.port ? '' : '<p class="small" style="margin-top:6px">Continue only if you ran the command yourself. The code goes to the terminal that opened this page.</p>';
   return runnerPage(c, 'Link a machine', `<div class="lead" style="margin-bottom:20px"><h1>Link a machine</h1>
-<p class="muted">Pick the agent that starts there${workspace}.</p>${pasted}</div>
+<p class="muted">Pick the agent that works on this machine, as you.</p>${pasted}</div>
 <form method="post" action="/oauth/runner">${hidden({ ...opts.params, csrf: opts.csrf })}
 <div class="choices" role="radiogroup" aria-label="Agent">${choices}</div>
 <h2 style="margin-top:22px">What it may do there</h2>
 <div class="choices" role="radiogroup" aria-label="What it may do there">${levels}</div>
-<p class="small" style="margin-top:8px">You can change this in Settings › Agents.</p>
-<h2 style="margin-top:22px">On that machine</h2>
-<ul class="perms">
-${perm(`It starts ${harness ?? 'the agent’s app'} as you when the agent gets work, in the folder you ran the command in`)}
-${perm(harness ? `Your ${harness} settings still apply: what they deny stays denied` : 'That app’s own settings still apply: what they deny stays denied')}
-${perm('Helmspace sends it which task has news, never commands')}
-</ul>
+${view ? `<label class="toggle" style="margin-top:22px"><span>Show its sessions in its native harness</span><input class="sr" type="checkbox" name="harness" value="on" role="switch"><span class="track" aria-hidden="true"><span class="knob"></span></span></label>` : ''}
+<p class="small" style="margin-top:8px">Change ${view ? 'these' : 'this'} later in Settings › Agents.</p>
 <div class="row" style="margin-top:24px"><button name="action" value="deny">Cancel</button><button class="primary" name="action" value="approve">Link</button></div>
 </form>${signedInFooter(opts.email, next)}`);
 }

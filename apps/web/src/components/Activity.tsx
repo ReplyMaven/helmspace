@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { api, wsPath, type ActivityItem, type ActorRef, type Attachment, type CommentView, type GithubLink, type TaskDetail, type TaskStatus } from '../api';
 import { fetchActivity, useActivity, useInbox, useWs, type ActivityPage } from '../data';
 import { keyHandler, useFocusLater, useQueryView, useTimeoutFlag, useWsAction } from '../hooks';
-import { actorName, errorMessage, fullTime, isAdmin, joinNames, mentionsToNames, webUrl, when } from '../lib';
+import { actorName, copyText, errorMessage, fullTime, isAdmin, joinNames, mentionsToNames, webUrl, when } from '../lib';
 import { toast } from '../toast';
 import { Button, MenuItem, Section, shortcutHint, useConfirm } from '../ui';
 import { AttachmentGroup, isImage, isPdf, type PageSelection } from './Attachments';
@@ -37,6 +37,19 @@ export function ThreadRow({ id, rail, files, hl, after, children }: {
       {after}
     </div>
   );
+}
+
+/**
+ * The question a session on the agent's machine is waiting on, when that is the task's latest raised hand: it is
+ * answered with Allow or Deny (or a plain yes or no), not by a review. `mine` when the viewer is the agent's person.
+ */
+export function useWaitingQuestion(task: TaskDetail): { mine: boolean } | null {
+  const { ws, info } = useWs();
+  const activity = useActivity(ws, task.ref);
+  if (task.status !== 'needs_attention') return null;
+  const latest = [...(activity.data?.items ?? [])].reverse().find((i) => i.type === 'review_requested' || i.type === 'permission_asked');
+  if (latest?.type !== 'permission_asked' || latest.payload.answer !== null) return null;
+  return { mine: latest.actor?.ownerId === info.you.actorId };
 }
 
 /** "Dana commented · 2h": who, what, when. `hand` lines a raised hand's glyph up with the words. */
@@ -85,6 +98,8 @@ const DELIBERATE: TaskStatus[] = ['done', 'canceled', 'blocked', 'backlog'];
  */
 function isHidden(it: ActivityItem): boolean {
   if (HIDDEN.has(it.type) || it.type.startsWith('criterion_')) return true;
+  // A question nobody answered says so under itself.
+  if (it.type === 'permission_answered') return it.payload.answer === 'expired';
   // GitHub's news: a pull request or issue linked, merged, closed, reopened or unlinked. A new title or draft flag is not.
   if (it.type === 'github') return !GITHUB_NEWS.has(String(it.payload.action));
   // Files attached to a comment are shown with the comment.
@@ -138,7 +153,7 @@ function mergeRelated(items: ActivityItem[]): ActivityItem[] {
 }
 
 /** Events with nothing under them (no comment, files or raised hand). */
-const ONE_LINE = (it: ActivityItem) => !['commented', 'review_requested', 'attached'].includes(it.type);
+const ONE_LINE = (it: ActivityItem) => !['commented', 'review_requested', 'permission_asked', 'attached'].includes(it.type);
 
 /** A one-line event right after another by the same actor: the rail shows a dot instead of repeating the avatar. */
 function continues(prev: ActivityItem | undefined, it: ActivityItem): boolean {
@@ -201,8 +216,12 @@ export function ActivityThread({ task, selection, onSelect }: { task: TaskDetail
   const items = useMemo(() => [...log.items.values()].sort((a, b) => a.cursor - b.cursor)
     .filter((i) => !isHidden(i) && !(i.type === 'attached' && inComments.has(String(i.payload.attachmentId)))), [log.items, inComments]);
   const entries = useMemo(() => mergeRelated(items), [items]);
-  // The raised hand that is still waiting: the latest one, while the task needs attention.
-  const lastHand = useMemo(() => [...items].reverse().find((i) => i.type === 'review_requested'), [items]);
+  // The raised hand that is still waiting: the latest one, while the task needs attention. A question from a session
+  // on the agent's machine is answered with its own buttons, so a review asked before it is not the one waiting.
+  const lastHand = useMemo(() => {
+    const latest = [...items].reverse().find((i) => i.type === 'review_requested' || i.type === 'permission_asked');
+    return latest?.type === 'review_requested' ? latest : undefined;
+  }, [items]);
   const handOpen = task.status === 'needs_attention';
   const [reply, setReply] = useState<ReplyTo | null>(null);
   const replyTo = handOpen && reply?.cursor === lastHand?.cursor ? reply : null;
@@ -346,6 +365,28 @@ function ActivityRow({ item, task, selection, onSelect, cont = false, hl, hand, 
     }
     case 'review_answered':
       line = head('answered the review');
+      break;
+    case 'session_started': {
+      line = head(`started on ${typeof p.machine === 'string' ? p.machine : 'its machine'}`);
+      // How to open it is for the agent's person only: Helmspace sends it to nobody else.
+      if (typeof p.resume === 'string' && typeof p.sessionId === 'string') menu = <SessionMenu resume={p.resume} sessionId={p.sessionId} url={webUrl(p.url)} />;
+      break;
+    }
+    case 'permission_asked': {
+      const waiting = p.answer === null;
+      line = <ThreadLine who={name} at={item.createdAt} hand>raised a hand <HandIcon size={13} color={waiting ? undefined : 'var(--text-5)'} /></ThreadLine>;
+      body = (
+        <>
+          {item.comment && <CommentBody comment={item.comment} actors={actors} selection={selection} onSelect={onSelect} />}
+          {/* It runs on their machine, as them: only the agent's person answers it. */}
+          {waiting && item.actor?.ownerId === me && typeof p.questionId === 'string' && <QuestionActions task={task} questionId={p.questionId} />}
+          {p.answer === 'expired' && <p className="td-hand-done">Not answered</p>}
+        </>
+      );
+      break;
+    }
+    case 'permission_answered':
+      line = head(p.answer === 'allow' ? <>allowed it <Icon d={I.check} size={13} sw={1.8} color="var(--done)" style={{ verticalAlign: -2 }} /></> : 'denied it');
       break;
     case 'github': {
       const ref = <GithubRef p={p} />;
@@ -498,6 +539,35 @@ function HandActions({ task, item, open, replying, onAsk }: { task: TaskDetail; 
       {/* Your own raised hand is not something to ask yourself to change. */}
       {item.actor?.id !== me && <Button aria-pressed={replying} onClick={onAsk}>Ask for changes</Button>}
     </div>
+  );
+}
+
+/** A step a session needs permission for: Allow lets it take that one step, Deny tells it to go on without it. */
+function QuestionActions({ task, questionId }: { task: TaskDetail; questionId: string }) {
+  const { ws } = useWs();
+  const { run, pending: busy } = useWsAction();
+  const answer = (allow: boolean) => run(() => api.post(wsPath(ws, `/tasks/${task.ref}/questions/${questionId}`), { allow }), { fail: allow ? 'Could not allow it' : 'Could not deny it' });
+  return (
+    <div className="td-hand-actions td-question">
+      <Button size="sm" icon={I.check} className="allow" disabled={busy} onClick={() => void answer(true)}>Allow</Button>
+      <Button size="sm" icon={I.x} className="deny" disabled={busy} onClick={() => void answer(false)}>Deny</Button>
+    </div>
+  );
+}
+
+/** A session on the agent's machine: how to open it there, and in its native harness when it shows there. */
+function SessionMenu({ resume, sessionId, url }: { resume: string; sessionId: string; url?: string }) {
+  const copy = async (text: string, what: string) => toast((await copyText(text)) ? `${what} copied` : `Could not copy the ${what.toLowerCase()}`);
+  return (
+    <RowMenu label="Session options" size="md" reveal className="td-more">
+      {(close) => (
+        <>
+          <MenuItem label="Copy resume command" onSelect={() => { close(); void copy(resume, 'Resume command'); }} />
+          <MenuItem label="Copy session id" onSelect={() => { close(); void copy(sessionId, 'Session id'); }} />
+          {url && <MenuItem label="Open in its native harness" href={url} onSelect={close} />}
+        </>
+      )}
+    </RowMenu>
   );
 }
 

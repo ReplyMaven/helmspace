@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const FILES = ['package.json', 'launcher.mjs', 'runner.mjs', 'lib.mjs', 'README.md'];
+const FILES = ['package.json', 'launcher.mjs', 'runner.mjs', 'lib.mjs', 'ask.mjs', 'README.md'];
 /** The package's command (bin): npx runs it, so it must be executable. */
 const EXECUTABLE = 'launcher.mjs';
 

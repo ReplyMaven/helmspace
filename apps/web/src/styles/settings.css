@@ -37,6 +37,11 @@
 .s-wake { display: flex; align-items: flex-start; gap: 6px; line-height: 1.45; }
 .s-wake-hand { flex: none; margin-top: 2px; display: inline-flex; }
 .s-agent-state { width: 120px; text-align: right; }
+/* A machine's agent: Online right after its name, and what its sessions may do in an outlined select. */
+.s-agent-name { display: inline-flex; align-items: center; gap: 10px; }
+.s-access { flex: none; display: flex; justify-content: flex-end; }
+.s-access .ctl-select.sm { height: 28px; border: 1px solid var(--line-input); background: transparent; font-size: 12.5px; }
+.s-access .ctl-select.sm:hover:not(:disabled), .s-access .ctl-select.sm[aria-expanded='true'] { background: var(--bg-chip); }
 
 /* Settings › Members: roles, invites. */
 .s-role { flex: none; display: flex; justify-content: flex-end; min-width: 96px; }
