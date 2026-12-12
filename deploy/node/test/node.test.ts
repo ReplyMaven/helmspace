@@ -31,7 +31,7 @@ const text = async (body: ReadableStream) => new Response(body).text();
 describe('SQLite', () => {
   it('migrates once, recording each file as Wrangler does', () => {
     const db = openSqlite(join(temp(), 'h.db'));
-    const files = ['0001_init.sql', '0002_runner_link.sql', '0003_runner_access.sql'];
+    const files = ['0001_init.sql'];
     expect(migrate(db, MIGRATIONS)).toEqual(files);
     expect(migrate(db, MIGRATIONS)).toEqual([]);
     expect(db.prepare('SELECT name FROM d1_migrations').all()).toEqual(files.map((name) => ({ name })));

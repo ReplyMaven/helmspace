@@ -309,6 +309,13 @@
 .td-hand-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
 .td-hand-done { display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 4px 0 0; color: var(--text-3); }
 .td-hand-done .when { color: var(--text-5); }
+/* A session's question: two small grey buttons, Allow a little brighter. */
+.td-question-text p { margin: 0 0 6px; }
+.td-question-text pre { margin: 0 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; }
+.td-question .btn.sm { padding: 0 8px 0 6px; gap: 5px; }
+.td-question .allow { color: var(--text); font-weight: 500; }
+.td-question .allow svg { color: var(--done); }
+.td-question .deny svg { color: var(--text-4); }
 .td-replyto { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 10px 10px 0 14px; color: var(--text-4); font-size: var(--fs-sm); }
 .td-replyto-link { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--text-4); }
 .td-replyto-link:hover { color: var(--text-2); }

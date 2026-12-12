@@ -4,6 +4,7 @@ import type { Core } from '../../core';
 import { DEFAULT_AGENT_SCOPES, isAdmin, parseScopes, SCOPES, type Principal, type Scope } from '../../principal';
 import { randomToken, sha256, uuid7 } from '../../util';
 import { myWorkspaces, userPrincipal } from '../people';
+import { expireOrphanQuestions } from '../runners';
 import { base, OAuthError, redirectMatches, resolveClient, type Client } from './clients';
 
 const CODE_TTL = 5 * 60 * 1000;
@@ -264,5 +265,6 @@ export async function approve(core: Core, userId: string, req: AuthRequest, raw:
     created_at: now, expires_at: now + CODE_TTL, used_at: null,
   }));
   await b.commit();
+  await expireOrphanQuestions(core, p);
   return redirectTo(core, req.redirectUri, { code, state: req.state });
 }

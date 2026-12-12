@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, wsPath, type Project, type TaskDetail } from '../../api';
-import { ActivityThread } from '../../components/Activity';
+import { ActivityThread, useWaitingQuestion } from '../../components/Activity';
 import type { PageSelection } from '../../components/Attachments';
 import { AvatarStack } from '../../components/Avatar';
 import { BriefEditor } from '../../components/BriefEditor';
@@ -160,6 +160,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
   useNewTaskHere(subtaskOf(task));
   const [selection, setSelection] = useState<PageSelection>(null);
   const iAmAssigned = task.assignees.some((a) => a.id === info.you.actorId);
+  const question = useWaitingQuestion(task);
   const qc = useQueryClient();
   const refreshFiles = useCallback(() => void qc.invalidateQueries({ queryKey: keys.task(ws, task.ref) }), [qc, ws, task.ref]);
   // Edits in place show at once and go back if the save fails, so the save has to fail too (commands.save never does).
@@ -171,7 +172,7 @@ function TaskBody({ task }: { task: TaskDetail }) {
         <span className="spacer" />
         {task.archived && <Chip round className="td-state">Archived</Chip>}
         {task.status === 'needs_attention' && (
-          <Chip round className="td-state attention"><HandIcon size={13} /><span className="td-state-text">{iAmAssigned ? 'Waiting for your review' : 'Waiting for review'}</span></Chip>
+          <Chip round className="td-state attention"><HandIcon size={13} /><span className="td-state-text">{question ? (question.mine ? 'Waiting for your answer' : 'Waiting for permission') : iAmAssigned ? 'Waiting for your review' : 'Waiting for review'}</span></Chip>
         )}
         {task.status === 'done' && (
           <Chip round className="td-state done"><Icon d={I.check} size={13} sw={1.7} color="var(--done)" /><span className="td-state-text">Done</span></Chip>

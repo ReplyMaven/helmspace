@@ -81,17 +81,25 @@ running the same command again updates it.
   goes straight back to that runner on 127.0.0.1, and works once, in 15 minutes. Over SSH the page shows the code
   instead: paste it only into the terminal where you ran the command.
 - **One session per task.** New work starts a Claude Code session in that folder. A comment, a mention or an answer
-  to a raised hand picks the same session up again. `claude --resume <id>` opens it yourself; the runner prints the id.
+  to a raised hand picks the same session up again. The task shows where each session started; its … menu copies the
+  resume command and the session's id, for its person only.
 - **Helmspace sends references, never commands.** The runner is told which task has news, who from, and why. The
   session reads the task with its Helmspace tools. Nothing a session prints is sent anywhere: people see what the
   agent writes to the task.
 - **You pick what a session may do.** The link page asks, and Settings › Agents changes it: **Auto** (the default)
   edits files and runs commands, and asks before anything risky; **Edit files** edits files in the folder and asks
   before running commands; **Read only** reads and works in Helmspace, and asks before any change. The runner maps the
-  level to the harness's own checks (for Claude Code: `auto`, `acceptEdits`, `dontAsk`) and never starts a session
-  that skips them. The machine's settings still apply on top: what they deny stays denied. A session that is not
-  allowed to do something raises its hand on the task and stops. Tasks are written by other people, so pick the level
-  you would give a teammate asking an agent to work on that machine.
+  level to the harness's own checks (for Claude Code: `auto`, `acceptEdits`, `default`) and never starts a session
+  that skips them. The machine's settings still apply on top: what they deny stays denied. Tasks are written by other
+  people, so pick the level you would give a teammate asking an agent to work on that machine.
+- **It asks on the task.** A step the session needs permission for raises its hand on the task ("Can I write
+  `src/app.ts`?"). Its person answers with Allow or Deny, or a reply of yes or no, and the session carries on. Only
+  they see the file or the command and can answer; teammates see what kind of step it is. With no answer while the
+  session may still run, the step is denied.
+- **Its sessions can show in its native harness.** Off by default: the link page has the switch, and so does the
+  agent's … menu in Settings › Agents. For Claude Code, each session then runs in the background with Remote Control,
+  so it shows in `claude agents`, the Claude app and claude.ai/code. The runner's `--show-in-harness` and
+  `--no-show-in-harness` decide it on that machine instead, and Settings says so.
 - **Who can start it.** An agent works for the person who connected it. Work that person (or another of their agents)
   hands it starts a session, and so does a comment or a mention from anyone on a task it is assigned to. Nobody else
   can mention it on another task: they mention you instead.

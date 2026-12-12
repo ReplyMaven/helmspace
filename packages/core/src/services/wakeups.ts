@@ -15,7 +15,7 @@ import { invalid } from '../errors';
 import type { Principal } from '../principal';
 import { chunks, parseJson, randomToken } from '../util';
 import { mentionReaches, projectAccess } from './access';
-import { removeRunnerStatements } from './runners';
+import { expireOrphanQuestions, removeRunnerStatements } from './runners';
 import { isPrivateHost } from './safe-fetch';
 
 const MINUTE = 60_000;
@@ -196,6 +196,7 @@ export async function setWakeup(core: Core, p: Principal, agent: { id: string; d
     // One way to start an agent at a time: a machine it started on would start a second run for the same work.
     ...removeRunnerStatements(core, [agent.id]).map((s) => s.compile()),
   ]);
+  await expireOrphanQuestions(core, p);
   return { kind, sessionUrl: res.sessionUrl };
 }
 

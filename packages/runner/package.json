@@ -17,6 +17,7 @@
     "launcher.mjs",
     "runner.mjs",
     "lib.mjs",
+    "ask.mjs",
     "build.json",
     "README.md"
   ],

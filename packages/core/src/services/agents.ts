@@ -5,7 +5,7 @@ import { conflict, forbidden, invalid, notFound } from '../errors';
 import { isAdmin, parseScopes, requireScope, requireUser, type Principal } from '../principal';
 import { uuid7 } from '../util';
 import { agentOwnerFor, ANY_OWNER } from './access';
-import { accessLevelInput, removeRunner, removeRunnerStatements, runnersFor, setAccessLevel } from './runners';
+import { expireOrphanQuestions, removeRunner, removeRunnerStatements, runnersFor, setRunnerOptions } from './runners';
 import { removeWakeup, setWakeup, wakeupsFor, type setWakeupInput } from './wakeups';
 
 /**
@@ -150,13 +150,13 @@ export async function removeAgentWakeup(core: Core, p: Principal, agentId: strin
 export async function removeAgentRunner(core: Core, p: Principal, agentId: string) {
   const a = await own(core, p, agentId);
   await removeRunner(core, a.id);
+  await expireOrphanQuestions(core, p);
 }
 
-/** Changes what the sessions its machine starts may do there. */
+/** Changes what the sessions its machine starts may do there, and whether they show in their native harness. */
 export async function setAgentRunnerAccess(core: Core, p: Principal, agentId: string, input: unknown) {
   const a = await own(core, p, agentId);
-  const { accessLevel } = z.object({ accessLevel: accessLevelInput }).parse(input);
-  await setAccessLevel(core, a.id, accessLevel);
+  await setRunnerOptions(core, a.id, a.app, input);
 }
 
 /**
@@ -181,5 +181,6 @@ export async function revokeAgent(core: Core, p: Principal, agentId: string) {
       .where('lead_actor_id', 'in', (eb) => eb.selectFrom('actors').select('id').where('agent_id', 'in', ids)))
     .event('agent_revoked', null, { agentId })
     .commit();
+  await expireOrphanQuestions(core, p);
 }
 

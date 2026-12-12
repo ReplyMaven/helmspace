@@ -1,7 +1,7 @@
 import { Hono, type Context } from 'hono';
 import { ZodError } from 'zod';
 import {
-  agents, auth, avatars, comments, Core, HelmspaceError, files, github, inbox, labels, people, projects, schedules, shares, tasks, type Principal,
+  agents, auth, avatars, comments, Core, HelmspaceError, files, github, inbox, labels, people, projects, runners, schedules, shares, tasks, type Principal,
 } from '@helmspace/core';
 import { parseJsonObject } from './json';
 import { oauthRoutes } from './oauth/routes';
@@ -210,6 +210,7 @@ export function createApi(getCore: (c: Context) => Core) {
   w.post('/tasks/:id/assign', async (c) => c.json(await tasks.assign(...P(c), await bodyWith(c, { taskId: c.req.param('id') }))));
   w.post('/tasks/:id/unassign', async (c) => c.json(await tasks.unassign(...P(c), await bodyWith(c, { taskId: c.req.param('id') }))));
   w.post('/tasks/:id/criteria', async (c) => c.json(await tasks.setCriterion(...P(c), await bodyWith(c, { taskId: c.req.param('id') }))));
+  w.post('/tasks/:id/questions/:question', async (c) => { await runners.answerQuestion(...P(c), c.req.param('id'), c.req.param('question'), await body(c)); return ok(c); });
   w.post('/tasks/:id/archive', async (c) => c.json(await tasks.archiveTask(...P(c), await bodyWith(c, { taskId: c.req.param('id') }))));
   w.get('/tasks/:id/activity', async (c) => {
     const before = c.req.query('before');

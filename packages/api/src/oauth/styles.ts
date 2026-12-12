@@ -106,6 +106,13 @@ footer{margin-top:20px;display:flex;justify-content:space-between;align-items:ce
 input:checked+.radio{border-color:#ECEDEF;background:#ECEDEF}
 input:checked+.radio::after{background:#0B0C0E}
 input:focus-visible+.radio,input:focus-visible+.box,input:focus-visible+.app{outline:2px solid #5BC8F5;outline-offset:1px}
+.toggle{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;border-radius:10px;background:#111215;cursor:pointer;color:#ECEDEF}
+.toggle>span:first-child{flex:1 1 auto}
+.track{flex:none;width:30px;height:18px;padding:2px;box-sizing:border-box;border-radius:999px;display:flex;background:#2A2C32}
+.knob{width:14px;height:14px;border-radius:50%;background:#858993}
+input:checked+.track{background:#2E8FB8;justify-content:flex-end}
+input:checked+.track .knob{background:#ECEDEF}
+input:focus-visible+.track{outline:2px solid #5BC8F5;outline-offset:2px}
 .tile{flex:none;width:30px;height:30px;border-radius:8px;background:#202227;color:#ECEDEF;font-size:12px;font-weight:500;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .tile img{display:block;width:62%;height:62%}
 .tile.sm{width:20px;height:20px;border-radius:6px;font-size:9.5px}
