@@ -15,7 +15,7 @@
     "@helmspace/core": "workspace:*",
     "@helmspace/mail": "workspace:*",
     "@helmspace/server": "workspace:*",
-    "hono": "^4.13.19"
+    "hono": "^5.0.2"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.8.3",
