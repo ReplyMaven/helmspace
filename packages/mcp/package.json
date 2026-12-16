@@ -8,7 +8,7 @@
   "types": "src/index.ts",
   "dependencies": {
     "@helmspace/core": "workspace:*",
-    "@modelcontextprotocol/server": "^2.4.0",
+    "@modelcontextprotocol/server": "^2.5.0",
     "zod": "^4.6.7"
   }
 }
